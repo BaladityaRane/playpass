@@ -767,6 +767,32 @@ textarea {
   min-width: 0;
 }
 
+.studio-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.swipe-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.7rem;
+  font-weight: 750;
+  color: var(--emerald-ink);
+  background: var(--emerald-soft);
+  border: 1px solid var(--emerald-border);
+  border-radius: var(--radius-pill);
+  padding: 2px 8px;
+  flex-shrink: 0;
+}
+
+.table-mobile-hint {
+  display: none;
+}
+
 .studio-label {
   display: block;
   font-size: 0.72rem;
@@ -790,9 +816,12 @@ textarea {
   gap: 8px;
   overflow-x: auto;
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   max-width: 100%;
-  scrollbar-width: none;
+  padding-right: 18px;
+  scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 88%, transparent 100%);
 }
 
 .date-cards-strip::-webkit-scrollbar,
@@ -2870,23 +2899,38 @@ input[type="checkbox"] {
     margin-bottom: 10px;
   }
 
+  .table-mobile-hint {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 10px;
+    margin-bottom: 8px;
+    border-radius: 8px;
+    background: var(--emerald-soft);
+    border: 1px solid var(--emerald-border);
+    color: var(--emerald-ink);
+    font-size: 0.74rem;
+    font-weight: 750;
+    text-align: center;
+  }
+
+  .table-wrap {
+    scrollbar-width: auto;
+  }
+
   #time-filter-block {
     display: block;
   }
 
   #time-filter-block .segmented-group-5 {
-    display: flex;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  #time-filter-block .segmented-group-5::-webkit-scrollbar {
-    display: none;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
   }
 
   #time-filter-block .seg-btn {
-    flex: 0 0 auto;
-    padding: 8px 12px;
+    padding: 8px 6px;
+    min-height: 42px;
     white-space: nowrap;
   }
 }
@@ -2987,24 +3031,21 @@ input[type="checkbox"] {
   .sport-pills,
   .event-cat-pills,
   .sort-pills {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-bottom: 2px;
-  }
-
-  .sport-pills::-webkit-scrollbar,
-  .event-cat-pills::-webkit-scrollbar,
-  .sort-pills::-webkit-scrollbar {
-    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .sport-pills .pill,
   .event-cat-pills .cat-pill,
-  .sort-pills .sort-pill,
-  .sort-pills .cluster-label {
-    flex: 0 0 auto;
+  .sort-pills .sort-pill {
+    padding: 7px 11px;
+    font-size: 0.77rem;
+    min-height: 38px;
     white-space: nowrap;
+  }
+
+  .view-toggle-group {
+    margin-left: auto;
   }
 
   .sort-bar {

@@ -124,7 +124,10 @@
         <div class="schedule-studio" id="venue-filters">
           <div class="schedule-row">
             <div class="schedule-block">
-              <div class="studio-label" data-i18n="select_date">SELECT PLAY DATE</div>
+              <div class="studio-label-row">
+                <div class="studio-label" style="margin-bottom:0" data-i18n="select_date">SELECT PLAY DATE</div>
+                <span class="swipe-hint">Swipe →</span>
+              </div>
               <div class="date-strip-wrap">
                 <div class="date-cards-strip" id="discover-date-strip"></div>
                 <div class="calendar-anchor">
@@ -260,7 +263,7 @@
             <h2>Venue Owner Dashboard</h2>
             <p class="muted">Sync walk-ins, set peak/off-peak pricing, block dates, verify check-ins, and track payouts.</p>
           </div>
-          <label style="min-width:240px">Filter by Turf
+          <label style="width:100%;max-width:320px">Filter by Turf
             <select id="owner-venue-filter"></select>
           </label>
         </div>
@@ -423,6 +426,7 @@
 
         <div class="panel mt-lg">
           <h3>Payouts, Commission &amp; Booking Ledger</h3>
+          <div class="table-mobile-hint">← Swipe table left/right for Net Payout &amp; Actions →</div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -462,6 +466,7 @@
 
           <div class="chip-row" id="org-tshirt-totals" style="margin-bottom:12px"></div>
 
+          <div class="table-mobile-hint">← Swipe table left/right for Approvals &amp; Waiver →</div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -555,6 +560,7 @@
 
         <div class="panel mt-lg">
           <h3>Settlements, Refunds &amp; Disputes Queue</h3>
+          <div class="table-mobile-hint">← Swipe table left/right for Settle &amp; Support Actions →</div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>

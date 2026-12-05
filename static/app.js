@@ -1766,7 +1766,10 @@ async function refreshVenueModalSlots(skipFetch = false) {
   }
 
   const bookTabHtml = `
-    <div class="section-label" style="margin-top:4px">1. Select Date</div>
+    <div class="studio-label-row" style="margin-top:4px">
+      <div class="section-label" style="margin:0">1. Select Date</div>
+      <span class="swipe-hint">Swipe →</span>
+    </div>
     <div class="date-strip-wrap" style="margin-bottom:10px">
       <div class="date-strip" style="padding:2px 1px">${datePillsHtml}</div>
       <div class="calendar-anchor">
