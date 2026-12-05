@@ -115,13 +115,13 @@
 html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
   background-color: var(--bg);
   color: var(--ink);
@@ -2730,12 +2730,17 @@ input[type="checkbox"] {
    RESPONSIVE BREAKPOINTS (390px Mobile-First Touch Targets)
    ========================================================= */
 @media (max-width: 960px) {
+  body {
+    padding-bottom: 94px;
+  }
+
   .main-nav {
     display: none;
   }
 
   .hero-grid {
     grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
   }
 
   .schedule-row {
@@ -2746,11 +2751,28 @@ input[type="checkbox"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .site-footer {
+    padding: 20px 0 24px;
+  }
+
+  .site-footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .site-footer-actions {
+    width: 100%;
+  }
+
+  .site-footer-actions .btn {
+    flex: 1 1 auto;
+  }
+
   .mobile-nav {
     position: fixed;
-    left: 12px;
-    right: 12px;
-    bottom: 10px;
+    left: 10px;
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
     z-index: 90;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2765,14 +2787,17 @@ input[type="checkbox"] {
   .m-nav-btn {
     border: 0;
     background: transparent;
-    min-height: 44px;
-    padding: 8px 4px;
+    min-height: 46px;
+    padding: 6px 2px;
     border-radius: 10px;
-    font-size: 0.75rem;
+    font-size: 0.71rem;
     font-weight: 700;
     color: var(--muted);
     cursor: pointer;
     min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .m-nav-btn.active {
@@ -2786,6 +2811,10 @@ input[type="checkbox"] {
 }
 
 @media (max-width: 768px) {
+  .city-select-wrap {
+    display: none;
+  }
+
   .btn,
   .pill,
   .fchip,
@@ -2800,16 +2829,17 @@ input[type="checkbox"] {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 56px;
-    padding: 0 12px;
+    min-height: 52px;
+    padding: 0 10px;
     border-radius: var(--radius-md);
     border: 1px solid var(--border-strong);
     background: var(--surface-2);
     color: var(--ink);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 750;
     cursor: pointer;
     flex-shrink: 0;
+    white-space: nowrap;
   }
 
   .desktop-or-sheet {
@@ -2823,13 +2853,13 @@ input[type="checkbox"] {
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 250;
+    z-index: 260;
     background: var(--surface);
     border-top: 1px solid var(--border-strong);
     border-radius: 20px 20px 0 0;
-    padding: 18px 18px 84px;
-    box-shadow: var(--shadow-lg);
-    max-height: 75vh;
+    padding: 18px 16px max(28px, env(safe-area-inset-bottom));
+    box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.22);
+    max-height: 82vh;
     overflow-y: auto;
   }
 
@@ -2850,6 +2880,10 @@ input[type="checkbox"] {
     scrollbar-width: none;
   }
 
+  #time-filter-block .segmented-group-5::-webkit-scrollbar {
+    display: none;
+  }
+
   #time-filter-block .seg-btn {
     flex: 0 0 auto;
     padding: 8px 12px;
@@ -2862,11 +2896,122 @@ input[type="checkbox"] {
     padding: 0 14px;
   }
 
+  .topbar-inner {
+    min-height: 56px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    gap: 8px;
+  }
+
+  .brand {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .brand-logo {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  .brand-name {
+    font-size: 0.96rem;
+  }
+
   .brand-tag {
     display: none;
   }
 
-  .hero-metrics,
+  .topbar-controls {
+    gap: 6px;
+  }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 0.88rem;
+  }
+
+  .icon-btn .badge-pill {
+    top: -3px;
+    right: -3px;
+    min-width: 16px;
+    height: 16px;
+    font-size: 0.62rem;
+    padding: 0 4px;
+  }
+
+  .auth-chip {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 0.75rem;
+    max-width: 112px;
+  }
+
+  .hero {
+    padding: 18px 0 14px;
+  }
+
+  .hero h1 {
+    font-size: 1.55rem;
+    line-height: 1.15;
+  }
+
+  .hero-sub {
+    font-size: 0.88rem;
+  }
+
+  .spotlight-card,
+  .spotlight-scrim {
+    min-height: 248px;
+  }
+
+  .schedule-studio {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .date-card,
+  .date-pill {
+    min-width: 56px;
+    height: 52px;
+    padding: 5px 8px;
+  }
+
+  .custom-date-btn {
+    min-width: 52px;
+    height: 52px;
+    padding: 5px 8px;
+  }
+
+  .sport-pills,
+  .event-cat-pills,
+  .sort-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .sport-pills::-webkit-scrollbar,
+  .event-cat-pills::-webkit-scrollbar,
+  .sort-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sport-pills .pill,
+  .event-cat-pills .cat-pill,
+  .sort-pills .sort-pill,
+  .sort-pills .cluster-label {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .sort-bar {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
   .booking-options-grid,
   .detail-specs-grid,
   .facility-tiles-grid,
@@ -2874,19 +3019,48 @@ input[type="checkbox"] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .segmented-group,
-  .segmented-group-5 {
+  .segmented-group {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pass-body {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .qr-box {
+    width: 85px;
+    height: 85px;
+    padding: 4px;
+  }
+
+  .qr-box svg {
+    width: 75px;
+    height: 75px;
+  }
+
+  .modal-backdrop {
+    padding: 8px;
+    align-items: flex-end;
   }
 
   .modal-sheet {
     padding: 16px;
-    border-radius: 18px;
+    border-radius: 20px 20px 14px 14px;
+    max-height: 92vh;
   }
 
   .modal-sticky-bar {
     bottom: -16px;
     margin: 12px -16px -16px;
-    padding: 12px 16px;
+    padding: 12px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .modal-sticky-bar .btn {
+    flex: 1 1 auto;
+    font-size: 0.82rem;
+    padding: 10px 12px;
   }
 }
