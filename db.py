@@ -275,6 +275,12 @@ def init_db() -> None:
             conn.execute("ALTER TABLE venues ADD COLUMN owner_upi_id TEXT NOT NULL DEFAULT ''")
         if "owner_pin" not in v_cols:
             conn.execute("ALTER TABLE venues ADD COLUMN owner_pin TEXT NOT NULL DEFAULT ''")
+        conn.commit()
+
+        if conn.execute("SELECT COUNT(*) FROM venues").fetchone()[0] == 0:
+            _seed_data(conn)
+        ensure_rich_demo_bookings(conn)
+
         conn.execute(
             "UPDATE venues SET owner_upi_id = owner_phone || '@upi' WHERE COALESCE(owner_upi_id, '') = '' AND owner_phone != ''"
         )
@@ -294,10 +300,6 @@ def init_db() -> None:
             "UPDATE users SET role = 'player' WHERE phone = '9826011223'"
         )
         conn.commit()
-
-        if conn.execute("SELECT COUNT(*) FROM venues").fetchone()[0] == 0:
-            _seed_data(conn)
-        ensure_rich_demo_bookings(conn)
     finally:
         conn.close()
 
@@ -748,11 +750,11 @@ def _seed_data(conn: sqlite3.Connection) -> None:
 
     # Demo player account & primary admin account
     conn.execute(
-        "INSERT INTO users (phone, name, auth_provider, role, created_at) VALUES (?, ?, 'phone_otp', 'player', ?)",
+        "INSERT OR IGNORE INTO users (phone, name, auth_provider, role, created_at) VALUES (?, ?, 'phone_otp', 'player', ?)",
         ("9826011223", "Rohan Joshi", d0 + "T09:00:00"),
     )
     conn.execute(
-        "INSERT INTO users (phone, name, auth_provider, role, created_at) VALUES (?, ?, 'phone_otp', 'admin', ?)",
+        "INSERT OR IGNORE INTO users (phone, name, auth_provider, role, created_at) VALUES (?, ?, 'phone_otp', 'admin', ?)",
         ("8103603036", "Baladitya", d0 + "T09:00:00"),
     )
 
