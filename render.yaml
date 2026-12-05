@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: playpass-indore
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: ADMIN_PHONE_NUMBERS
+        value: "8103603036"
+      - key: ADMIN_PASSCODE
+        sync: false
+      - key: PLAYPASS_SESSION_SECRET
+        generateValue: true
+      - key: PLAYPASS_CLEAN_PILOT
+        value: "0"

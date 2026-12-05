@@ -1,0 +1,2210 @@
+"""Zero-dependency HTTP & REST API server for PlayPass v1 closed-loop MVP."""
+
+import csv
+import difflib
+import hmac
+import io
+import json
+import math
+import mimetypes
+import os
+import random
+import re
+from datetime import datetime, timedelta
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from db import PEAK_SLOTS, SPORT_IMAGES, TIME_SLOTS, get_connection, init_db
+from integrations import (
+    create_razorpay_order,
+    create_session_token,
+    get_public_config,
+    razorpay_enabled,
+    send_sms_otp,
+    send_whatsapp_message,
+    sms_enabled,
+    verify_razorpay_signature,
+    verify_session_token,
+    verify_webhook_signature,
+)
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+TIME_BUCKET_SLOTS = {
+    "morning": {f"{h:02d}:00 - {h + 1:02d}:00" for h in range(6, 12)},
+    "evening": {f"{h:02d}:00 - {h + 1:02d}:00" for h in range(12, 19)},
+    "night": {f"{h:02d}:00 - {h + 1:02d}:00" for h in range(19, 24)},
+}
+
+
+def parse_close_hour(open_hours: str) -> int:
+    """Extract closing hour (23 or 24) from strings like '06:00 AM - 11:30 PM' or '12:00 AM'."""
+    text = (open_hours or "").upper()
+    if "12:00 AM" in text.split("-")[-1]:
+        return 24
+    m = re.search(r"(\d{1,2}):\d{2}\s*PM\s*$", text)
+    if m:
+        hr = int(m.group(1))
+        return 24 if hr == 12 else hr + 12
+    return 24
+
+
+def slot_hours(slot_time: str):
+    """Return (start_hour, end_hour) ints from 'HH:00 - HH:00'."""
+    parts = slot_time.split("-")
+    return int(parts[0].strip()[:2]), int(parts[1].strip()[:2])
+
+
+def next_hourly_slot(slot_time: str):
+    """Return the consecutive hourly slot string or None if at 23:00 - 24:00."""
+    s_hr, e_hr = slot_hours(slot_time)
+    if e_hr >= 24:
+        return None
+    return f"{e_hr:02d}:00 - {e_hr + 1:02d}:00"
+
+
+_SEARCH_STOPWORDS = {"near", "in", "at", "around", "for", "turf", "turfs", "court", "courts", "ground", "book", "slot"}
+
+
+def matches_forgiving(query_str: str, fields: list) -> bool:
+    """Match natural queries ('padel near vijay nagar') and slight typos ('padle', 'futbal')."""
+    if not query_str:
+        return True
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", query_str.lower()).split()
+    tokens = [t for t in cleaned if t and t not in _SEARCH_STOPWORDS]
+    if not tokens:
+        tokens = cleaned
+    if not tokens:
+        return True
+
+    hay = " ".join(str(f or "").lower() for f in fields)
+    hay_words = re.findall(r"[a-z0-9]+", hay)
+
+    for tok in tokens:
+        if tok in hay:
+            continue
+        if len(tok) >= 3 and any(difflib.SequenceMatcher(None, tok, w).ratio() >= 0.68 for w in hay_words):
+            continue
+        return False
+    return True
+
+
+def purge_expired_holds(conn) -> None:
+    """Remove expired temporary checkout slot holds."""
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    conn.execute("DELETE FROM slot_holds WHERE expires_at <= ?", (now_iso,))
+
+
+def expand_booked_slots(rows) -> dict:
+    """Map (court_id, hourly_slot) -> booking row, expanding 90-min bookings to cover the next hour."""
+    booked_map = {}
+    for r in rows:
+        d = dict(r)
+        booked_map[(r["court_id"], r["slot_time"])] = d
+        if int(d.get("duration_mins") or 60) > 60:
+            nxt = next_hourly_slot(r["slot_time"])
+            if nxt:
+                booked_map[(r["court_id"], nxt)] = d
+    return booked_map
+
+
+def generate_code(conn, prefix: str = "PP") -> str:
+    """Generate a unique human-readable code such as PP-482910 or WK-104211."""
+    for _ in range(25):
+        code = f"{prefix}-{random.randint(100000, 999999)}"
+        exists = conn.execute("SELECT 1 FROM bookings WHERE booking_code = ?", (code,)).fetchone()
+        if not exists:
+            return code
+    return f"{prefix}-{int(datetime.now().timestamp()) % 1000000:06d}"
+
+
+def compute_slot_price(off_peak_price: int, peak_price: int, price_modifier: float, slot_time: str) -> int:
+    """Compute hourly price from owner's off-peak/peak rates and court modifier."""
+    base = peak_price if slot_time in PEAK_SLOTS else off_peak_price
+    return int(round((base * price_modifier) / 10.0) * 10)
+
+
+def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """Great-circle distance in km for Indore venue proximity and ETA."""
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lng2 - lng1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return round(2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a)), 1)
+
+
+def log_notification(conn, role: str, recipient: str, channel: str, title: str, message: str) -> None:
+    """Insert a persisted SMS/WhatsApp/Push/Dashboard notification and dispatch live WhatsApp if configured."""
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    if role == "player" and "whatsapp" in channel.lower() and recipient:
+        digits = re.sub(r"\D", "", str(recipient))[-10:]
+        if len(digits) == 10:
+            send_whatsapp_message(digits, f"*{title}*\n{message}")
+    conn.execute(
+        """
+        INSERT INTO notifications (recipient_role, recipient, channel, title, message, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (role, recipient, channel, title, message, now_iso),
+    )
+
+
+class PlayPassHandler(BaseHTTPRequestHandler):
+    """REST API and static PWA handler."""
+
+    server_version = "PlayPass/1.2"
+
+    def log_message(self, format: str, *args) -> None:
+        print(f"[{self.log_date_time_string()}] {format % args}")
+
+    def _send_json(self, status: int, payload, extra_headers=None) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        if extra_headers:
+            for hk, hv in extra_headers:
+                self.send_header(hk, hv)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _resolve_user_role(self, conn, phone: str) -> str:
+        clean_phone = re.sub(r"\D", "", str(phone or ""))[-10:]
+        admin_phones = {
+            re.sub(r"\D", "", p)[-10:]
+            for p in os.environ.get("ADMIN_PHONE_NUMBERS", "8103603036").split(",")
+            if p.strip()
+        }
+        if clean_phone and clean_phone in admin_phones:
+            return "admin"
+        owner_env = {
+            re.sub(r"\D", "", p)[-10:]
+            for p in os.environ.get("OWNER_PHONE_NUMBERS", "").split(",")
+            if p.strip()
+        }
+        if clean_phone and (
+            clean_phone in owner_env
+            or conn.execute("SELECT 1 FROM venues WHERE owner_phone = ?", (clean_phone,)).fetchone()
+        ):
+            return "owner"
+        return "player"
+
+    def _extract_session_user(self, conn):
+        tok = self.headers.get("X-Session-Token", "").strip()
+        if not tok:
+            raw_cookie = self.headers.get("Cookie", "")
+            for part in raw_cookie.split(";"):
+                kv = part.strip().split("=", 1)
+                if len(kv) == 2 and kv[0] == "pp_session":
+                    tok = kv[1].strip()
+                    break
+        payload = verify_session_token(tok)
+        if not payload:
+            return None
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (payload["uid"],)).fetchone()
+        if not row:
+            return None
+        user = dict(row)
+        user["role"] = self._resolve_user_role(conn, user.get("phone", ""))
+        return user
+
+    def _require_role(self, conn, allowed_roles: tuple):
+        user = self._extract_session_user(conn)
+        if not user:
+            self._send_error_json(HTTPStatus.UNAUTHORIZED, "Please sign in with a registered Turf Owner or Admin number.")
+            return None
+        if user.get("role") not in allowed_roles:
+            self._send_error_json(HTTPStatus.FORBIDDEN, "This portal is restricted to verified Turf Owners and Admins.")
+            return None
+        return user
+
+    def _owner_owns_venue(self, conn, user: dict, venue_id: int) -> bool:
+        if user.get("role") == "admin":
+            return True
+        row = conn.execute("SELECT owner_phone FROM venues WHERE id = ?", (venue_id,)).fetchone()
+        return bool(row and row["owner_phone"] == user.get("phone"))
+
+    def _send_error_json(self, status: int, message: str) -> None:
+        self._send_json(status, {"error": message})
+
+    def _read_json_body(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0:
+            self._last_raw_body = b""
+            return {}
+        raw = self.rfile.read(length)
+        self._last_raw_body = raw
+        return json.loads(raw.decode("utf-8"))
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        query = parse_qs(parsed.query)
+        if path.startswith("/api/"):
+            self._handle_api_get(path, query)
+            return
+        self._serve_static(path)
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if not path.startswith("/api/"):
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Endpoint not found")
+            return
+        try:
+            data = self._read_json_body()
+        except Exception:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Invalid JSON payload")
+            return
+        self._handle_api_post(path, data)
+
+    def _serve_static(self, path: str) -> None:
+        rel = "index.html" if path in ("/", "") else path.lstrip("/")
+        if rel.startswith("static/"):
+            rel = rel[len("static/") :]
+        target = (STATIC_DIR / rel).resolve()
+        if not str(target).startswith(str(STATIC_DIR.resolve())) or not target.is_file():
+            if "." not in Path(rel).name:
+                target = STATIC_DIR / "index.html"
+            else:
+                self.send_error(HTTPStatus.NOT_FOUND, "File not found")
+                return
+
+        mime, _ = mimetypes.guess_type(str(target))
+        if target.suffix == ".svg":
+            mime = "image/svg+xml"
+        elif target.suffix == ".json":
+            mime = "application/manifest+json"
+        content_type = mime or "application/octet-stream"
+        if content_type.startswith("text/") or content_type in (
+            "application/javascript",
+            "application/manifest+json",
+            "image/svg+xml",
+        ):
+            content_type = f"{content_type}; charset=utf-8"
+        content = target.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _handle_api_get(self, path: str, query: dict) -> None:
+        conn = get_connection()
+        try:
+            if path == "/api/health":
+                self._send_json(HTTPStatus.OK, {"status": "ok"})
+                return
+            if path == "/api/config":
+                self._send_json(HTTPStatus.OK, get_public_config())
+                return
+            if path == "/api/auth/me":
+                user = self._extract_session_user(conn)
+                self._send_json(HTTPStatus.OK, {"user": user, "authenticated": bool(user)})
+                return
+            if path == "/api/venues":
+                self._get_venues(conn, query)
+                return
+            m_slots = re.fullmatch(r"/api/venues/(\d+)/slots", path)
+            if m_slots:
+                venue_id = int(m_slots.group(1))
+                booking_date = (query.get("date") or [datetime.now().date().isoformat()])[0]
+                session_id = (query.get("session_id") or [""])[0].strip()
+                self._get_venue_slots(conn, venue_id, booking_date, session_id)
+                return
+            m_splits = re.fullmatch(r"/api/bookings/(\d+)/splits", path)
+            if m_splits:
+                self._get_booking_splits(conn, int(m_splits.group(1)))
+                return
+            if path == "/api/events":
+                self._get_events(conn, query)
+                return
+            m_ev_org = re.fullmatch(r"/api/events/(\d+)/organizer", path)
+            if m_ev_org:
+                self._get_event_organizer(conn, int(m_ev_org.group(1)), query)
+                return
+            m_ev_csv = re.fullmatch(r"/api/events/(\d+)/participants\.csv", path)
+            if m_ev_csv:
+                self._get_event_participants_csv(conn, int(m_ev_csv.group(1)))
+                return
+            if path == "/api/bookings":
+                self._get_bookings(conn, query)
+                return
+            if path == "/api/notifications":
+                self._get_notifications(conn, query)
+                return
+            if path == "/api/owner/overview":
+                self._get_owner_overview(conn, query)
+                return
+            if path == "/api/admin/overview":
+                self._get_admin_overview(conn)
+                return
+            self._send_error_json(HTTPStatus.NOT_FOUND, "API route not found")
+        finally:
+            conn.close()
+
+    def _handle_api_post(self, path: str, data: dict) -> None:
+        conn = get_connection()
+        try:
+            if path == "/api/auth/send-otp":
+                self._auth_send_otp(conn, data)
+                return
+            if path == "/api/auth/verify-otp":
+                self._auth_verify_otp(conn, data)
+                return
+            if path == "/api/auth/google":
+                self._auth_google(conn, data)
+                return
+            if path == "/api/auth/logout":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"logged_out": True},
+                    extra_headers=[("Set-Cookie", "pp_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0")],
+                )
+                return
+            if path == "/api/payments/create-order":
+                self._payments_create_order(conn, data)
+                return
+            if path == "/api/payments/verify":
+                self._payments_verify_and_book(conn, data)
+                return
+            if path == "/api/webhooks/razorpay":
+                self._razorpay_webhook(conn, data)
+                return
+            if path == "/api/slots/hold":
+                self._hold_slot(conn, data)
+                return
+            if path == "/api/bookings":
+                self._create_booking(conn, data)
+                return
+
+            m_splits_post = re.fullmatch(r"/api/bookings/(\d+)/splits", path)
+            if m_splits_post:
+                self._upsert_booking_split(conn, int(m_splits_post.group(1)), data)
+                return
+
+            m_cancel = re.fullmatch(r"/api/bookings/(\d+)/cancel", path)
+            if m_cancel:
+                self._cancel_booking(conn, int(m_cancel.group(1)))
+                return
+
+            m_review = re.fullmatch(r"/api/bookings/(\d+)/review", path)
+            if m_review:
+                self._submit_review(conn, int(m_review.group(1)), data)
+                return
+
+            m_dispute = re.fullmatch(r"/api/bookings/(\d+)/dispute", path)
+            if m_dispute:
+                self._flag_dispute(conn, int(m_dispute.group(1)), data)
+                return
+
+            m_ask = re.fullmatch(r"/api/venues/(\d+)/ask", path)
+            if m_ask:
+                self._venue_ask_owner(conn, int(m_ask.group(1)), data)
+                return
+
+            # Owner endpoints
+            if path == "/api/owner/venues":
+                self._owner_add_venue(conn, data)
+                return
+            if path == "/api/owner/pricing":
+                self._owner_update_pricing(conn, data)
+                return
+            if path == "/api/owner/walkin":
+                self._owner_add_walkin(conn, data)
+                return
+            if path == "/api/owner/block-slot":
+                self._owner_toggle_block(conn, data)
+                return
+            if path == "/api/owner/checkin":
+                self._owner_checkin(conn, data)
+                return
+
+            m_owner_confirm = re.fullmatch(r"/api/owner/bookings/(\d+)/confirm", path)
+            if m_owner_confirm:
+                self._owner_confirm_booking(conn, int(m_owner_confirm.group(1)), data)
+                return
+
+            # Admin endpoints
+            m_approve = re.fullmatch(r"/api/admin/venues/(\d+)/approval", path)
+            if m_approve:
+                self._admin_set_venue_approval(conn, int(m_approve.group(1)), data)
+                return
+
+            m_settle = re.fullmatch(r"/api/admin/bookings/(\d+)/settle", path)
+            if m_settle:
+                self._admin_settle_booking(conn, int(m_settle.group(1)))
+                return
+
+            m_resolve = re.fullmatch(r"/api/admin/bookings/(\d+)/resolve", path)
+            if m_resolve:
+                self._admin_resolve_dispute(conn, int(m_resolve.group(1)), data)
+                return
+
+            if path == "/api/admin/events":
+                self._add_event(conn, data)
+                return
+
+            m_reg_app = re.fullmatch(r"/api/organizer/registrations/(\d+)/approval", path)
+            if m_reg_app:
+                self._organizer_approve_registration(conn, int(m_reg_app.group(1)), data)
+                return
+
+            m_ev_fix = re.fullmatch(r"/api/organizer/events/(\d+)/fixtures", path)
+            if m_ev_fix:
+                self._organizer_update_fixtures(conn, int(m_ev_fix.group(1)), data)
+                return
+
+            self._send_error_json(HTTPStatus.NOT_FOUND, "API route not found")
+        finally:
+            conn.close()
+
+    # ---------- AUTH & SESSIONS ----------
+    def _issue_session_response(self, user_row) -> None:
+        user_dict = dict(user_row)
+        token = create_session_token(user_dict)
+        cookie = f"pp_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={86400 * 14}"
+        self._send_json(
+            HTTPStatus.OK,
+            {"user": user_dict, "session_token": token},
+            extra_headers=[("Set-Cookie", cookie)],
+        )
+
+    def _auth_send_otp(self, conn, data: dict) -> None:
+        phone = re.sub(r"\D", "", str(data.get("phone") or ""))[-10:]
+        if len(phone) != 10:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Enter a valid 10-digit mobile number.")
+            return
+        role = self._resolve_user_role(conn, phone)
+        existing = conn.execute("SELECT name FROM users WHERE phone = ?", (phone,)).fetchone()
+
+        if role in ("admin", "owner"):
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "sent": True,
+                    "phone": phone,
+                    "is_existing_user": bool(existing),
+                    "existing_name": existing["name"] if existing else "",
+                    "requires_passcode": True,
+                    "role_hint": role,
+                    "live_sms": False,
+                },
+            )
+            return
+
+        code = f"{random.randint(1000, 9999)}"
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        conn.execute(
+            "INSERT OR REPLACE INTO otp_codes (phone, code, created_at) VALUES (?, ?, ?)",
+            (phone, code, now_iso),
+        )
+        delivered_live, sms_note = send_sms_otp(phone, code)
+        log_notification(
+            conn,
+            "player",
+            phone,
+            "SMS",
+            "PlayPass Login OTP",
+            f"Verification OTP dispatched ({sms_note})." if delivered_live else f"Your PlayPass verification OTP is {code}. Valid for 10 minutes.",
+        )
+        payload = {
+            "sent": True,
+            "phone": phone,
+            "is_existing_user": bool(existing),
+            "existing_name": existing["name"] if existing else "",
+            "requires_passcode": False,
+            "live_sms": delivered_live,
+            "delivery_note": sms_note,
+        }
+        if not delivered_live:
+            payload["demo_otp"] = code
+        self._send_json(HTTPStatus.OK, payload)
+
+    def _auth_verify_otp(self, conn, data: dict) -> None:
+        phone = re.sub(r"\D", "", str(data.get("phone") or ""))[-10:]
+        code = str(data.get("passcode") or data.get("code") or "").strip()
+        name = str(data.get("name") or "").strip()
+        role = self._resolve_user_role(conn, phone)
+
+        if role == "admin":
+            expected_admin = os.environ.get("ADMIN_PASSCODE", "Baladitya@2026").strip()
+            if not code or not hmac.compare_digest(code, expected_admin):
+                self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid Admin Passcode.")
+                return
+        elif role == "owner":
+            owner_rows = conn.execute("SELECT owner_pin FROM venues WHERE owner_phone = ?", (phone,)).fetchall()
+            valid_pins = [str(r["owner_pin"] or "").strip() for r in owner_rows if str(r["owner_pin"] or "").strip()]
+            env_owner_pin = os.environ.get("OWNER_PASSCODE", "").strip()
+            if env_owner_pin:
+                valid_pins.append(env_owner_pin)
+            if not code or not any(hmac.compare_digest(code, p) for p in valid_pins):
+                self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid Turf Owner PIN. Contact PlayPass Admin for your 6-digit PIN.")
+                return
+        else:
+            row = conn.execute("SELECT code FROM otp_codes WHERE phone = ?", (phone,)).fetchone()
+            if not row or row["code"] != code:
+                self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid verification code.")
+                return
+
+        user = conn.execute("SELECT * FROM users WHERE phone = ?", (phone,)).fetchone()
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        if not user:
+            if not name:
+                name = f"Player {phone[-4:]}"
+            cur = conn.execute(
+                "INSERT INTO users (phone, name, auth_provider, role, created_at) VALUES (?, ?, 'phone_otp', ?, ?)",
+                (phone, name, role, now_iso),
+            )
+            user = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
+        else:
+            if name and name != user["name"]:
+                conn.execute("UPDATE users SET name = ?, role = ? WHERE id = ?", (name, role, user["id"]))
+            elif user["role"] != role:
+                conn.execute("UPDATE users SET role = ? WHERE id = ?", (role, user["id"]))
+            user = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+
+        conn.execute("DELETE FROM otp_codes WHERE phone = ?", (phone,))
+        self._issue_session_response(user)
+
+    def _auth_google(self, conn, data: dict) -> None:
+        name = str(data.get("name") or "Aarav Verma").strip()
+        phone = re.sub(r"\D", "", str(data.get("phone") or "9826099001"))[-10:]
+        user = conn.execute("SELECT * FROM users WHERE phone = ?", (phone,)).fetchone()
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        if not user:
+            cur = conn.execute(
+                "INSERT INTO users (phone, name, auth_provider, role, created_at) VALUES (?, ?, 'google', 'player', ?)",
+                (phone, name, now_iso),
+            )
+            user = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
+        self._issue_session_response(user)
+
+    # ---------- LIVE RAZORPAY PAYMENTS & WEBHOOK ----------
+    def _payments_create_order(self, conn, data: dict) -> None:
+        amount_inr = max(1, int(data.get("amount_inr") or 1))
+        receipt = str(data.get("receipt") or f"pp_{random.randint(100000, 999999)}")
+        notes = data.get("notes") if isinstance(data.get("notes"), dict) else {}
+
+        if not razorpay_enabled():
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "live": False,
+                    "order_id": f"order_sandbox_{random.randint(100000, 999999)}",
+                    "amount": amount_inr * 100,
+                    "currency": "INR",
+                },
+            )
+            return
+        try:
+            order = create_razorpay_order(amount_inr, receipt, notes)
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "live": True,
+                    "key_id": os.environ["RAZORPAY_KEY_ID"],
+                    "order_id": order["id"],
+                    "amount": order["amount"],
+                    "currency": order.get("currency", "INR"),
+                },
+            )
+        except Exception as exc:
+            self._send_error_json(HTTPStatus.BAD_GATEWAY, f"Payment gateway unavailable: {exc}")
+
+    def _payments_verify_and_book(self, conn, data: dict) -> None:
+        order_id = str(data.get("razorpay_order_id") or "").strip()
+        payment_id = str(data.get("razorpay_payment_id") or "").strip()
+        signature = str(data.get("razorpay_signature") or "").strip()
+        if razorpay_enabled() and not verify_razorpay_signature(order_id, payment_id, signature):
+            self._send_error_json(HTTPStatus.UNAUTHORIZED, "Razorpay payment signature verification failed.")
+            return
+        booking_payload = data.get("booking") if isinstance(data.get("booking"), dict) else dict(data)
+        if payment_id:
+            booking_payload["payment_ref_override"] = payment_id
+        booking_payload["gateway_order_id"] = order_id
+        self._create_booking(conn, booking_payload)
+
+    def _razorpay_webhook(self, conn, data: dict) -> None:
+        sig = self.headers.get("X-Razorpay-Signature", "")
+        raw_body = getattr(self, "_last_raw_body", b"")
+        if os.environ.get("RAZORPAY_WEBHOOK_SECRET") and not verify_webhook_signature(raw_body, sig):
+            self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid webhook signature")
+            return
+        event_name = data.get("event", "payment.captured")
+        log_notification(conn, "admin", "Webhook", "Razorpay", f"Webhook · {event_name}", f"Verified gateway webhook payload: {event_name}")
+        self._send_json(HTTPStatus.OK, {"received": True, "event": event_name})
+
+    # ---------- DISCOVERY ----------
+    def _get_venues(self, conn, query: dict) -> None:
+        city = (query.get("city") or [""])[0].strip()
+        sport = (query.get("sport") or [""])[0].strip()
+        q = (query.get("q") or [""])[0].strip().lower()
+        max_price_raw = (query.get("max_price") or [""])[0].strip()
+        facility = (query.get("facility") or [""])[0].strip()
+        time_bucket = (query.get("time_bucket") or [""])[0].strip()
+        check_date = (query.get("date") or [datetime.now().date().isoformat()])[0].strip()
+        sort_by = (query.get("sort") or ["recommended"])[0].strip()
+        try:
+            user_lat = float((query.get("lat") or ["22.7244"])[0])
+            user_lng = float((query.get("lng") or ["75.8839"])[0])
+        except ValueError:
+            user_lat, user_lng = 22.7244, 75.8839
+
+        sql = "SELECT * FROM venues WHERE approval_status = 'approved'"
+        params = []
+        if city and city != "All":
+            sql += " AND city = ?"
+            params.append(city)
+        if sport and sport != "All":
+            sql += " AND sport = ?"
+            params.append(sport)
+        if max_price_raw.isdigit():
+            sql += " AND price_per_hour <= ?"
+            params.append(int(max_price_raw))
+        sql += " ORDER BY rating DESC, id ASC"
+
+        rows = conn.execute(sql, params).fetchall()
+        purge_expired_holds(conn)
+        courts_rows = conn.execute("SELECT * FROM courts ORDER BY id ASC").fetchall()
+        courts_by_venue = {}
+        for c in courts_rows:
+            courts_by_venue.setdefault(c["venue_id"], []).append(dict(c))
+
+        reviews_rows = conn.execute("SELECT * FROM reviews ORDER BY id DESC").fetchall()
+        reviews_by_venue = {}
+        for rv in reviews_rows:
+            reviews_by_venue.setdefault(rv["venue_id"], []).append(dict(rv))
+
+        booked_rows = conn.execute(
+            "SELECT court_id, slot_time, duration_mins, booking_source, customer_name FROM bookings WHERE booking_date = ? AND kind = 'venue' AND status != 'cancelled'",
+            (check_date,),
+        ).fetchall()
+        booked_map = expand_booked_slots(booked_rows)
+
+        blocked_rows = conn.execute(
+            "SELECT court_id, slot_time FROM blocked_slots WHERE booking_date = ?",
+            (check_date,),
+        ).fetchall()
+        blocked_set = {(r["court_id"], r["slot_time"]) for r in blocked_rows}
+
+        hold_rows = conn.execute(
+            "SELECT court_id, slot_time FROM slot_holds WHERE booking_date = ?",
+            (check_date,),
+        ).fetchall()
+        held_set = {(r["court_id"], r["slot_time"]) for r in hold_rows}
+
+        now_dt = datetime.now()
+        today_str = now_dt.date().isoformat()
+        now_hr = now_dt.hour
+
+        if time_bucket == "now":
+            target_slots = {
+                s for s in TIME_SLOTS if slot_hours(s)[0] in {max(6, now_hr + 1), min(23, now_hr + 2)}
+            }
+        elif time_bucket == "tonight":
+            target_slots = TIME_BUCKET_SLOTS["night"]
+        else:
+            target_slots = TIME_BUCKET_SLOTS.get(time_bucket, set(TIME_SLOTS))
+
+        required_facilities = [f.strip() for f in facility.split(",") if f.strip() and f.strip() != "All"]
+
+        result = []
+        for r in rows:
+            item = dict(r)
+            if not matches_forgiving(q, [item["name"], item["area"], item["city"], item["sport"], item.get("description")]):
+                continue
+
+            amenities = json.loads(item["amenities"] or "[]")
+            if any(req_f not in amenities for req_f in required_facilities):
+                continue
+
+            close_hr = parse_close_hour(item.get("open_hours", ""))
+            v_courts = courts_by_venue.get(item["id"], [])
+            open_count = 0
+            next_open_slot = None
+            next_open_price = None
+            for slot in TIME_SLOTS:
+                s_hr, e_hr = slot_hours(slot)
+                if check_date < today_str or (check_date == today_str and s_hr <= now_hr):
+                    continue
+                if e_hr > close_hr:
+                    continue
+                for c in v_courts:
+                    if (c["id"], "ALL_DAY") in blocked_set:
+                        continue
+                    if (c["id"], slot) not in booked_map and (c["id"], slot) not in blocked_set and (c["id"], slot) not in held_set:
+                        if slot in target_slots:
+                            open_count += 1
+                        if next_open_slot is None and (slot in target_slots or time_bucket in ("", "All")):
+                            next_open_slot = slot
+                            next_open_price = compute_slot_price(
+                                item["price_per_hour"], item["peak_price_per_hour"], c["price_modifier"], slot
+                            )
+
+            if time_bucket and time_bucket != "All" and open_count == 0:
+                continue
+
+            item.pop("owner_pin", None)
+            item["amenities"] = amenities
+            item["specs"] = json.loads(item.get("specs") or "{}")
+            dist = haversine_km(user_lat, user_lng, item["lat"], item["lng"])
+            item["distance_km"] = dist
+            item["travel_mins"] = max(4, round(dist * 3.1))
+            item["courts"] = v_courts
+            item["reviews"] = reviews_by_venue.get(item["id"], [])[:5]
+            item["available_slots_count"] = open_count
+            item["next_available_slot"] = next_open_slot
+            item["next_available_price"] = next_open_price
+            result.append(item)
+
+        if sort_by == "price_asc":
+            result.sort(key=lambda x: (x["price_per_hour"], -x["rating"]))
+        elif sort_by == "price_desc":
+            result.sort(key=lambda x: (-x["price_per_hour"], -x["rating"]))
+        elif sort_by == "rating":
+            result.sort(key=lambda x: (-x["rating"], -x["reviews_count"]))
+        elif sort_by == "slots":
+            result.sort(key=lambda x: (-x["available_slots_count"], -x["rating"]))
+        elif sort_by == "distance":
+            result.sort(key=lambda x: (x["distance_km"], -x["rating"]))
+        else:
+            result.sort(key=lambda x: (-(x["rating"] * 10 + min(x["available_slots_count"], 10) * 0.5), x["id"]))
+
+        self._send_json(HTTPStatus.OK, {"venues": result, "date": check_date, "sort": sort_by})
+
+    def _get_venue_slots(self, conn, venue_id: int, booking_date: str, session_id: str = "") -> None:
+        venue = conn.execute("SELECT * FROM venues WHERE id = ?", (venue_id,)).fetchone()
+        if not venue:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Venue not found")
+            return
+
+        purge_expired_holds(conn)
+        courts = conn.execute("SELECT * FROM courts WHERE venue_id = ? ORDER BY id ASC", (venue_id,)).fetchall()
+        booked_rows = conn.execute(
+            """
+            SELECT court_id, slot_time, duration_mins, booking_source, customer_name, status FROM bookings
+            WHERE venue_id = ? AND booking_date = ? AND kind = 'venue' AND status != 'cancelled'
+            """,
+            (venue_id, booking_date),
+        ).fetchall()
+        booked_map = expand_booked_slots(booked_rows)
+
+        blocked_rows = conn.execute(
+            """
+            SELECT b.court_id, b.slot_time, b.reason
+            FROM blocked_slots b
+            JOIN courts c ON c.id = b.court_id
+            WHERE c.venue_id = ? AND b.booking_date = ?
+            """,
+            (venue_id, booking_date),
+        ).fetchall()
+        blocked_map = {(r["court_id"], r["slot_time"]): r["reason"] for r in blocked_rows}
+
+        hold_rows = conn.execute(
+            """
+            SELECT h.court_id, h.slot_time, h.session_id, h.expires_at
+            FROM slot_holds h
+            JOIN courts c ON c.id = h.court_id
+            WHERE c.venue_id = ? AND h.booking_date = ?
+            """,
+            (venue_id, booking_date),
+        ).fetchall()
+        held_other = {(r["court_id"], r["slot_time"]): r["expires_at"] for r in hold_rows if r["session_id"] != session_id}
+
+        close_hr = parse_close_hour(venue["open_hours"])
+        now_dt = datetime.now()
+        today_str = now_dt.date().isoformat()
+        now_hr = now_dt.hour
+
+        courts_payload = []
+        for c in courts:
+            all_day_reason = blocked_map.get((c["id"], "ALL_DAY"))
+            slots_payload = []
+            for slot in TIME_SLOTS:
+                key = (c["id"], slot)
+                s_hr, e_hr = slot_hours(slot)
+                price = compute_slot_price(
+                    venue["price_per_hour"], venue["peak_price_per_hour"], c["price_modifier"], slot
+                )
+                if booking_date < today_str or (booking_date == today_str and s_hr <= now_hr):
+                    status = "past"
+                    meta = {"reason": "Past"}
+                elif e_hr > close_hr:
+                    status = "closed"
+                    meta = {"reason": "Closed"}
+                elif all_day_reason or key in blocked_map:
+                    status = "blocked"
+                    meta = {"reason": all_day_reason or blocked_map[key]}
+                elif key in booked_map:
+                    bk = booked_map[key]
+                    status = "walkin" if bk["booking_source"] == "walkin" else "booked"
+                    meta = {"source": bk["booking_source"], "booking_status": bk["status"]}
+                elif key in held_other:
+                    status = "held"
+                    meta = {"reason": "Held in checkout", "expires_at": held_other[key]}
+                else:
+                    status = "available"
+                    meta = {}
+
+                slots_payload.append(
+                    {
+                        "slot_time": slot,
+                        "price": price,
+                        "is_peak": slot in PEAK_SLOTS,
+                        "status": status,
+                        "meta": meta,
+                    }
+                )
+            for idx, s_item in enumerate(slots_payload):
+                if s_item["status"] == "available" and idx + 1 < len(slots_payload) and slots_payload[idx + 1]["status"] == "available":
+                    s_item["can_90min"] = True
+                    s_item["price_90min"] = int(round((s_item["price"] + slots_payload[idx + 1]["price"] * 0.5) / 10.0) * 10)
+                else:
+                    s_item["can_90min"] = False
+                    s_item["price_90min"] = None
+            c_dict = dict(c)
+            c_dict["slots"] = slots_payload
+            courts_payload.append(c_dict)
+
+        self._send_json(HTTPStatus.OK, {"venue_id": venue_id, "date": booking_date, "courts": courts_payload})
+
+    def _get_events(self, conn, query: dict) -> None:
+        city = (query.get("city") or [""])[0].strip()
+        sport = (query.get("sport") or [""])[0].strip()
+        q = (query.get("q") or [""])[0].strip().lower()
+
+        sql = "SELECT * FROM events WHERE 1=1"
+        params = []
+        if city and city != "All":
+            sql += " AND city = ?"
+            params.append(city)
+        if sport and sport != "All":
+            sql += " AND sport = ?"
+            params.append(sport)
+        sql += " ORDER BY event_date ASC, id ASC"
+
+        rows = [
+            dict(r)
+            for r in conn.execute(sql, params).fetchall()
+            if matches_forgiving(q, [r["title"], r["venue_name"], r["sport"], r["category"], r["description"]])
+        ]
+        cats_rows = conn.execute("SELECT * FROM event_categories ORDER BY price ASC, id ASC").fetchall()
+        cats_by_event = {}
+        for c in cats_rows:
+            cd = dict(c)
+            cd["spots_left"] = max(0, cd["capacity"] - cd["sold"])
+            cats_by_event.setdefault(cd["event_id"], []).append(cd)
+
+        for r in rows:
+            r["tickets_left"] = max(0, r["total_tickets"] - r["tickets_sold"])
+            r["highlights"] = json.loads(r.get("highlights") or "[]")
+            r["details"] = json.loads(r.get("details") or "{}")
+            r["categories"] = cats_by_event.get(r["id"], [])
+        self._send_json(HTTPStatus.OK, {"events": rows})
+
+    def _get_event_organizer(self, conn, event_id: int, query: dict) -> None:
+        if not self._require_role(conn, ("owner", "admin")):
+            return
+        ev = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        if not ev:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Event not found")
+            return
+        cat_filter = (query.get("category_id") or [""])[0].strip()
+        cats = [dict(c) for c in conn.execute("SELECT * FROM event_categories WHERE event_id = ? ORDER BY id ASC", (event_id,)).fetchall()]
+        sql = "SELECT * FROM event_registrations WHERE event_id = ?"
+        params = [event_id]
+        if cat_filter.isdigit():
+            sql += " AND category_id = ?"
+            params.append(int(cat_filter))
+        sql += " ORDER BY id DESC"
+        regs = [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+        tshirt_totals = {"XS": 0, "S": 0, "M": 0, "L": 0, "XL": 0, "XXL": 0}
+        all_regs = conn.execute("SELECT tshirt_size FROM event_registrations WHERE event_id = ?", (event_id,)).fetchall()
+        for r in all_regs:
+            sz = (r["tshirt_size"] or "M").upper()
+            tshirt_totals[sz] = tshirt_totals.get(sz, 0) + 1
+
+        ev_dict = dict(ev)
+        ev_dict["details"] = json.loads(ev_dict.get("details") or "{}")
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "event": ev_dict,
+                "categories": cats,
+                "registrations": regs,
+                "tshirt_totals": tshirt_totals,
+            },
+        )
+
+    def _get_event_participants_csv(self, conn, event_id: int) -> None:
+        regs = conn.execute(
+            "SELECT booking_code, bib_number, category_name, participant_name, age, gender, phone, email, emergency_contact, blood_group, tshirt_size, entry_type, skill_level, team_name, roster_count, waiver_signature, waiver_timestamp, approval_status, payment_status FROM event_registrations WHERE event_id = ? ORDER BY id ASC",
+            (event_id,),
+        ).fetchall()
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow([
+            "Booking Code", "Bib / Team ID", "Category", "Participant / Captain", "Age", "Gender",
+            "Phone", "Email", "Emergency Contact", "Blood Group", "T-Shirt Size", "Entry Type",
+            "Skill Level", "Team Name", "Roster Count", "Waiver Signed By", "Waiver Time",
+            "Approval Status", "Payment Status",
+        ])
+        for r in regs:
+            writer.writerow(list(r))
+        body = buf.getvalue().encode("utf-8")
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", f'attachment; filename="event-{event_id}-participants.csv"')
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    # ---------- SLOT HOLDS & GROUP SPLITS ----------
+    def _hold_slot(self, conn, data: dict) -> None:
+        try:
+            court_id = int(data["court_id"])
+            booking_date = str(data["booking_date"])
+            slot_time = str(data["slot_time"])
+            session_id = str(data.get("session_id") or "").strip() or "anon"
+        except (KeyError, ValueError):
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "court_id, booking_date and slot_time are required.")
+            return
+
+        now_dt = datetime.now()
+        now_iso = now_dt.isoformat(timespec="seconds")
+        expires_iso = (now_dt + timedelta(minutes=5)).isoformat(timespec="seconds")
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            purge_expired_holds(conn)
+            booked = conn.execute(
+                "SELECT 1 FROM bookings WHERE court_id = ? AND booking_date = ? AND slot_time = ? AND kind = 'venue' AND status != 'cancelled'",
+                (court_id, booking_date, slot_time),
+            ).fetchone()
+            blocked = conn.execute(
+                "SELECT 1 FROM blocked_slots WHERE court_id = ? AND booking_date = ? AND (slot_time = ? OR slot_time = 'ALL_DAY')",
+                (court_id, booking_date, slot_time),
+            ).fetchone()
+            if booked or blocked:
+                conn.execute("ROLLBACK")
+                self._send_error_json(HTTPStatus.CONFLICT, "This slot was just grabbed or blocked. Please pick another time.")
+                return
+
+            existing_hold = conn.execute(
+                "SELECT session_id, expires_at FROM slot_holds WHERE court_id = ? AND booking_date = ? AND slot_time = ?",
+                (court_id, booking_date, slot_time),
+            ).fetchone()
+            if existing_hold and existing_hold["session_id"] != session_id:
+                conn.execute("ROLLBACK")
+                self._send_error_json(HTTPStatus.CONFLICT, "Another player is currently checking out this slot. Try another slot or check back in 5 minutes.")
+                return
+
+            conn.execute(
+                """
+                INSERT INTO slot_holds (court_id, booking_date, slot_time, session_id, expires_at, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(court_id, booking_date, slot_time)
+                DO UPDATE SET session_id = excluded.session_id, expires_at = excluded.expires_at
+                """,
+                (court_id, booking_date, slot_time, session_id, expires_iso, now_iso),
+            )
+            conn.execute("COMMIT")
+            self._send_json(HTTPStatus.OK, {"held": True, "expires_at": expires_iso, "hold_seconds": 300})
+        except Exception as exc:
+            conn.execute("ROLLBACK")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+
+    def _get_booking_splits(self, conn, booking_id: int) -> None:
+        rows = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM booking_splits WHERE booking_id = ? ORDER BY id ASC", (booking_id,)
+            ).fetchall()
+        ]
+        self._send_json(HTTPStatus.OK, {"splits": rows})
+
+    def _upsert_booking_split(self, conn, booking_id: int, data: dict) -> None:
+        action = str(data.get("action") or "add")
+        if action == "toggle":
+            split_id = int(data.get("split_id") or 0)
+            row = conn.execute(
+                "SELECT * FROM booking_splits WHERE id = ? AND booking_id = ?", (split_id, booking_id)
+            ).fetchone()
+            if not row:
+                self._send_error_json(HTTPStatus.NOT_FOUND, "Split member not found.")
+                return
+            next_status = "pending" if row["status"] == "paid" else "paid"
+            conn.execute("UPDATE booking_splits SET status = ? WHERE id = ?", (next_status, split_id))
+            self._get_booking_splits(conn, booking_id)
+            return
+
+        player_name = str(data.get("player_name") or "").strip()
+        phone = str(data.get("phone") or "").strip()
+        share_amount = max(1, int(data.get("share_amount") or 100))
+        if not player_name:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Player name is required.")
+            return
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        conn.execute(
+            "INSERT INTO booking_splits (booking_id, player_name, phone, share_amount, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
+            (booking_id, player_name, phone, share_amount, now_iso),
+        )
+        self._get_booking_splits(conn, booking_id)
+
+    def _get_bookings(self, conn, query: dict) -> None:
+        user_id = (query.get("user_id") or [""])[0].strip()
+        sql = """
+            SELECT b.*,
+                   v.name AS venue_name, v.area AS venue_area, v.city AS venue_city,
+                   v.sport AS venue_sport, v.cancellation_policy,
+                   v.owner_name, v.owner_phone, v.owner_upi_id,
+                   c.name AS court_name,
+                   e.title AS event_title, e.venue_name AS event_venue, e.city AS event_city,
+                   er.bib_number, er.category_name, er.tshirt_size, er.team_name, er.approval_status AS reg_approval,
+                   rv.rating AS user_rating, rv.comment AS user_review
+            FROM bookings b
+            LEFT JOIN venues v ON v.id = b.venue_id
+            LEFT JOIN courts c ON c.id = b.court_id
+            LEFT JOIN events e ON e.id = b.event_id
+            LEFT JOIN event_registrations er ON er.booking_id = b.id
+            LEFT JOIN reviews rv ON rv.booking_id = b.id
+            WHERE 1=1
+        """
+        params = []
+        if user_id.isdigit():
+            sql += " AND b.user_id = ?"
+            params.append(int(user_id))
+        sql += " ORDER BY b.id DESC"
+        rows = conn.execute(sql, params).fetchall()
+        self._send_json(HTTPStatus.OK, {"bookings": [dict(r) for r in rows]})
+
+    def _get_notifications(self, conn, query: dict) -> None:
+        user = self._extract_session_user(conn)
+        role = (query.get("role") or ["all"])[0].strip()
+        sql = "SELECT * FROM notifications"
+        params = []
+        if not user or user.get("role") == "player":
+            sql += " WHERE recipient_role = 'player'"
+        elif role != "all":
+            sql += " WHERE recipient_role = ?"
+            params.append(role)
+        sql += " ORDER BY id DESC LIMIT 30"
+        rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+        self._send_json(HTTPStatus.OK, {"notifications": rows})
+
+    # ---------- BOOKING + PAYMENT + CANCELLATION ----------
+    def _create_booking(self, conn, data: dict) -> None:
+        kind = data.get("kind", "venue")
+        customer_name = (data.get("customer_name") or "").strip()
+        customer_phone = re.sub(r"\D", "", str(data.get("customer_phone") or ""))[-10:]
+        user_id = int(data["user_id"]) if str(data.get("user_id") or "").isdigit() else None
+        payment_method = (data.get("payment_method") or "UPI (GPay)").strip()
+        if not customer_name:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Please enter player name for the booking pass.")
+            return
+
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        rzp_live = razorpay_enabled()
+        utr_ref = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("utr_ref") or "").strip())[:32]
+        is_pay_at_venue = "Pay at Venue" in payment_method
+        is_direct_upi = "Direct UPI" in payment_method
+        gateway_prefix = "AT_VENUE" if is_pay_at_venue else ("UPI" if is_direct_upi else ("CF" if "Cashfree" in payment_method else "RZP"))
+        payment_ref = str(
+            data.get("payment_ref_override")
+            or utr_ref
+            or ("AT_VENUE" if is_pay_at_venue else f"{gateway_prefix}_{random.randint(100000, 999999)}")
+        ).strip()
+        gateway_order_id = str(data.get("gateway_order_id") or "").strip()
+        convenience_fee = 29 if rzp_live else 0
+
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+
+            if kind == "venue":
+                venue_id = int(data["venue_id"])
+                court_id = int(data["court_id"])
+                booking_date = str(data["booking_date"])
+                slot_time = str(data["slot_time"])
+                duration_mins = 90 if int(data.get("duration_mins") or 60) == 90 else 60
+                players_count = max(1, int(data.get("players_count") or 10))
+                pay_mode = "advance" if data.get("pay_mode") == "advance" else "full"
+
+                venue = conn.execute(
+                    "SELECT * FROM venues WHERE id = ? AND approval_status = 'approved'", (venue_id,)
+                ).fetchone()
+                court = conn.execute(
+                    "SELECT * FROM courts WHERE id = ? AND venue_id = ?", (court_id, venue_id)
+                ).fetchone()
+                if not venue or not court:
+                    conn.execute("ROLLBACK")
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "Approved venue or court not found.")
+                    return
+
+                existing_rows = conn.execute(
+                    """
+                    SELECT court_id, slot_time, duration_mins FROM bookings
+                    WHERE court_id = ? AND booking_date = ? AND kind = 'venue' AND status != 'cancelled'
+                    """,
+                    (court_id, booking_date),
+                ).fetchall()
+                booked_map = expand_booked_slots(existing_rows)
+
+                blocked_rows = conn.execute(
+                    "SELECT slot_time FROM blocked_slots WHERE court_id = ? AND booking_date = ?",
+                    (court_id, booking_date),
+                ).fetchall()
+                blocked_set = {r["slot_time"] for r in blocked_rows}
+
+                slots_needed = [slot_time]
+                if duration_mins == 90:
+                    nxt = next_hourly_slot(slot_time)
+                    if not nxt or slot_hours(nxt)[1] > parse_close_hour(venue["open_hours"]):
+                        conn.execute("ROLLBACK")
+                        self._send_error_json(HTTPStatus.CONFLICT, "90-minute booking extends past closing hours.")
+                        return
+                    slots_needed.append(nxt)
+
+                if "ALL_DAY" in blocked_set or any((court_id, s) in booked_map or s in blocked_set for s in slots_needed):
+                    conn.execute("ROLLBACK")
+                    self._send_error_json(HTTPStatus.CONFLICT, "This slot (or 90-min overlap) was just booked or blocked.")
+                    return
+
+                session_id = str(data.get("session_id") or "").strip()
+                purge_expired_holds(conn)
+                other_hold = conn.execute(
+                    "SELECT session_id FROM slot_holds WHERE court_id = ? AND booking_date = ? AND slot_time = ? AND session_id != ?",
+                    (court_id, booking_date, slot_time, session_id),
+                ).fetchone()
+                if other_hold and session_id:
+                    conn.execute("ROLLBACK")
+                    self._send_error_json(HTTPStatus.CONFLICT, "Someone else is currently holding this slot in checkout. Please select another time.")
+                    return
+
+                conn.execute(
+                    "DELETE FROM slot_holds WHERE court_id = ? AND booking_date = ? AND slot_time = ?",
+                    (court_id, booking_date, slot_time),
+                )
+
+                base_hr_price = compute_slot_price(
+                    venue["price_per_hour"], venue["peak_price_per_hour"], court["price_modifier"], slot_time
+                )
+                if duration_mins == 90:
+                    nxt_price = compute_slot_price(
+                        venue["price_per_hour"], venue["peak_price_per_hour"], court["price_modifier"], slots_needed[1]
+                    )
+                    slot_amount = int(round((base_hr_price + nxt_price * 0.5) / 10.0) * 10)
+                else:
+                    slot_amount = base_hr_price
+
+                if is_pay_at_venue:
+                    commission = 0
+                    net_payout = slot_amount
+                    pay_mode = "at_venue"
+                    due_at_venue = slot_amount
+                    total_amount = 0
+                    payment_status = "pay_at_venue"
+                    payout_status = "direct"
+                    booking_status = "pending_owner"
+                elif is_direct_upi:
+                    commission = 0
+                    net_payout = slot_amount
+                    if pay_mode == "advance":
+                        paid_slot = int(round(slot_amount * 0.25 / 10.0) * 10)
+                        due_at_venue = slot_amount - paid_slot
+                        total_amount = paid_slot
+                    else:
+                        due_at_venue = 0
+                        total_amount = slot_amount
+                    payment_status = "upi_submitted" if utr_ref else "upi_pending"
+                    payout_status = "direct"
+                    booking_status = "pending_owner"
+                else:
+                    commission = int(round(slot_amount * (venue["commission_pct"] / 100.0))) if rzp_live else 0
+                    net_payout = slot_amount - commission
+                    if pay_mode == "advance":
+                        paid_slot = int(round(slot_amount * 0.25 / 10.0) * 10)
+                        due_at_venue = slot_amount - paid_slot
+                        total_amount = paid_slot + convenience_fee
+                    else:
+                        due_at_venue = 0
+                        total_amount = slot_amount + convenience_fee
+                    payment_status = "paid"
+                    payout_status = "pending" if rzp_live else "direct"
+                    booking_status = "confirmed"
+
+                code = generate_code(conn, "PP")
+
+                cur = conn.execute(
+                    """
+                    INSERT INTO bookings (
+                        booking_code, kind, booking_source, user_id, venue_id, court_id,
+                        booking_date, slot_time, customer_name, customer_phone, spots_booked,
+                        duration_mins, players_count, pay_mode, amount_due_at_venue,
+                        slot_amount, convenience_fee, total_amount, commission_amount, net_venue_payout,
+                        payment_method, payment_ref, gateway_order_id, payment_status, payout_status, status, created_at
+                    ) VALUES (?, 'venue', 'online', ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        code, user_id, venue_id, court_id, booking_date, slot_time,
+                        customer_name, customer_phone, duration_mins, players_count, pay_mode, due_at_venue,
+                        slot_amount, convenience_fee, total_amount, commission, net_payout,
+                        payment_method, payment_ref, gateway_order_id, payment_status, payout_status, booking_status, now_iso,
+                    ),
+                )
+
+                due_note = f" Balance ₹{due_at_venue} due at venue." if due_at_venue > 0 else ""
+                status_word = "Requested" if booking_status == "pending_owner" else "Confirmed"
+                log_notification(
+                    conn, "player", customer_phone or customer_name, "WhatsApp + Pass",
+                    f"{status_word} · {code}",
+                    f"{venue['name']} ({court['name']}, {duration_mins} min, {players_count} players) for {booking_date} {slot_time}.{due_note}",
+                )
+                log_notification(
+                    conn, "owner", venue["name"], "WhatsApp + Dashboard",
+                    f"New Booking {status_word} · {code}",
+                    f"{customer_name} ({customer_phone or 'Guest'}) booked {court['name']} ({duration_mins} min) for {booking_date} {slot_time} via {payment_method}.",
+                )
+
+            elif kind == "event":
+                event_id = int(data["event_id"])
+                tickets = max(1, int(data.get("spots_booked") or 1))
+                ev = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+                if not ev:
+                    conn.execute("ROLLBACK")
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "Event not found")
+                    return
+
+                waiver_accepted = bool(data.get("waiver_accepted"))
+                waiver_signature = (data.get("waiver_signature") or "").strip()
+                if not waiver_accepted or not waiver_signature:
+                    conn.execute("ROLLBACK")
+                    self._send_error_json(HTTPStatus.BAD_REQUEST, "Health declaration & liability waiver signature is required.")
+                    return
+
+                cat_id = data.get("category_id")
+                cat_row = None
+                if cat_id:
+                    cat_row = conn.execute(
+                        "SELECT * FROM event_categories WHERE id = ? AND event_id = ?",
+                        (int(cat_id), event_id),
+                    ).fetchone()
+                else:
+                    cat_row = conn.execute(
+                        "SELECT * FROM event_categories WHERE event_id = ? ORDER BY id ASC LIMIT 1",
+                        (event_id,),
+                    ).fetchone()
+
+                if cat_row:
+                    if cat_row["sold"] + tickets > cat_row["capacity"]:
+                        conn.execute("ROLLBACK")
+                        self._send_error_json(HTTPStatus.CONFLICT, f"Not enough spots left in {cat_row['name']}.")
+                        return
+                    conn.execute("UPDATE event_categories SET sold = sold + ? WHERE id = ?", (tickets, cat_row["id"]))
+                    unit_price = cat_row["price"]
+                    cat_name = cat_row["name"]
+                    existing_cat_regs = conn.execute(
+                        "SELECT COUNT(*) FROM event_registrations WHERE category_id = ?",
+                        (cat_row["id"],),
+                    ).fetchone()[0]
+                    bib_num_int = int(cat_row["bib_start"]) + existing_cat_regs
+                    bib_number = f"TEAM-{bib_num_int}" if ev["category"] == "Competition" else str(bib_num_int)
+                else:
+                    if ev["tickets_sold"] + tickets > ev["total_tickets"]:
+                        conn.execute("ROLLBACK")
+                        self._send_error_json(HTTPStatus.CONFLICT, "Not enough event spots left.")
+                        return
+                    unit_price = ev["price"]
+                    cat_name = "Standard Entry"
+                    bib_number = f"BIB-{random.randint(1000, 9999)}"
+
+                conn.execute("UPDATE events SET tickets_sold = tickets_sold + ? WHERE id = ?", (tickets, event_id))
+
+                entry_type = (data.get("entry_type") or "Solo").strip()
+                skill_level = (data.get("skill_level") or "Open").strip()
+                team_name = (data.get("team_name") or "").strip()
+                roster_count = max(1, int(data.get("roster_count") or tickets))
+                roster_members = (data.get("roster_members") or "").strip()
+                split_mode = (data.get("split_mode") or "captain_pays").strip()
+
+                slot_amount = unit_price * tickets
+                due_at_venue = 0
+                if ev["category"] == "Competition" and split_mode == "split_per_player" and roster_count > 1:
+                    per_share = int(round((slot_amount / roster_count) / 10.0) * 10)
+                    due_at_venue = max(0, slot_amount - per_share)
+                    paid_now_slot = per_share
+                else:
+                    paid_now_slot = slot_amount
+
+                if is_pay_at_venue:
+                    commission = 0
+                    net_payout = slot_amount
+                    due_at_venue = slot_amount
+                    total_amount = 0
+                    ev_pay_status = "pay_at_venue"
+                    ev_payout_status = "direct"
+                else:
+                    commission = int(round(slot_amount * 0.1)) if rzp_live else 0
+                    net_payout = slot_amount - commission
+                    total_amount = paid_now_slot + convenience_fee
+                    ev_pay_status = "upi_submitted" if (is_direct_upi and utr_ref) else ("upi_pending" if is_direct_upi else "paid")
+                    ev_payout_status = "pending" if rzp_live else "direct"
+                code = generate_code(conn, "EV")
+                approval_status = "pending" if (ev["category"] == "Competition" and entry_type in ("Squad", "Doubles")) else "approved"
+
+                cur = conn.execute(
+                    """
+                    INSERT INTO bookings (
+                        booking_code, kind, booking_source, user_id, event_id,
+                        booking_date, slot_time, customer_name, customer_phone, spots_booked,
+                        pay_mode, amount_due_at_venue, slot_amount, convenience_fee, total_amount,
+                        commission_amount, net_venue_payout, payment_method, payment_ref,
+                        payment_status, payout_status, status, created_at
+                    ) VALUES (?, 'event', 'online', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)
+                    """,
+                    (
+                        code, user_id, event_id, ev["event_date"], ev["event_time"],
+                        customer_name, customer_phone, tickets, split_mode, due_at_venue,
+                        slot_amount, convenience_fee, total_amount, commission, net_payout,
+                        payment_method, payment_ref, ev_pay_status, ev_payout_status, now_iso,
+                    ),
+                )
+                b_id = cur.lastrowid
+                conn.execute(
+                    """
+                    INSERT INTO event_registrations (
+                        booking_id, event_id, category_id, booking_code, category_name,
+                        participant_name, age, gender, phone, email, emergency_contact,
+                        blood_group, tshirt_size, entry_type, skill_level, team_name,
+                        roster_count, roster_members, split_mode, bib_number,
+                        waiver_accepted, waiver_signature, waiver_timestamp,
+                        approval_status, payment_status, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        b_id, event_id, cat_row["id"] if cat_row else None, code, cat_name,
+                        customer_name, int(data.get("age") or 24), (data.get("gender") or "Prefer not to say").strip(),
+                        customer_phone, (data.get("email") or "").strip(), (data.get("emergency_contact") or "").strip(),
+                        (data.get("blood_group") or "O+").strip(), (data.get("tshirt_size") or "M").strip(),
+                        entry_type, skill_level, team_name, roster_count, roster_members, split_mode,
+                        bib_number, waiver_signature, now_iso, approval_status, ev_pay_status, now_iso,
+                    ),
+                )
+
+                log_notification(
+                    conn, "player", customer_phone or customer_name, "WhatsApp + Email",
+                    f"Confirmed · {code} · Bib #{bib_number}",
+                    f"{ev['title']} ({cat_name}) confirmed on {ev['event_date']}. Bib/Entry ID: {bib_number}. Paid ₹{total_amount}.",
+                )
+                log_notification(
+                    conn, "owner", ev["title"], "Dashboard",
+                    f"New Registration · {bib_number}",
+                    f"{customer_name} registered in {cat_name} ({entry_type}).",
+                )
+            else:
+                conn.execute("ROLLBACK")
+                self._send_error_json(HTTPStatus.BAD_REQUEST, "Unsupported booking kind")
+                return
+
+            booking_id = cur.lastrowid
+            conn.execute("COMMIT")
+            booking = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+            self._send_json(HTTPStatus.CREATED, {"booking": dict(booking)})
+        except KeyError as exc:
+            conn.execute("ROLLBACK")
+            self._send_error_json(HTTPStatus.BAD_REQUEST, f"Missing required field: {exc}")
+        except Exception as exc:
+            conn.execute("ROLLBACK")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+
+    def _cancel_booking(self, conn, booking_id: int) -> None:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            b = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+            if not b:
+                conn.execute("ROLLBACK")
+                self._send_error_json(HTTPStatus.NOT_FOUND, "Booking not found")
+                return
+            if b["status"] == "cancelled":
+                conn.execute("ROLLBACK")
+                self._send_json(HTTPStatus.OK, {"booking": dict(b)})
+                return
+            if b["status"] == "checked_in":
+                conn.execute("ROLLBACK")
+                self._send_error_json(HTTPStatus.BAD_REQUEST, "Completed bookings cannot be cancelled.")
+                return
+
+            # Policy-driven refund calculation based on slot/advance amount paid online
+            refund_amount = 0
+            refund_status = "none"
+            if b["booking_source"] == "online":
+                refundable_base = max(0, b["total_amount"] - b["convenience_fee"])
+                today_str = datetime.now().date().isoformat()
+                if b["booking_date"] > today_str:
+                    refund_amount = refundable_base
+                else:
+                    try:
+                        start_hm = b["slot_time"].split("-")[0].strip()
+                        slot_dt = datetime.strptime(f"{b['booking_date']} {start_hm}", "%Y-%m-%d %H:%M")
+                        hrs_left = (slot_dt - datetime.now()).total_seconds() / 3600.0
+                        refund_amount = refundable_base if hrs_left >= 4 else int(refundable_base * 0.5)
+                    except Exception:
+                        refund_amount = int(refundable_base * 0.5)
+                refund_status = "initiated"
+
+            conn.execute(
+                """
+                UPDATE bookings
+                SET status = 'cancelled', refund_amount = ?, refund_status = ?,
+                    net_venue_payout = 0, commission_amount = 0, payout_status = 'cancelled'
+                WHERE id = ?
+                """,
+                (refund_amount, refund_status, booking_id),
+            )
+            if b["kind"] == "event" and b["event_id"]:
+                conn.execute(
+                    "UPDATE events SET tickets_sold = MAX(0, tickets_sold - ?) WHERE id = ?",
+                    (b["spots_booked"], b["event_id"]),
+                )
+                reg = conn.execute("SELECT category_id FROM event_registrations WHERE booking_id = ?", (booking_id,)).fetchone()
+                if reg and reg["category_id"]:
+                    conn.execute(
+                        "UPDATE event_categories SET sold = MAX(0, sold - ?) WHERE id = ?",
+                        (b["spots_booked"], reg["category_id"]),
+                    )
+
+            if b["venue_id"]:
+                v = conn.execute("SELECT name FROM venues WHERE id = ?", (b["venue_id"],)).fetchone()
+                v_name = v["name"] if v else "Venue"
+                log_notification(
+                    conn, "owner", v_name, "WhatsApp + Dashboard",
+                    f"Booking Cancelled · {b['booking_code']}",
+                    f"{b['customer_name']} cancelled {b['booking_date']} {b['slot_time']}. Slot is now open again.",
+                )
+            if refund_amount > 0:
+                log_notification(
+                    conn, "player", b["customer_phone"] or b["customer_name"], "SMS",
+                    f"Refund Initiated · {b['booking_code']}",
+                    f"₹{refund_amount} refund initiated to {b['payment_method']} per cancellation policy.",
+                )
+
+            conn.execute("COMMIT")
+            updated = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+            self._send_json(HTTPStatus.OK, {"booking": dict(updated)})
+        except Exception as exc:
+            conn.execute("ROLLBACK")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+
+    def _submit_review(self, conn, booking_id: int, data: dict) -> None:
+        rating = max(1, min(5, int(data.get("rating") or 5)))
+        comment = (data.get("comment") or "").strip()
+        if not comment:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Please write a short review comment.")
+            return
+
+        b = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        if not b or not b["venue_id"]:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Venue booking not found.")
+            return
+        if b["status"] != "checked_in":
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "You can rate a venue after completing your check-in.")
+            return
+
+        already = conn.execute("SELECT 1 FROM reviews WHERE booking_id = ?", (booking_id,)).fetchone()
+        if already:
+            self._send_error_json(HTTPStatus.CONFLICT, "You already reviewed this booking.")
+            return
+
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute(
+                "INSERT INTO reviews (venue_id, booking_id, user_name, rating, comment, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (b["venue_id"], booking_id, b["customer_name"], rating, comment, now_iso),
+            )
+            agg = conn.execute(
+                "SELECT AVG(rating) AS avg_r, COUNT(*) AS cnt FROM reviews WHERE venue_id = ?",
+                (b["venue_id"],),
+            ).fetchone()
+            conn.execute(
+                "UPDATE venues SET rating = ?, reviews_count = ? WHERE id = ?",
+                (round(agg["avg_r"], 1), agg["cnt"], b["venue_id"]),
+            )
+            conn.execute("COMMIT")
+            self._send_json(HTTPStatus.CREATED, {"rating": round(agg["avg_r"], 1), "reviews_count": agg["cnt"]})
+        except Exception as exc:
+            conn.execute("ROLLBACK")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+
+    def _flag_dispute(self, conn, booking_id: int, data: dict) -> None:
+        note = (data.get("note") or "Slot / turf quality issue reported").strip()
+        b = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        if not b:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Booking not found.")
+            return
+        conn.execute(
+            "UPDATE bookings SET dispute_status = 'open', dispute_note = ? WHERE id = ?",
+            (note, booking_id),
+        )
+        log_notification(
+            conn, "admin", "Ops Team", "Dashboard",
+            f"Dispute Flagged · {b['booking_code']}",
+            f"{b['customer_name']} reported: {note}",
+        )
+        self._send_json(HTTPStatus.OK, {"dispute_status": "open"})
+
+    # ---------- VENUE OWNER DASHBOARD ----------
+    def _get_owner_overview(self, conn, query: dict) -> None:
+        user = self._require_role(conn, ("owner", "admin"))
+        if not user:
+            return
+        is_admin = user.get("role") == "admin"
+        owner_phone = user.get("phone", "")
+        venue_id_str = (query.get("venue_id") or [""])[0].strip()
+
+        if is_admin:
+            venues = [dict(r) for r in conn.execute("SELECT * FROM venues ORDER BY id ASC").fetchall()]
+            courts = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT c.*, v.name AS venue_name, v.city, v.sport
+                    FROM courts c JOIN venues v ON v.id = c.venue_id
+                    ORDER BY v.id ASC, c.id ASC
+                    """
+                ).fetchall()
+            ]
+        else:
+            venues = [dict(r) for r in conn.execute("SELECT * FROM venues WHERE owner_phone = ? ORDER BY id ASC", (owner_phone,)).fetchall()]
+            courts = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT c.*, v.name AS venue_name, v.city, v.sport
+                    FROM courts c JOIN venues v ON v.id = c.venue_id
+                    WHERE v.owner_phone = ?
+                    ORDER BY v.id ASC, c.id ASC
+                    """,
+                    (owner_phone,),
+                ).fetchall()
+            ]
+
+        where_v = ""
+        params = []
+        if not is_admin:
+            where_v += " AND v.owner_phone = ?"
+            params.append(owner_phone)
+        if venue_id_str.isdigit():
+            where_v += " AND b.venue_id = ?"
+            params.append(int(venue_id_str))
+
+        bookings = [
+            dict(r)
+            for r in conn.execute(
+                f"""
+                SELECT b.*, v.name AS venue_name, v.city, c.name AS court_name
+                FROM bookings b
+                JOIN venues v ON v.id = b.venue_id
+                LEFT JOIN courts c ON c.id = b.court_id
+                WHERE b.kind = 'venue' {where_v}
+                ORDER BY b.id DESC
+                """,
+                params,
+            ).fetchall()
+        ]
+
+        today_str = datetime.now().date().isoformat()
+        week_end_str = (datetime.now().date() + timedelta(days=7)).isoformat()
+        today_gross = sum(
+            b["slot_amount"] for b in bookings if b["booking_date"] == today_str and b["status"] != "cancelled"
+        )
+        week_gross = sum(
+            b["slot_amount"] for b in bookings if today_str <= b["booking_date"] <= week_end_str and b["status"] != "cancelled"
+        )
+        online_gross = sum(b["slot_amount"] for b in bookings if b["booking_source"] == "online" and b["status"] != "cancelled")
+        walkin_gross = sum(b["slot_amount"] for b in bookings if b["booking_source"] == "walkin" and b["status"] != "cancelled")
+        commission_total = sum(b["commission_amount"] for b in bookings if b["booking_source"] == "online" and b["status"] != "cancelled")
+        net_earned = sum(b["net_venue_payout"] for b in bookings if b["booking_source"] == "online" and b["status"] != "cancelled")
+        settled_total = sum(b["net_venue_payout"] for b in bookings if b["payout_status"] == "settled")
+        pending_settlement = sum(b["net_venue_payout"] for b in bookings if b["payout_status"] == "pending" and b["status"] != "cancelled")
+
+        blocked_sql = """
+            SELECT b.*, c.name AS court_name, v.name AS venue_name
+            FROM blocked_slots b
+            JOIN courts c ON c.id = b.court_id
+            JOIN venues v ON v.id = c.venue_id
+        """
+        blocked_params = []
+        if not is_admin:
+            blocked_sql += " WHERE v.owner_phone = ?"
+            blocked_params.append(owner_phone)
+        blocked_sql += " ORDER BY b.booking_date ASC, b.slot_time ASC"
+        blocked = [dict(r) for r in conn.execute(blocked_sql, blocked_params).fetchall()]
+
+        notifs = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM notifications WHERE recipient_role = 'owner' ORDER BY id DESC LIMIT 15"
+            ).fetchall()
+        ]
+
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "kpis": {
+                    "today_gross": today_gross,
+                    "week_gross": week_gross,
+                    "online_gross": online_gross,
+                    "walkin_gross": walkin_gross,
+                    "commission_total": commission_total,
+                    "net_earned": net_earned,
+                    "settled_total": settled_total,
+                    "pending_settlement": pending_settlement,
+                    "online_count": sum(1 for b in bookings if b["booking_source"] == "online" and b["status"] != "cancelled"),
+                    "walkin_count": sum(1 for b in bookings if b["booking_source"] == "walkin" and b["status"] != "cancelled"),
+                },
+                "venues": venues,
+                "courts": courts,
+                "bookings": bookings,
+                "blocked_slots": blocked,
+                "notifications": notifs,
+            },
+        )
+
+    def _owner_add_venue(self, conn, data: dict) -> None:
+        name = (data.get("name") or "").strip()
+        city = (data.get("city") or "Indore").strip()
+        area = (data.get("area") or "").strip()
+        sport = (data.get("sport") or "Football").strip()
+        price = int(data.get("price_per_hour") or 1000)
+        peak_price = int(data.get("peak_price_per_hour") or int(price * 1.25))
+        court_name = (data.get("court_name") or "Pitch A (5v5)").strip()
+        surface = (data.get("surface") or "Artificial Turf (Soft)").strip()
+        max_players = max(2, int(data.get("max_players") or 10))
+        turf_size = (data.get("turf_size") or "105 × 65 ft · 5v5").strip()
+        lighting_spec = (data.get("lighting_spec") or "Bright Night Floodlights").strip()
+        owner_name = (data.get("owner_name") or "Partner Owner").strip()
+        owner_phone = re.sub(r"\D", "", str(data.get("owner_phone") or "9826000000"))[-10:] or "9826000000"
+        owner_upi_id = (data.get("owner_upi_id") or f"{owner_phone}@upi").strip()
+        owner_pin = f"{random.randint(100000, 999999)}"
+        description = (data.get("description") or f"Verified {sport} turf in {area}, {city}.").strip()
+        amenities = data.get("amenities") or ["Floodlights", "Parking", "Equipment Included", "Drinking Water"]
+
+        if not name or not area:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Turf name and locality are required.")
+            return
+
+        image_url = SPORT_IMAGES.get(sport, SPORT_IMAGES["Football"])
+        specs_payload = {
+            "best_for": [data.get("best_for") or "Verified Turf", "Night Play"],
+            "nearby_landmarks": (data.get("nearby_landmarks") or f"Near {area} Main Square, {city}").strip(),
+            "popular_slots": "19:00 - 21:00",
+            "last_booked_text": "Newly listed",
+            "rain_policy": (data.get("rain_policy") or "100% free reschedule if rain interrupts play.").strip(),
+            "sport_specs": {
+                "surface_type": surface,
+                "pitch_formats": turf_size,
+                "lighting_quality": lighting_spec,
+                "max_players": f"Up to {max_players} players",
+                "equipment": "Basic match gear provided on site",
+            },
+            "facilities": {
+                "parking_2w_4w": "2-Wheeler & 4-Wheeler Parking Available",
+                "washrooms_changing": "Washrooms & Changing Area",
+                "drinking_water": "Filtered Drinking Water",
+                "seating_spectator": "Side Seating Area",
+                "cafe_canteen": "Refreshments Available",
+                "first_aid": "First Aid Kit at Desk",
+                "power_backup": "Power Backup Available",
+                "ac_covered": "Shaded Waiting Area",
+                "accessibility": "Ground-Floor Entry",
+            },
+        }
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            cur = conn.execute(
+                """
+                INSERT INTO venues (
+                    name, city, area, sport, rating, reviews_count, price_per_hour, peak_price_per_hour,
+                    commission_pct, amenities, image_url, badge, description, turf_size, surface_spec,
+                    lighting_spec, parking_info, cancellation_policy, owner_name, owner_phone, owner_upi_id, owner_pin, approval_status, specs
+                ) VALUES (?, ?, ?, ?, 5.0, 0, ?, ?, 10.0, ?, ?, 'New Partner', ?, ?, ?, ?, 'Free Parking', '100% refund 4+ hrs before slot', ?, ?, ?, ?, 'pending', ?)
+                """,
+                (
+                    name, city, area, sport, price, peak_price, json.dumps(amenities), image_url,
+                    description, turf_size, surface, lighting_spec, owner_name, owner_phone, owner_upi_id, owner_pin, json.dumps(specs_payload),
+                ),
+            )
+            vid = cur.lastrowid
+            conn.execute(
+                "INSERT INTO courts (venue_id, name, surface, max_players, price_modifier) VALUES (?, ?, ?, ?, 1.0)",
+                (vid, court_name, surface, max_players),
+            )
+            log_notification(
+                conn, "admin", "Ops Team", "Dashboard",
+                f"Venue Approval Needed · {name}",
+                f"{owner_name} submitted {name} ({city}) for onboarding approval.",
+            )
+            conn.execute("COMMIT")
+            self._send_json(HTTPStatus.CREATED, {"venue_id": vid, "approval_status": "pending"})
+        except Exception as exc:
+            conn.execute("ROLLBACK")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+
+    def _venue_ask_owner(self, conn, venue_id: int, data: dict) -> None:
+        v = conn.execute("SELECT id, name, owner_name, owner_phone FROM venues WHERE id = ?", (venue_id,)).fetchone()
+        if not v:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Venue not found.")
+            return
+        sender = (data.get("sender_name") or "Player").strip()
+        question = (data.get("question") or "").strip()
+        if not question:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Please enter your question for the turf owner.")
+            return
+        log_notification(
+            conn, "owner", v["name"], "In-App Chat + WhatsApp",
+            f"Player Question · {v['name']}",
+            f"{sender} asked: \"{question}\" (Reply to player or call).",
+        )
+        self._send_json(
+            HTTPStatus.CREATED,
+            {"sent": True, "owner_name": v["owner_name"], "owner_phone": v["owner_phone"]},
+        )
+
+    def _owner_update_pricing(self, conn, data: dict) -> None:
+        user = self._require_role(conn, ("owner", "admin"))
+        if not user:
+            return
+        venue_id = int(data["venue_id"])
+        if not self._owner_owns_venue(conn, user, venue_id):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "You can only update your own turf.")
+            return
+        off_peak = max(100, int(data["price_per_hour"]))
+        peak = max(off_peak, int(data["peak_price_per_hour"]))
+        owner_phone = re.sub(r"\D", "", str(data.get("owner_phone") or ""))[-10:]
+        owner_upi_id = str(data.get("owner_upi_id") or "").strip()
+        if owner_phone and owner_upi_id:
+            conn.execute(
+                "UPDATE venues SET price_per_hour = ?, peak_price_per_hour = ?, owner_phone = ?, owner_upi_id = ? WHERE id = ?",
+                (off_peak, peak, owner_phone, owner_upi_id, venue_id),
+            )
+        elif owner_upi_id:
+            conn.execute(
+                "UPDATE venues SET price_per_hour = ?, peak_price_per_hour = ?, owner_upi_id = ? WHERE id = ?",
+                (off_peak, peak, owner_upi_id, venue_id),
+            )
+        elif owner_phone:
+            conn.execute(
+                "UPDATE venues SET price_per_hour = ?, peak_price_per_hour = ?, owner_phone = ? WHERE id = ?",
+                (off_peak, peak, owner_phone, venue_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE venues SET price_per_hour = ?, peak_price_per_hour = ? WHERE id = ?",
+                (off_peak, peak, venue_id),
+            )
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "venue_id": venue_id,
+                "price_per_hour": off_peak,
+                "peak_price_per_hour": peak,
+                "owner_phone": owner_phone,
+                "owner_upi_id": owner_upi_id,
+            },
+        )
+
+    def _owner_add_walkin(self, conn, data: dict) -> None:
+        user = self._require_role(conn, ("owner", "admin"))
+        if not user:
+            return
+        court_id = int(data["court_id"])
+        booking_date = str(data["booking_date"])
+        slot_time = str(data["slot_time"])
+        customer_name = (data.get("customer_name") or "").strip()
+        customer_phone = re.sub(r"\D", "", str(data.get("customer_phone") or ""))[-10:]
+        payment_method = (data.get("payment_method") or "Cash at Venue").strip()
+
+        if not customer_name:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Enter walk-in / phone customer name.")
+            return
+
+        court = conn.execute(
+            "SELECT c.*, v.id AS venue_id, v.name AS venue_name, v.price_per_hour, v.peak_price_per_hour FROM courts c JOIN venues v ON v.id = c.venue_id WHERE c.id = ?",
+            (court_id,),
+        ).fetchone()
+        if not court:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Court not found.")
+            return
+        if not self._owner_owns_venue(conn, user, court["venue_id"]):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "You can only lock walk-in slots on your own venue.")
+            return
+
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conflict = conn.execute(
+                "SELECT 1 FROM bookings WHERE court_id = ? AND booking_date = ? AND slot_time = ? AND kind = 'venue' AND status != 'cancelled'",
+                (court_id, booking_date, slot_time),
+            ).fetchone()
+            blocked = conn.execute(
+                "SELECT 1 FROM blocked_slots WHERE court_id = ? AND booking_date = ? AND (slot_time = ? OR slot_time = 'ALL_DAY')",
+                (court_id, booking_date, slot_time),
+            ).fetchone()
+            if conflict or blocked:
+                conn.execute("ROLLBACK")
+                self._send_error_json(HTTPStatus.CONFLICT, "Slot already has a booking or maintenance block.")
+                return
+
+            slot_amount = compute_slot_price(
+                court["price_per_hour"], court["peak_price_per_hour"], court["price_modifier"], slot_time
+            )
+            code = generate_code(conn, "WK")
+            now_iso = datetime.now().isoformat(timespec="seconds")
+            cur = conn.execute(
+                """
+                INSERT INTO bookings (
+                    booking_code, kind, booking_source, venue_id, court_id, booking_date, slot_time,
+                    customer_name, customer_phone, spots_booked, slot_amount, convenience_fee, total_amount,
+                    commission_amount, net_venue_payout, payment_method, payment_ref, payment_status,
+                    payout_status, payout_ref, status, created_at
+                ) VALUES (?, 'venue', 'walkin', ?, ?, ?, ?, ?, ?, 1, ?, 0, ?, 0, ?, ?, 'WALKIN', 'paid', 'direct', 'AT_VENUE', 'confirmed', ?)
+                """,
+                (
+                    code, court["venue_id"], court_id, booking_date, slot_time,
+                    f"Walk-In: {customer_name}", customer_phone, slot_amount, slot_amount,
+                    slot_amount, payment_method, now_iso,
+                ),
+            )
+            conn.execute("COMMIT")
+            booking = conn.execute("SELECT * FROM bookings WHERE id = ?", (cur.lastrowid,)).fetchone()
+            self._send_json(HTTPStatus.CREATED, {"booking": dict(booking)})
+        except Exception as exc:
+            conn.execute("ROLLBACK")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+
+    def _owner_toggle_block(self, conn, data: dict) -> None:
+        user = self._require_role(conn, ("owner", "admin"))
+        if not user:
+            return
+        court_id = int(data["court_id"])
+        court_row = conn.execute("SELECT venue_id FROM courts WHERE id = ?", (court_id,)).fetchone()
+        if not court_row or not self._owner_owns_venue(conn, user, court_row["venue_id"]):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "You can only block slots on your own venue.")
+            return
+        booking_date = str(data["booking_date"])
+        slot_time = str(data["slot_time"])
+        reason = (data.get("reason") or "Maintenance").strip()
+
+        existing = conn.execute(
+            "SELECT id FROM blocked_slots WHERE court_id = ? AND booking_date = ? AND slot_time = ?",
+            (court_id, booking_date, slot_time),
+        ).fetchone()
+        if existing:
+            conn.execute("DELETE FROM blocked_slots WHERE id = ?", (existing["id"],))
+            self._send_json(HTTPStatus.OK, {"blocked": False})
+        else:
+            conn.execute(
+                "INSERT INTO blocked_slots (court_id, booking_date, slot_time, reason) VALUES (?, ?, ?, ?)",
+                (court_id, booking_date, slot_time, reason),
+            )
+            self._send_json(HTTPStatus.OK, {"blocked": True})
+
+    def _owner_checkin(self, conn, data: dict) -> None:
+        user = self._require_role(conn, ("owner", "admin"))
+        if not user:
+            return
+        code = (data.get("booking_code") or "").strip().upper()
+        if not code:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Enter a booking pass code (e.g. PP-401920).")
+            return
+        b = conn.execute("SELECT * FROM bookings WHERE booking_code = ?", (code,)).fetchone()
+        if not b:
+            self._send_error_json(HTTPStatus.NOT_FOUND, f"No pass found with code {code}.")
+            return
+        if b["status"] == "cancelled":
+            self._send_error_json(HTTPStatus.BAD_REQUEST, f"Pass {code} was cancelled.")
+            return
+        if b["status"] == "checked_in":
+            self._send_json(HTTPStatus.OK, {"already_checked_in": True, "booking": dict(b)})
+            return
+
+        conn.execute("UPDATE bookings SET status = 'checked_in', payment_status = 'paid' WHERE id = ?", (b["id"],))
+        updated = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+        self._send_json(HTTPStatus.OK, {"already_checked_in": False, "booking": dict(updated)})
+
+    def _owner_confirm_booking(self, conn, booking_id: int, data: dict) -> None:
+        user = self._require_role(conn, ("owner", "admin"))
+        if not user:
+            return
+        action = str(data.get("action") or "confirm").strip().lower()
+        b = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        if not b:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Booking not found.")
+            return
+        if b["venue_id"] and not self._owner_owns_venue(conn, user, b["venue_id"]):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "You can only manage bookings for your own venue.")
+            return
+        if action == "reject":
+            conn.execute("UPDATE bookings SET status = 'cancelled', refund_status = 'none' WHERE id = ?", (booking_id,))
+            log_notification(
+                conn,
+                "player",
+                b["customer_phone"] or b["customer_name"],
+                "WhatsApp + Pass",
+                f"Slot Unavailable · {b['booking_code']}",
+                f"Turf owner could not confirm {b['booking_date']} {b['slot_time']}. Slot was released.",
+            )
+            updated = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+            self._send_json(HTTPStatus.OK, {"booking": dict(updated)})
+            return
+
+        next_pay_status = "paid" if data.get("mark_paid", True) else b["payment_status"]
+        conn.execute(
+            "UPDATE bookings SET status = 'confirmed', payment_status = ? WHERE id = ?",
+            (next_pay_status, booking_id),
+        )
+        log_notification(
+            conn,
+            "player",
+            b["customer_phone"] or b["customer_name"],
+            "WhatsApp + Pass",
+            f"Booking Confirmed by Turf · {b['booking_code']}",
+            f"Your slot on {b['booking_date']} at {b['slot_time']} is confirmed by the venue owner.",
+        )
+        updated = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        self._send_json(HTTPStatus.OK, {"booking": dict(updated)})
+
+    # ---------- ADMIN CONSOLE ----------
+    def _get_admin_overview(self, conn) -> None:
+        if not self._require_role(conn, ("admin",)):
+            return
+        venues = [dict(r) for r in conn.execute("SELECT * FROM venues ORDER BY CASE WHEN approval_status = 'pending' THEN 0 ELSE 1 END, id DESC").fetchall()]
+        bookings = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT b.*, v.name AS venue_name, v.city, c.name AS court_name, e.title AS event_title
+                FROM bookings b
+                LEFT JOIN venues v ON v.id = b.venue_id
+                LEFT JOIN courts c ON c.id = b.court_id
+                LEFT JOIN events e ON e.id = b.event_id
+                ORDER BY b.id DESC
+                """
+            ).fetchall()
+        ]
+        analytics = {
+            "total_gmv": sum(b["total_amount"] for b in bookings if b["status"] != "cancelled"),
+            "online_bookings": sum(1 for b in bookings if b["booking_source"] == "online" and b["status"] != "cancelled"),
+            "walkin_bookings": sum(1 for b in bookings if b["booking_source"] == "walkin" and b["status"] != "cancelled"),
+            "platform_commission": sum(b["commission_amount"] for b in bookings if b["status"] != "cancelled"),
+            "pending_payouts": sum(b["net_venue_payout"] for b in bookings if b["payout_status"] == "pending" and b["status"] != "cancelled"),
+            "settled_payouts": sum(b["net_venue_payout"] for b in bookings if b["payout_status"] == "settled"),
+            "pending_approvals": sum(1 for v in venues if v["approval_status"] == "pending"),
+            "open_disputes": sum(1 for b in bookings if b["dispute_status"] == "open"),
+            "pending_refunds": sum(b["refund_amount"] for b in bookings if b["refund_status"] == "initiated"),
+        }
+        self._send_json(HTTPStatus.OK, {"analytics": analytics, "venues": venues, "bookings": bookings})
+
+    def _admin_set_venue_approval(self, conn, venue_id: int, data: dict) -> None:
+        if not self._require_role(conn, ("admin",)):
+            return
+        status = (data.get("status") or "approved").strip()
+        if status not in ("approved", "pending", "rejected", "coming_soon"):
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Invalid approval status.")
+            return
+        v = conn.execute("SELECT * FROM venues WHERE id = ?", (venue_id,)).fetchone()
+        if not v:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Venue not found.")
+            return
+        conn.execute("UPDATE venues SET approval_status = ? WHERE id = ?", (status, venue_id))
+        log_notification(
+            conn, "owner", v["name"], "WhatsApp + Dashboard",
+            f"Venue Status Updated · {status.upper()}",
+            f"{v['name']} ({v['city']}) is now {status} on PlayPass.",
+        )
+        self._send_json(HTTPStatus.OK, {"venue_id": venue_id, "approval_status": status})
+
+    def _admin_settle_booking(self, conn, booking_id: int) -> None:
+        if not self._require_role(conn, ("admin",)):
+            return
+        b = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        if not b:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Booking not found.")
+            return
+        if b["payout_status"] == "settled":
+            self._send_json(HTTPStatus.OK, {"booking": dict(b)})
+            return
+        utr = f"UTR-MP{random.randint(100000, 999999)}"
+        conn.execute(
+            "UPDATE bookings SET payout_status = 'settled', payout_ref = ? WHERE id = ?",
+            (utr, booking_id),
+        )
+        if b["venue_id"]:
+            v = conn.execute("SELECT name FROM venues WHERE id = ?", (b["venue_id"],)).fetchone()
+            log_notification(
+                conn, "owner", v["name"] if v else "Venue", "SMS + Dashboard",
+                f"Payout Settled · {utr}",
+                f"₹{b['net_venue_payout']} transferred for booking {b['booking_code']}.",
+            )
+        updated = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        self._send_json(HTTPStatus.OK, {"booking": dict(updated)})
+
+    def _admin_resolve_dispute(self, conn, booking_id: int, data: dict) -> None:
+        if not self._require_role(conn, ("admin",)):
+            return
+        b = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        if not b:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Booking not found.")
+            return
+        refund_amt = data.get("refund_amount")
+        new_refund = int(refund_amt) if refund_amt is not None else b["refund_amount"]
+        refund_stat = "processed" if new_refund > 0 else b["refund_status"]
+        conn.execute(
+            "UPDATE bookings SET dispute_status = 'resolved', refund_amount = ?, refund_status = ? WHERE id = ?",
+            (new_refund, refund_stat, booking_id),
+        )
+        log_notification(
+            conn, "player", b["customer_phone"] or b["customer_name"], "WhatsApp",
+            f"Support Update · {b['booking_code']}",
+            f"Your issue/refund was resolved by PlayPass Admin. Refund status: {refund_stat} (₹{new_refund}).",
+        )
+        updated = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        self._send_json(HTTPStatus.OK, {"booking": dict(updated)})
+
+    def _add_event(self, conn, data: dict) -> None:
+        if not self._require_role(conn, ("admin",)):
+            return
+        title = (data.get("title") or "").strip()
+        sport = (data.get("sport") or "Running").strip()
+        category = (data.get("category") or ("Marathon" if sport == "Running" else "Competition")).strip()
+        city = (data.get("city") or "Indore").strip()
+        venue_name = (data.get("venue_name") or "").strip()
+        event_date = (data.get("event_date") or datetime.now().date().isoformat()).strip()
+        event_time = (data.get("event_time") or "06:30 AM - 09:00 AM").strip()
+        price = int(data.get("price") or 499)
+        total_tickets = max(5, int(data.get("total_tickets") or 80))
+        description = (data.get("description") or f"Live {sport} {category.lower()} in {city}.").strip()
+
+        if not title or not venue_name:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Event title and venue name are required.")
+            return
+
+        image_url = (
+            SPORT_IMAGES["Competition"]
+            if category == "Competition" and sport == "Football"
+            else SPORT_IMAGES.get(sport, SPORT_IMAGES["Running"])
+        )
+        highlights = json.dumps([category, city, "Instant QR Entry"])
+        details_json = json.dumps({
+            "organizer_name": (data.get("organizer_name") or "Indore Sports Partner").strip(),
+            "organizer_verified": True,
+            "organizer_phone": (data.get("organizer_phone") or "9826055101").strip(),
+            "organizer_email": "events@playpass.in",
+            "reporting_time": "30 mins before start",
+            "end_time": event_time.split("-")[-1].strip() if "-" in event_time else "TBD",
+            "registration_closes": event_date,
+            "start_finish": venue_name,
+            "parking_info": "On-site parking available",
+            "eligibility": "14+ yrs · Open to all skill levels",
+            "kit_contents": ["Event Bib / Pass", "Hydration", "Finisher / Participation Certificate"],
+            "prizes": ["Top Performers Trophies"],
+            "cutoff_times": "Standard event schedule",
+            "hydration_medical": "Hydration & First Aid on-site",
+            "refund_policy": "100% refund up to 48 hrs before event.",
+            "rain_policy": "Rescheduled if severe weather interrupts.",
+            "settlement_policy": "Settled 24 hrs post-event.",
+            "permissions_confirmed": bool(data.get("permissions_confirmed", True)),
+            "medical_insurance": (data.get("medical_insurance") or "First Aid & Event Cover Confirmed").strip(),
+            "past_events": ["PlayPass Community Series"],
+            "sponsors": ["PlayPass"],
+            "tournament_format": {
+                "format": "Pool + Knockout" if category == "Competition" else "Timed / Social Run",
+                "match_duration": "20 mins" if category == "Competition" else "Open Pace",
+                "referees": "Certified officials",
+                "ball_standard": "Official Tournament Spec",
+                "entry_types": ["Solo", "Doubles", "Squad"] if category == "Competition" else ["Solo"],
+            },
+            "fixtures": [],
+            "published_results": "Schedule & results will appear here.",
+        })
+        cur = conn.execute(
+            """
+            INSERT INTO events (
+                title, sport, category, city, venue_name, event_date, event_time,
+                price, total_tickets, tickets_sold, badge, highlights, description, image_url, details
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Open Now', ?, ?, ?, ?)
+            """,
+            (title, sport, category, city, venue_name, event_date, event_time, price, total_tickets, highlights, description, image_url, details_json),
+        )
+        eid = cur.lastrowid
+        conn.execute(
+            "INSERT INTO event_categories (event_id, name, price, capacity, sold, age_rule, cutoff, bib_start) VALUES (?, ?, ?, ?, 0, '14+ yrs', 'Standard', 1001)",
+            (eid, "5K / Standard Entry" if sport == "Running" else "Open Entry", price, total_tickets),
+        )
+        self._send_json(HTTPStatus.CREATED, {"event_id": eid})
+
+    def _organizer_approve_registration(self, conn, reg_id: int, data: dict) -> None:
+        if not self._require_role(conn, ("owner", "admin")):
+            return
+        status = (data.get("status") or "approved").strip()
+        if status not in ("approved", "rejected", "pending"):
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Invalid approval status")
+            return
+        reg = conn.execute("SELECT * FROM event_registrations WHERE id = ?", (reg_id,)).fetchone()
+        if not reg:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Registration not found")
+            return
+        conn.execute("UPDATE event_registrations SET approval_status = ? WHERE id = ?", (status, reg_id))
+        log_notification(
+            conn, "player", reg["phone"] or reg["participant_name"], "WhatsApp + Email",
+            f"Team Status · {status.upper()}",
+            f"Your entry ({reg['team_name'] or reg['participant_name']}, {reg['bib_number']}) has been {status} by the organizer.",
+        )
+        self._send_json(HTTPStatus.OK, {"registration_id": reg_id, "approval_status": status})
+
+    def _organizer_update_fixtures(self, conn, event_id: int, data: dict) -> None:
+        if not self._require_role(conn, ("owner", "admin")):
+            return
+        ev = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        if not ev:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Event not found")
+            return
+        details = json.loads(ev["details"] or "{}")
+        if "fixtures" in data and isinstance(data["fixtures"], list):
+            details["fixtures"] = data["fixtures"]
+        elif data.get("match"):
+            fixtures = details.get("fixtures") or []
+            fixtures.append({
+                "id": len(fixtures) + 1,
+                "round": (data.get("round") or "Match").strip(),
+                "match": (data.get("match") or "").strip(),
+                "court": (data.get("court") or "Court 1").strip(),
+                "time": (data.get("time") or "07:00 PM").strip(),
+                "score": (data.get("score") or "Upcoming").strip(),
+            })
+            details["fixtures"] = fixtures
+        if "published_results" in data:
+            details["published_results"] = str(data["published_results"]).strip()
+        conn.execute("UPDATE events SET details = ? WHERE id = ?", (json.dumps(details), event_id))
+        self._send_json(HTTPStatus.OK, {"details": details})
+
+
+def run() -> None:
+    """Initialize SQLite DB and start the multi-threaded server."""
+    init_db()
+    port = int(os.environ.get("PORT", "8080"))
+    server = ThreadingHTTPServer(("0.0.0.0", port), PlayPassHandler)
+    print(f"PlayPass MVP running at http://localhost:{port}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down PlayPass server.")
+        server.server_close()
+
+
+if __name__ == "__main__":
+    run()

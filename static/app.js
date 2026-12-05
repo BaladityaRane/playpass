@@ -1,0 +1,3624 @@
+/* PlayPass v1 Closed-Loop MVP — Player, Owner & Admin */
+
+const TIME_SLOTS = Array.from({ length: 18 }, (_, i) => {
+  const h = i + 6;
+  return `${String(h).padStart(2, "0")}:00 - ${String(h + 1).padStart(2, "0")}:00`;
+});
+
+const SPORT_ICONS = {
+  Football: "⚽",
+  Cricket: "🏏",
+  Pickleball: "🏓",
+  Padel: "🎾",
+  Running: "🏃",
+};
+
+const I18N = {
+  en: {
+    nav_discover: "Discover",
+    nav_bookings: "My Bookings",
+    nav_owner: "Owner Panel",
+    nav_admin: "Admin",
+    tab_venues: "🏟️ Turfs & Courts",
+    tab_events: "🏆 Events (Runs & Cups)",
+    mob_discover: "🏟️ Discover",
+    mob_bookings: "🎫 Bookings",
+    mob_events: "🏆 Events",
+    mob_profile: "👤 Profile",
+    hero_pill: "LIVE IN INDORE · BHOPAL & DEWAS COMING SOON",
+    hero_title: "Pick a sport, lock your turf slot, pay & play in under 4 taps.",
+    hero_sub: "Live venue availability synced with counter reservations, transparent pricing before checkout, instant UPI (GPay, PhonePe, Paytm), and WhatsApp QR passes.",
+    select_date: "SELECT PLAY DATE",
+    time_window: "WHEN DO YOU WANT TO PLAY?",
+    month: "Month",
+    book_cta: "Book Slot",
+    reserved_venue: "Reserved by venue",
+    available: "Available",
+    booked: "Booked",
+    held: "Held (checkout)",
+  },
+  hi: {
+    nav_discover: "खोजें",
+    nav_bookings: "मेरी बुकिंग",
+    nav_owner: "ओनर पैनल",
+    nav_admin: "एडमिन",
+    tab_venues: "🏟️ टर्फ और कोर्ट",
+    tab_events: "🏆 इवेंट्स और टूर्नामेंट",
+    mob_discover: "🏟️ खोजें",
+    mob_bookings: "🎫 बुकिंग",
+    mob_events: "🏆 इवेंट्स",
+    mob_profile: "👤 प्रोफ़ाइल",
+    hero_pill: "इंदौर में लाइव · भोपाल और देवास जल्द आ रहे हैं",
+    hero_title: "खेल चुनें, टर्फ स्लॉट बुक करें और 4 टैप में खेलें।",
+    hero_sub: "काउंटर बुकिंग से लाइव सिंक, चेकआउट से पहले साफ कीमत, तुरंत UPI (GPay, PhonePe, Paytm) और WhatsApp QR पास।",
+    select_date: "खेलने की तारीख चुनें",
+    time_window: "कब खेलना है?",
+    month: "महीना",
+    book_cta: "स्लॉट बुक करें",
+    reserved_venue: "वेन्यू द्वारा आरक्षित",
+    available: "उपलब्ध",
+    booked: "बुक है",
+    held: "होल्ड पर",
+  },
+};
+
+function getOrCreateSessionId() {
+  let sid = localStorage.getItem("playpass_sid");
+  if (!sid) {
+    sid = "pp_" + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem("playpass_sid", sid);
+  }
+  return sid;
+}
+
+const savedAreaCoords = (() => {
+  try {
+    const val = localStorage.getItem("playpass_last_area");
+    if (val && val.includes(",")) {
+      const [lat, lng] = val.split(",").map(Number);
+      if (!Number.isNaN(lat) && !Number.isNaN(lng)) return { lat, lng };
+    }
+  } catch (e) {}
+  return { lat: 22.7244, lng: 75.8839 };
+})();
+
+const state = {
+  user: JSON.parse(localStorage.getItem("playpass_user") || "null"),
+  sessionToken: localStorage.getItem("playpass_token") || "",
+  config: null,
+  sessionId: getOrCreateSessionId(),
+  lang: localStorage.getItem("playpass_lang") || "en",
+  view: "discover",
+  tab: "venues", // venues | events
+  viewMode: "list", // list | map
+  selectedMapVenueId: null,
+  city: "Indore",
+  sport: "All",
+  eventCategory: "All",
+  filterDate: "",
+  filterTime: "All",
+  filterPrice: "",
+  filterFacilities: [],
+  sortBy: "recommended",
+  userCoords: savedAreaCoords,
+  lastPayMethod: localStorage.getItem("playpass_last_pay") || "GPay (UPI Intent)",
+  calView: null,
+  calScope: null,
+  calAnchorEl: null,
+  q: "",
+  venues: [],
+  events: [],
+  bookings: [],
+  notifications: [],
+  owner: null,
+  ownerVenueFilter: "",
+  ownerBoardCourtId: null,
+  ownerBoardDate: "",
+  admin: null,
+  bookingModal: null,
+  holdTimerId: null,
+  eventModal: null,
+};
+
+function t(key) {
+  return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+}
+
+function applyLang(lang) {
+  state.lang = lang === "hi" ? "hi" : "en";
+  try {
+    localStorage.setItem("playpass_lang", state.lang);
+  } catch (e) {}
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const k = el.getAttribute("data-i18n");
+    if (k && t(k)) el.textContent = t(k);
+  });
+  const btn = document.getElementById("btn-lang");
+  if (btn) btn.textContent = state.lang === "hi" ? "हिं" : "EN";
+}
+
+function esc(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function todayIso(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function formatDateLabel(iso) {
+  const dt = new Date(`${iso}T00:00:00`);
+  const dayNum = String(dt.getDate()).padStart(2, "0");
+  const mon = dt.toLocaleDateString(undefined, { month: "short" }).toUpperCase();
+  let top = dt.toLocaleDateString(undefined, { weekday: "short" }).toUpperCase();
+  if (iso === todayIso(0)) top = "Today";
+  else if (iso === todayIso(1)) top = "Tom";
+  return { top, dayNum, mon, sub: `${dayNum} ${mon}` };
+}
+
+function formatHumanDate(iso) {
+  if (!iso) return "";
+  const dt = new Date(`${iso}T00:00:00`);
+  const wd = dt.toLocaleDateString(undefined, { weekday: "short" });
+  const day = dt.getDate();
+  const mon = dt.toLocaleDateString(undefined, { month: "short" });
+  return `${wd}, ${day} ${mon}`;
+}
+
+function renderDiscoverDateStrip() {
+  const container = document.getElementById("discover-date-strip");
+  if (!container) return;
+  const dates = Array.from({ length: 7 }, (_, i) => todayIso(i));
+  if (state.filterDate && !dates.includes(state.filterDate)) {
+    dates.push(state.filterDate);
+  }
+  container.innerHTML = dates
+    .map((iso) => {
+      const lbl = formatDateLabel(iso);
+      const isToday = iso === todayIso(0);
+      const active = iso === state.filterDate;
+      return `
+        <button type="button" class="date-card ${isToday ? "is-today" : ""} ${active ? "active" : ""}" data-date="${iso}">
+          <span class="dc-day">${esc(lbl.top)}</span>
+          <span class="dc-num">${esc(lbl.dayNum)}</span>
+          <span class="dc-mon">${esc(lbl.mon)}</span>
+        </button>
+      `;
+    })
+    .join("");
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => el.classList.add("hidden"), 3500);
+}
+
+async function api(url, options = {}) {
+  let res;
+  const hdrs = { "Content-Type": "application/json" };
+  if (state.sessionToken) hdrs["X-Session-Token"] = state.sessionToken;
+  try {
+    res = await fetch(url, {
+      credentials: "same-origin",
+      ...options,
+      headers: { ...hdrs, ...(options.headers || {}) },
+    });
+  } catch (netErr) {
+    throw new Error("Connection issue — please check your internet and tap Retry.");
+  }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Something went wrong. Please retry.");
+  return data;
+}
+
+function loadRazorpaySdk() {
+  if (window.Razorpay) return Promise.resolve(true);
+  return new Promise((resolve, reject) => {
+    const sc = document.createElement("script");
+    sc.src = "https://checkout.razorpay.com/v1/checkout.js";
+    sc.onload = () => resolve(true);
+    sc.onerror = () => reject(new Error("Could not load Razorpay Checkout SDK. Check network."));
+    document.head.appendChild(sc);
+  });
+}
+
+function isPilotMode() {
+  return !state.config?.razorpay_enabled;
+}
+
+function buildUpiDeepLink({ upiId, payeeName, amount, note }) {
+  const pa = encodeURIComponent((upiId || "").trim());
+  const pn = encodeURIComponent((payeeName || "PlayPass Turf").trim());
+  const tn = encodeURIComponent((note || "Turf Booking").trim());
+  const am = Number(amount || 0).toFixed(0);
+  return `upi://pay?pa=${pa}&pn=${pn}&am=${am}&cu=INR&tn=${tn}`;
+}
+
+function buildOwnerWhatsAppUrl(b) {
+  const digits = String(b.owner_phone || "").replace(/\D/g, "").slice(-10);
+  const target = digits.length === 10 ? `91${digits}` : "";
+  const title = b.kind === "event" ? b.event_title : `${b.venue_name} (${b.court_name || "Pitch"})`;
+  const payNote = b.amount_due_at_venue > 0
+    ? `Pay at venue: ₹${b.amount_due_at_venue}${b.total_amount > 0 ? ` (Paid online ₹${b.total_amount})` : ""}`
+    : `Paid via ${b.payment_method}: ₹${b.total_amount} (Ref: ${b.payment_ref})`;
+  const msg = `Hi ${b.owner_name || "Team"},\nNew PlayPass booking request:\n🏟️ ${title}\n📅 ${formatHumanDate(b.booking_date)} · ⏰ ${b.slot_time} (${b.duration_mins || 60} min)\n👤 ${b.customer_name}${b.customer_phone ? ` (${b.customer_phone})` : ""}\n🎟️ Code: ${b.booking_code}\n💰 ${payNote}\nPlease confirm my slot!`;
+  return `https://wa.me/${target}?text=${encodeURIComponent(msg)}`;
+}
+
+function buildPlayerPassWhatsAppUrl(b) {
+  const digits = String(b.customer_phone || "").replace(/\D/g, "").slice(-10);
+  if (digits.length !== 10) return "";
+  const title = b.kind === "event" ? b.event_title : `${b.venue_name} (${b.court_name || "Pitch"})`;
+  const msg = `✓ Booking Confirmed on PlayPass!\n🏟️ ${title}\n📅 ${formatHumanDate(b.booking_date)} · ⏰ ${b.slot_time}\n🎟️ Pass Code: ${b.booking_code}\nShow this message/QR at entry. See you on the turf!`;
+  return `https://wa.me/91${digits}?text=${encodeURIComponent(msg)}`;
+}
+
+window.copyUpiId = (upiId) => {
+  if (navigator.clipboard) navigator.clipboard.writeText(upiId).catch(() => {});
+  showToast(`Copied UPI ID: ${upiId}`);
+};
+
+async function runPaymentCheckout({ amountInr, title, customerName, customerPhone, bookingPayload }) {
+  const orderRes = await api("/api/payments/create-order", {
+    method: "POST",
+    body: JSON.stringify({
+      amount_inr: amountInr,
+      receipt: `pp_${Date.now()}`,
+      notes: { title, phone: customerPhone },
+    }),
+  });
+
+  if (!orderRes.live) {
+    return api("/api/bookings", { method: "POST", body: JSON.stringify(bookingPayload) });
+  }
+
+  await loadRazorpaySdk();
+  return new Promise((resolve, reject) => {
+    const rzp = new window.Razorpay({
+      key: orderRes.key_id,
+      amount: orderRes.amount,
+      currency: orderRes.currency || "INR",
+      name: "PlayPass",
+      description: title,
+      order_id: orderRes.order_id,
+      prefill: { name: customerName, contact: customerPhone ? `+91${customerPhone}` : "" },
+      theme: { color: "#059669" },
+      handler: async (response) => {
+        try {
+          const verified = await api("/api/payments/verify", {
+            method: "POST",
+            body: JSON.stringify({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              booking: bookingPayload,
+            }),
+          });
+          resolve(verified);
+        } catch (err) {
+          reject(err);
+        }
+      },
+      modal: {
+        ondismiss: () => reject(new Error("Payment popup closed before completion. Your slot hold is still active.")),
+      },
+    });
+    rzp.on("payment.failed", (resp) => {
+      reject(new Error(resp.error?.description || "Payment failed at bank/UPI. Please retry."));
+    });
+    rzp.open();
+  });
+}
+
+/* Pure-JS ISO/IEC 18004 QR Code (Version 1-M, 21x21 + 2-module quiet zone -> 25x25 viewBox) */
+const QR_GF_EXP = new Uint8Array(512);
+const QR_GF_LOG = new Uint8Array(256);
+(() => {
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    QR_GF_EXP[i] = x;
+    QR_GF_LOG[x] = i;
+    x <<= 1;
+    if (x & 256) x ^= 0x11d;
+  }
+  for (let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+})();
+
+function qrGfMul(a, b) {
+  return a && b ? QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]] : 0;
+}
+
+function qrRsEcc(data, eccLen) {
+  let gen = [1];
+  for (let i = 0; i < eccLen; i++) {
+    const next = new Array(gen.length + 1).fill(0);
+    for (let j = 0; j < gen.length; j++) {
+      next[j] ^= gen[j];
+      next[j + 1] ^= qrGfMul(gen[j], QR_GF_EXP[i]);
+    }
+    gen = next;
+  }
+  const res = new Uint8Array(eccLen);
+  for (let i = 0; i < data.length; i++) {
+    const factor = data[i] ^ res[0];
+    res.copyWithin(0, 1);
+    res[eccLen - 1] = 0;
+    for (let j = 0; j < eccLen; j++) {
+      res[j] ^= qrGfMul(gen[j + 1], factor);
+    }
+  }
+  return res;
+}
+
+function qrPenaltyScore(g) {
+  const n = g.length;
+  let score = 0;
+  let dark = 0;
+  for (let r = 0; r < n; r++) {
+    let rowRun = 1;
+    let colRun = 1;
+    for (let c = 0; c < n; c++) {
+      if (g[r][c]) dark++;
+      if (c > 0) {
+        if (g[r][c] === g[r][c - 1]) rowRun++;
+        else {
+          if (rowRun >= 5) score += 3 + (rowRun - 5);
+          rowRun = 1;
+        }
+        if (g[c][r] === g[c - 1][r]) colRun++;
+        else {
+          if (colRun >= 5) score += 3 + (colRun - 5);
+          colRun = 1;
+        }
+      }
+      if (r > 0 && c > 0) {
+        const v = g[r][c];
+        if (v === g[r - 1][c] && v === g[r][c - 1] && v === g[r - 1][c - 1]) score += 3;
+      }
+    }
+    if (rowRun >= 5) score += 3 + (rowRun - 5);
+    if (colRun >= 5) score += 3 + (colRun - 5);
+  }
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c <= n - 11; c++) {
+      const mRow =
+        (g[r][c] && !g[r][c + 1] && g[r][c + 2] && g[r][c + 3] && g[r][c + 4] && !g[r][c + 5] && g[r][c + 6] && !g[r][c + 7] && !g[r][c + 8] && !g[r][c + 9] && !g[r][c + 10]) ||
+        (!g[r][c] && !g[r][c + 1] && !g[r][c + 2] && !g[r][c + 3] && g[r][c + 4] && !g[r][c + 5] && g[r][c + 6] && g[r][c + 7] && g[r][c + 8] && !g[r][c + 9] && g[r][c + 10]);
+      if (mRow) score += 40;
+      const mCol =
+        (g[c][r] && !g[c + 1][r] && g[c + 2][r] && g[c + 3][r] && g[c + 4][r] && !g[c + 5][r] && g[c + 6][r] && !g[c + 7][r] && !g[c + 8][r] && !g[c + 9][r] && !g[c + 10][r]) ||
+        (!g[c][r] && !g[c + 1][r] && !g[c + 2][r] && !g[c + 3][r] && g[c + 4][r] && !g[c + 5][r] && g[c + 6][r] && g[c + 7][r] && g[c + 8][r] && !g[c + 9][r] && g[c + 10][r]);
+      if (mCol) score += 40;
+    }
+  }
+  const pct = (dark * 100) / (n * n);
+  score += Math.floor(Math.abs(pct - 50) / 5) * 10;
+  return score;
+}
+
+function encodeQrMatrix(text) {
+  const n = 21;
+  const raw = [];
+  const str = String(text || "PLAYPASS");
+  for (let i = 0; i < str.length && raw.length < 14; i++) {
+    raw.push(str.charCodeAt(i) & 0xff);
+  }
+  const bits = [];
+  const pushBits = (val, len) => {
+    for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+  };
+  pushBits(0b0100, 4);
+  pushBits(raw.length, 8);
+  for (const b of raw) pushBits(b, 8);
+  for (let i = 0; i < 4 && bits.length < 128; i++) bits.push(0);
+  while (bits.length % 8 !== 0) bits.push(0);
+  const data = new Uint8Array(16);
+  for (let i = 0; i < bits.length / 8; i++) {
+    let v = 0;
+    for (let b = 0; b < 8; b++) v = (v << 1) | bits[i * 8 + b];
+    data[i] = v;
+  }
+  for (let i = bits.length / 8, padIdx = 0; i < 16; i++, padIdx++) {
+    data[i] = padIdx % 2 === 0 ? 0xec : 0x11;
+  }
+  const ecc = qrRsEcc(data, 10);
+  const codewords = new Uint8Array(26);
+  codewords.set(data, 0);
+  codewords.set(ecc, 16);
+
+  const base = Array.from({ length: n }, () => new Uint8Array(n));
+  const isFunc = Array.from({ length: n }, () => new Uint8Array(n));
+
+  const placeFinder = (r0, c0) => {
+    for (let dr = -1; dr <= 7; dr++) {
+      for (let dc = -1; dc <= 7; dc++) {
+        const r = r0 + dr;
+        const c = c0 + dc;
+        if (r < 0 || r >= n || c < 0 || c >= n) continue;
+        isFunc[r][c] = 1;
+        const inBox = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+        base[r][c] =
+          inBox && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4))
+            ? 1
+            : 0;
+      }
+    }
+  };
+  placeFinder(0, 0);
+  placeFinder(0, n - 7);
+  placeFinder(n - 7, 0);
+
+  for (let i = 8; i < n - 8; i++) {
+    isFunc[6][i] = 1;
+    base[6][i] = i % 2 === 0 ? 1 : 0;
+    isFunc[i][6] = 1;
+    base[i][6] = i % 2 === 0 ? 1 : 0;
+  }
+  isFunc[13][8] = 1;
+  base[13][8] = 1;
+
+  for (let i = 0; i <= 5; i++) { isFunc[8][i] = 1; isFunc[i][8] = 1; }
+  isFunc[8][7] = 1; isFunc[8][8] = 1; isFunc[7][8] = 1;
+  for (let r = n - 7; r < n; r++) isFunc[r][8] = 1;
+  for (let c = n - 8; c < n; c++) isFunc[8][c] = 1;
+
+  let bitIdx = 0;
+  let upward = true;
+  for (let right = n - 1; right >= 1; right -= 2) {
+    if (right === 6) right--;
+    for (let step = 0; step < n; step++) {
+      const r = upward ? n - 1 - step : step;
+      for (let dx = 0; dx < 2; dx++) {
+        const c = right - dx;
+        if (!isFunc[r][c]) {
+          base[r][c] = (codewords[bitIdx >> 3] >>> (7 - (bitIdx & 7))) & 1;
+          bitIdx++;
+        }
+      }
+    }
+    upward = !upward;
+  }
+
+  const FORMAT_M = [0x5412, 0x5125, 0x5e7c, 0x5b4b, 0x45f9, 0x40ce, 0x4f97, 0x4aa0];
+  const maskFns = [
+    (r, c) => (r + c) % 2 === 0,
+    (r) => r % 2 === 0,
+    (_, c) => c % 3 === 0,
+    (r, c) => (r + c) % 3 === 0,
+    (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+    (r, c) => ((r * c) % 2) + ((r * c) % 3) === 0,
+    (r, c) => (((r * c) % 2) + ((r * c) % 3)) % 2 === 0,
+    (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0,
+  ];
+
+  let bestGrid = null;
+  let bestScore = Infinity;
+  for (let m = 0; m < 8; m++) {
+    const g = base.map((row, r) =>
+      row.map((val, c) => (!isFunc[r][c] && maskFns[m](r, c) ? val ^ 1 : val))
+    );
+    const fmt = FORMAT_M[m];
+    const setFmt = (b, r, c) => { g[r][c] = (fmt >>> b) & 1; };
+    for (let b = 14; b >= 9; b--) setFmt(b, 8, 14 - b);
+    setFmt(8, 8, 7);
+    setFmt(7, 8, 8);
+    setFmt(6, 7, 8);
+    for (let b = 5; b >= 0; b--) setFmt(b, b, 8);
+    for (let b = 14; b >= 8; b--) setFmt(b, 6 + b, 8);
+    for (let b = 7; b >= 0; b--) setFmt(b, 8, 20 - b);
+    const s = qrPenaltyScore(g);
+    if (s < bestScore) {
+      bestScore = s;
+      bestGrid = g;
+    }
+  }
+  return bestGrid;
+}
+
+function renderQrSvg(code, size = 100) {
+  const grid = encodeQrMatrix(code);
+  const n = grid.length;
+  const q = 2;
+  const vb = n + q * 2;
+  let d = "";
+  for (let r = 0; r < n; r++) {
+    let c = 0;
+    while (c < n) {
+      if (grid[r][c]) {
+        let end = c + 1;
+        while (end < n && grid[r][end]) end++;
+        const len = end - c;
+        d += `M${c + q} ${r + q}h${len}v1h-${len}z`;
+        c = end;
+      } else {
+        c++;
+      }
+    }
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR Code for ${esc(code)}"><rect width="${vb}" height="${vb}" fill="#ffffff"/><path d="${d}" fill="#090d16"/></svg>`;
+}
+
+/* AUTH & ROLE UI */
+function canAccessOwner() {
+  return state.user?.role === "owner" || state.user?.role === "admin";
+}
+
+function canAccessAdmin() {
+  return state.user?.role === "admin";
+}
+
+function renderRoleNavigation() {
+  const ownerBtn = document.getElementById("nav-owner-btn");
+  const adminBtn = document.getElementById("nav-admin-btn");
+  if (ownerBtn) ownerBtn.classList.toggle("hidden", !canAccessOwner());
+  if (adminBtn) adminBtn.classList.toggle("hidden", !canAccessAdmin());
+  if (state.view === "owner" && !canAccessOwner()) {
+    switchView("discover");
+  } else if (state.view === "admin" && !canAccessAdmin()) {
+    switchView("discover");
+  }
+}
+
+function renderAuthChip() {
+  const btn = document.getElementById("btn-auth");
+  if (state.user) {
+    const roleTag = state.user.role === "admin" ? " · Admin" : state.user.role === "owner" ? " · Owner" : "";
+    btn.textContent = `${state.user.name.split(" ")[0]}${roleTag} (Logout)`;
+  } else {
+    btn.textContent = "Sign In";
+  }
+  renderRoleNavigation();
+}
+
+window.openAuthModal = (portalMode = "player") => {
+  if (state.user && portalMode === "player") {
+    localStorage.removeItem("playpass_user");
+    localStorage.removeItem("playpass_token");
+    state.user = null;
+    state.sessionToken = "";
+    api("/api/auth/logout", { method: "POST", body: "{}" }).catch(() => {});
+    renderAuthChip();
+    showToast("Signed out.");
+    loadAllData();
+    return;
+  }
+  const isOwnerPortal = portalMode === "owner";
+  const isAdminPortal = portalMode === "admin";
+  const kicker = isAdminPortal ? "ADMIN ACCESS" : isOwnerPortal ? "TURF PARTNER PORTAL" : "PLAYER ACCOUNT";
+  const heading = isAdminPortal ? "Sign in as PlayPass Admin" : isOwnerPortal ? "Turf Owner Sign In" : "Sign in with Phone";
+  const desc = isOwnerPortal
+    ? "Enter your registered turf mobile number to manage live slot calendars, walk-ins, and UPI confirmations."
+    : "Unlock 1-tap booking confirmations, split cost tracking, and booking reviews.";
+
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">${kicker}</div>
+      <h2 style="margin:0 0 6px">${heading}</h2>
+      <p class="muted sm" style="margin:0 0 14px">${desc}</p>
+
+      <div id="otp-step-1" class="split-box">
+        <label>10-Digit Mobile Number
+          <input type="tel" id="auth-phone" placeholder="${isOwnerPortal ? "9826055101 (Venue Owner Number)" : "9826011223"}" maxlength="10" />
+        </label>
+        <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+          <button type="button" class="btn btn-primary" onclick="sendOtp('${portalMode}')">Continue</button>
+          ${isOwnerPortal || isAdminPortal ? "" : `<button type="button" class="btn btn-outline" onclick="googleSignIn()">Continue with Google</button>`}
+        </div>
+      </div>
+
+      <div id="otp-step-2" class="split-box hidden">
+        <div id="otp-demo-banner" class="policy-box" style="margin:0 0 10px"></div>
+        <div class="form-row">
+          <label><span id="auth-code-label">Enter 4-Digit Code</span> <input type="text" id="auth-otp" placeholder="1234" maxlength="32" /></label>
+          <label>Your Name <input type="text" id="auth-name" placeholder="Full name" /></label>
+        </div>
+        <button type="button" class="btn btn-primary" style="margin-top:12px" onclick="verifyOtp('${portalMode}')">Verify &amp; Enter</button>
+      </div>
+    </div>
+  `);
+};
+
+window.openPartnerLoginModal = (portalMode = "owner") => {
+  if (state.user && ((portalMode === "owner" && canAccessOwner()) || (portalMode === "admin" && canAccessAdmin()))) {
+    switchView(portalMode);
+    return;
+  }
+  window.openAuthModal(portalMode);
+};
+
+window.openListTurfModal = () => {
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">PARTNER WITH PLAYPASS</div>
+      <h2 style="margin:0 0 6px">List Your Turf or Court</h2>
+      <p class="muted sm" style="margin:0 0 14px">Get a live slot calendar, counter sync, and ₹0 Direct UPI / Pay-at-Venue bookings for your players.</p>
+      <form id="public-list-turf-form" class="split-box" onsubmit="submitPublicListTurf(event)">
+        <div class="form-row">
+          <label>Turf Name <input type="text" name="name" placeholder="Apex Turf Vijay Nagar" required /></label>
+          <label>Sport
+            <select name="sport">
+              <option>Football</option>
+              <option>Cricket</option>
+              <option>Pickleball</option>
+              <option>Padel</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-row">
+          <label>City
+            <select name="city">
+              <option value="Indore">Indore (Live)</option>
+              <option value="Bhopal">Bhopal (Onboarding)</option>
+              <option value="Dewas">Dewas (Onboarding)</option>
+            </select>
+          </label>
+          <label>Area / Locality <input type="text" name="area" placeholder="Vijay Nagar" required /></label>
+        </div>
+        <div class="form-row">
+          <label>Off-Peak Rate / Hr (₹) <input type="number" name="price_per_hour" value="1000" min="100" required /></label>
+          <label>Peak Rate / Hr (₹) <input type="number" name="peak_price_per_hour" value="1300" min="100" required /></label>
+        </div>
+        <div class="form-row">
+          <label>Owner Name <input type="text" name="owner_name" placeholder="Rajesh Sharma" required /></label>
+          <label>Owner WhatsApp Phone <input type="tel" name="owner_phone" placeholder="98260XXXXX" required /></label>
+        </div>
+        <label>Owner UPI ID (for ₹0 Direct UPI Pay)
+          <input type="text" name="owner_upi_id" placeholder="turfname@okaxis" />
+        </label>
+        <button type="submit" class="btn btn-primary" style="margin-top:6px">Submit Turf for Onboarding →</button>
+      </form>
+    </div>
+  `);
+};
+
+window.submitPublicListTurf = async (e) => {
+  e.preventDefault();
+  const payload = Object.fromEntries(new FormData(e.target).entries());
+  try {
+    await api("/api/owner/venues", { method: "POST", body: JSON.stringify(payload) });
+    closeModal();
+    showToast("Turf submitted! Once approved, sign in with your owner phone to manage slots.");
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+window.sendOtp = async (portalMode = "player") => {
+  const phone = document.getElementById("auth-phone")?.value.trim();
+  try {
+    const res = await api("/api/auth/send-otp", { method: "POST", body: JSON.stringify({ phone }) });
+    document.getElementById("otp-step-1").classList.add("hidden");
+    document.getElementById("otp-step-2").classList.remove("hidden");
+    const codeInput = document.getElementById("auth-otp");
+    const codeLabel = document.getElementById("auth-code-label");
+    if (res.requires_passcode) {
+      const isAdm = res.role_hint === "admin";
+      document.getElementById("otp-demo-banner").textContent = isAdm
+        ? `Admin account recognized for +91 ${res.phone}. Enter your Admin Passcode.`
+        : `Turf Owner account recognized for +91 ${res.phone}. Enter your 6-digit Owner PIN.`;
+      if (codeLabel) codeLabel.textContent = isAdm ? "Admin Passcode" : "6-Digit Owner PIN";
+      if (codeInput) {
+        codeInput.type = "password";
+        codeInput.placeholder = isAdm ? "Enter Admin Passcode" : "6-digit PIN";
+        codeInput.value = "";
+      }
+    } else {
+      document.getElementById("otp-demo-banner").textContent = res.live_sms
+        ? `SMS OTP sent to +91 ${res.phone} (${res.delivery_note}). Enter the 4-digit code.`
+        : `Quick Verify active for +91 ${res.phone} — code ${res.demo_otp} pre-filled (Zero-SMS Pilot).`;
+      if (codeLabel) codeLabel.textContent = "Enter 4-Digit Code";
+      if (codeInput) {
+        codeInput.type = "text";
+        codeInput.placeholder = "1234";
+        codeInput.value = res.demo_otp || "";
+      }
+    }
+    if (res.existing_name) document.getElementById("auth-name").value = res.existing_name;
+    loadNotifications();
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+window.verifyOtp = async (portalMode = "player") => {
+  const phone = document.getElementById("auth-phone")?.value.trim();
+  const code = document.getElementById("auth-otp")?.value.trim();
+  const name = document.getElementById("auth-name")?.value.trim();
+  try {
+    const res = await api("/api/auth/verify-otp", {
+      method: "POST",
+      body: JSON.stringify({ phone, code, passcode: code, name }),
+    });
+    state.user = res.user;
+    state.sessionToken = res.session_token || "";
+    localStorage.setItem("playpass_user", JSON.stringify(res.user));
+    if (state.sessionToken) localStorage.setItem("playpass_token", state.sessionToken);
+    renderAuthChip();
+    closeModal();
+    if (res.user.role === "owner" || (portalMode === "owner" && canAccessOwner())) {
+      showToast(`Welcome, ${res.user.name} (Turf Owner Portal)`);
+      switchView("owner");
+    } else if (res.user.role === "admin") {
+      showToast(`Welcome, ${res.user.name} (Admin & Owner Portals unlocked)`);
+      if (portalMode === "admin") switchView("admin");
+    } else if (portalMode === "owner" || portalMode === "admin") {
+      showToast("This mobile number is not registered as a Turf Owner yet. Signed in as Player.");
+    } else {
+      showToast(`Welcome, ${res.user.name}!`);
+    }
+    loadAllData();
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+window.googleSignIn = async () => {
+  try {
+    const res = await api("/api/auth/google", { method: "POST", body: JSON.stringify({ name: "Aarav Verma", phone: "9826099001" }) });
+    state.user = res.user;
+    state.sessionToken = res.session_token || "";
+    localStorage.setItem("playpass_user", JSON.stringify(res.user));
+    if (state.sessionToken) localStorage.setItem("playpass_token", state.sessionToken);
+    renderAuthChip();
+    closeModal();
+    showToast(`Signed in via Google as ${res.user.name}`);
+    loadAllData();
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+/* NOTIFICATIONS */
+async function loadNotifications() {
+  const res = await api("/api/notifications?role=all");
+  state.notifications = res.notifications;
+  document.getElementById("notifs-count").textContent = state.notifications.length;
+}
+
+window.openNotificationsModal = async () => {
+  await loadNotifications();
+  const rows = state.notifications.length
+    ? state.notifications
+        .map(
+          (n) => {
+            const isRainOrCancel = /rain|cancel|weather|resched/i.test(`${n.title} ${n.message}`);
+            return `
+          <div class="notif-item">
+            <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:3px;width:100%">
+              <strong>${esc(n.title)}</strong>
+              <span class="mini-chip">${esc(n.channel)} · ${esc(n.recipient_role.toUpperCase())}</span>
+            </div>
+            <div class="muted sm" style="width:100%">${esc(n.message)}</div>
+            ${isRainOrCancel ? `<button type="button" class="btn btn-outline" style="margin-top:8px;padding:6px 12px;font-size:0.76rem" onclick="closeModal(); switchView('discover'); showToast('Pick a new dry slot on Discover!');">↻ Reschedule in 1 Tap</button>` : ""}
+          </div>`;
+          }
+        )
+        .join("")
+    : `<p class="muted sm">No notifications yet.</p>`;
+
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">CONFIRMATIONS &amp; REMINDERS</div>
+      <h2 style="margin:0 0 6px">SMS, WhatsApp &amp; Smart Alerts</h2>
+      <p class="muted sm" style="margin:0 0 12px">Booking confirmations, 2-hour game reminders, post-match reviews &amp; rain reschedules — zero spam.</p>
+      <div class="notifs-feed" style="max-height:420px;overflow-y:auto">${rows}</div>
+    </div>
+  `);
+};
+
+function renderSkeletonCards() {
+  const grid = document.getElementById("discover-grid");
+  if (!grid || state.venues.length) return;
+  document.getElementById("discover-empty").classList.add("hidden");
+  grid.innerHTML = Array.from({ length: 3 }, () => `
+    <article class="card skeleton-card" aria-hidden="true">
+      <div class="skeleton-box" style="height:196px;border-radius:0"></div>
+      <div class="card-body">
+        <div class="skeleton-box" style="height:18px;width:65%"></div>
+        <div class="skeleton-box" style="height:14px;width:90%"></div>
+        <div class="skeleton-box" style="height:44px;width:100%"></div>
+      </div>
+    </article>
+  `).join("");
+}
+
+/* DATA LOADING */
+async function loadAllData() {
+  renderSkeletonCards();
+  const qs = new URLSearchParams();
+  if (state.city !== "All") qs.set("city", state.city);
+  if (state.sport !== "All") qs.set("sport", state.sport);
+  if (state.q.trim()) qs.set("q", state.q.trim());
+  if (state.filterDate) qs.set("date", state.filterDate);
+  if (state.filterTime !== "All") qs.set("time_bucket", state.filterTime);
+  if (state.filterPrice) qs.set("max_price", state.filterPrice);
+  if (state.filterFacilities.length) qs.set("facility", state.filterFacilities.join(","));
+  qs.set("sort", state.sortBy);
+  qs.set("lat", state.userCoords.lat);
+  qs.set("lng", state.userCoords.lng);
+
+  const bQs = state.user ? `?user_id=${state.user.id}` : "";
+
+  try {
+    const [vRes, eRes, bRes, nRes] = await Promise.all([
+      api(`/api/venues?${qs}`),
+      api(`/api/events?${qs}`),
+      api(`/api/bookings${bQs}`),
+      api("/api/notifications?role=all"),
+    ]);
+
+    state.venues = vRes.venues;
+    state.events = eRes.events;
+    state.bookings = bRes.bookings;
+    state.notifications = nRes.notifications;
+
+    updateCounts();
+    renderHeroSpotlight();
+    renderDiscover();
+    if (state.view === "passes") renderPasses();
+    if (state.view === "owner") loadOwnerOverview();
+    if (state.view === "admin") loadAdminOverview();
+  } catch (err) {
+    const grid = document.getElementById("discover-grid");
+    const empty = document.getElementById("discover-empty");
+    if (grid) grid.innerHTML = "";
+    if (empty) {
+      empty.classList.remove("hidden");
+      empty.innerHTML = `
+        <h3>Couldn't load live slots</h3>
+        <p>${esc(err.message)} Your existing bookings are safe.</p>
+        <button type="button" class="btn btn-primary" onclick="loadAllData()">↻ Retry Connection</button>
+      `;
+    }
+    showToast(err.message);
+  }
+}
+
+function getGuestSavedCodes() {
+  try {
+    return JSON.parse(localStorage.getItem("playpass_guest_codes") || "[]");
+  } catch (e) {
+    return [];
+  }
+}
+
+function rememberGuestBookingCode(code) {
+  if (!code) return;
+  const list = getGuestSavedCodes();
+  if (!list.includes(code)) {
+    list.unshift(code);
+    try {
+      localStorage.setItem("playpass_guest_codes", JSON.stringify(list.slice(0, 20)));
+    } catch (e) {}
+  }
+}
+
+function getVisibleMyBookings() {
+  if (state.user) return state.bookings;
+  const guestCodes = new Set(getGuestSavedCodes());
+  return state.bookings.filter((b) => guestCodes.has(b.booking_code));
+}
+
+function updateCounts() {
+  document.getElementById("stat-venues").textContent = state.venues.length;
+  document.getElementById("stat-events").textContent = state.events.length;
+  document.getElementById("passes-count").textContent = getVisibleMyBookings().filter((b) => b.status !== "cancelled").length;
+  document.getElementById("notifs-count").textContent = state.notifications.length;
+}
+
+function renderHeroSpotlight() {
+  const el = document.getElementById("hero-spotlight");
+  const v = state.venues[0];
+  if (!v) {
+    el.innerHTML = "";
+    return;
+  }
+  el.innerHTML = `
+    <div class="spotlight-card">
+      <img src="${esc(v.image_url)}" alt="${esc(v.name)}" />
+      <div class="spotlight-scrim">
+        <div class="spotlight-top">
+          <span class="spotlight-badge">FEATURED TURF · ${esc(v.city.toUpperCase())}</span>
+          <span class="rating-pill">★ ${esc(v.rating)} (${esc(v.reviews_count)})</span>
+        </div>
+        <div class="spotlight-bottom">
+          <h3>${esc(v.name)}</h3>
+          <div class="spotlight-meta">${esc(v.area)} · ${esc(v.turf_size)} · ${esc(v.available_slots_count)} slots open</div>
+          <div class="spotlight-actions">
+            <div><strong>₹${esc(v.price_per_hour)}</strong> <span style="color:#cbd5e1;font-size:0.78rem">off-peak · ₹${esc(v.peak_price_per_hour)} peak</span></div>
+            <button type="button" class="btn btn-primary" onclick="openVenueModal(${v.id})">View &amp; Book</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* NAVIGATION */
+function switchView(viewName) {
+  if (viewName === "owner" && !canAccessOwner()) {
+    window.openPartnerLoginModal("owner");
+    return;
+  }
+  if (viewName === "admin" && !canAccessAdmin()) {
+    window.openPartnerLoginModal("admin");
+    return;
+  }
+  state.view = viewName;
+  document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+  document.getElementById(`view-${viewName}`).classList.add("active");
+  document.querySelectorAll(".nav-btn, .m-nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.view === viewName));
+  if (viewName === "passes") renderPasses();
+  if (viewName === "owner") loadOwnerOverview();
+  if (viewName === "admin") loadAdminOverview();
+}
+
+function setCityFilter(city) {
+  state.city = city;
+  document.getElementById("city-filter").value = city;
+  document.querySelectorAll(".qcity").forEach((b) => b.classList.toggle("active", b.dataset.city === city));
+  loadAllData();
+}
+
+function setDiscoverTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll(".subtab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
+  document.getElementById("sport-pills").classList.toggle("hidden", tab !== "venues");
+  document.getElementById("event-cat-pills").classList.toggle("hidden", tab !== "events");
+  document.getElementById("venue-filters").classList.toggle("hidden", tab !== "venues");
+  document.getElementById("sort-pills").classList.toggle("hidden", tab !== "venues");
+  document.querySelectorAll(".m-nav-btn[data-mob-tab]").forEach((b) => {
+    b.classList.toggle("active", state.view === "discover" && b.dataset.mobTab === tab);
+  });
+  renderDiscover();
+}
+
+window.tryTomorrowQuick = () => {
+  state.filterDate = todayIso(1);
+  renderDiscoverDateStrip();
+  loadAllData();
+};
+
+window.clearTimeFilterQuick = () => {
+  state.filterTime = "All";
+  document.querySelectorAll("#time-pills .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.time === "All"));
+  loadAllData();
+};
+
+function renderDiscoverMap(items) {
+  const mapEl = document.getElementById("discover-map");
+  if (!mapEl) return;
+  if (!items.length || state.tab !== "venues" || state.viewMode !== "map") {
+    mapEl.classList.add("hidden");
+    return;
+  }
+  mapEl.classList.remove("hidden");
+
+  const lats = items.map((v) => v.lat).concat([state.userCoords.lat]);
+  const lngs = items.map((v) => v.lng).concat([state.userCoords.lng]);
+  const minLat = Math.min(...lats) - 0.012;
+  const maxLat = Math.max(...lats) + 0.012;
+  const minLng = Math.min(...lngs) - 0.012;
+  const maxLng = Math.max(...lngs) + 0.012;
+
+  const toPct = (lat, lng) => ({
+    left: Math.max(8, Math.min(92, ((lng - minLng) / Math.max(0.001, maxLng - minLng)) * 100)).toFixed(1),
+    top: Math.max(10, Math.min(88, (1 - (lat - minLat) / Math.max(0.001, maxLat - minLat)) * 100)).toFixed(1),
+  });
+
+  const userPos = toPct(state.userCoords.lat, state.userCoords.lng);
+  const selectedVenue = items.find((v) => v.id === state.selectedMapVenueId) || items[0];
+  state.selectedMapVenueId = selectedVenue?.id || null;
+
+  const pinsHtml = items
+    .map((v) => {
+      const p = toPct(v.lat, v.lng);
+      const isSel = v.id === selectedVenue?.id;
+      return `
+        <button type="button" class="map-pin ${isSel ? "active" : ""}" style="left:${p.left}%;top:${p.top}%"
+          onclick="selectMapVenue(${v.id})">
+          <span>${SPORT_ICONS[v.sport] || "🏟️"} ₹${v.next_available_price || v.price_per_hour}</span>
+        </button>`;
+    })
+    .join("");
+
+  mapEl.innerHTML = `
+    <div class="map-canvas">
+      <div class="map-grid-bg"></div>
+      <div class="map-user-dot" style="left:${userPos.left}%;top:${userPos.top}%" title="Your Location">📍 You</div>
+      ${pinsHtml}
+    </div>
+    ${
+      selectedVenue
+        ? `<div class="map-preview-card">
+            <img src="${esc(selectedVenue.image_url)}" alt="${esc(selectedVenue.name)}" />
+            <div style="flex:1;min-width:0">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <strong>${esc(selectedVenue.name)}</strong>
+                <span class="mini-chip">★ ${esc(selectedVenue.rating)}</span>
+                <span class="mini-chip">${esc(selectedVenue.distance_km)} km (~${esc(selectedVenue.travel_mins)} min)</span>
+              </div>
+              <div class="muted sm">${esc(selectedVenue.area)} · ${selectedVenue.next_available_slot ? `Next open: ${esc(selectedVenue.next_available_slot)}` : `${selectedVenue.available_slots_count} slots open`}</div>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="openVenueModal(${selectedVenue.id})">${esc(t("book_cta"))}</button>
+          </div>`
+        : ""
+    }
+  `;
+}
+
+window.selectMapVenue = (venueId) => {
+  state.selectedMapVenueId = venueId;
+  renderDiscoverMap(state.venues);
+};
+
+/* RENDER DISCOVER */
+function renderDiscover() {
+  const grid = document.getElementById("discover-grid");
+  const mapEl = document.getElementById("discover-map");
+  const empty = document.getElementById("discover-empty");
+  const summaryEl = document.getElementById("results-summary");
+  const resetBtn = document.getElementById("btn-reset-filters");
+  grid.innerHTML = "";
+  if (mapEl) mapEl.classList.add("hidden");
+
+  const hasCustomFilters =
+    state.filterTime !== "All" ||
+    Boolean(state.filterPrice) ||
+    state.filterFacilities.length > 0 ||
+    state.sport !== "All" ||
+    Boolean(state.q.trim()) ||
+    state.filterDate !== todayIso(0);
+  if (resetBtn) resetBtn.classList.toggle("hidden", !hasCustomFilters);
+
+  if (state.city === "Bhopal" || state.city === "Dewas") {
+    if (summaryEl) summaryEl.textContent = `${state.city} · Coming Soon`;
+    empty.classList.remove("hidden");
+    empty.innerHTML = `
+      <div class="live-pill" style="margin-bottom:10px;background:rgba(244,63,94,0.12);color:#e11d48;border-color:rgba(244,63,94,0.3)">
+        COMING SOON · ${esc(state.city.toUpperCase())}
+      </div>
+      <h3 style="margin:0 0 8px">Launching PlayPass in ${esc(state.city)} soon!</h3>
+      <p class="muted" style="max-width:520px;margin:0 auto 18px">
+        We are currently live in <strong>Indore</strong> and onboarding Football, Cricket, Pickleball, and Padel turfs in ${esc(state.city)} next.
+      </p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+        <button type="button" class="btn btn-primary" onclick="setCityFilter('Indore')">Explore Live Indore Turfs</button>
+        <button type="button" class="btn btn-outline" onclick="openListTurfModal()">Own a Turf in ${esc(state.city)}? List Your Turf</button>
+      </div>
+    `;
+    return;
+  }
+
+  const items =
+    state.tab === "venues"
+      ? state.venues
+      : state.events.filter((e) => {
+          if (state.eventCategory === "All") return true;
+          if (state.eventCategory === "Football") return e.sport === "Football";
+          if (state.eventCategory === "Racket") return e.sport === "Pickleball" || e.sport === "Padel";
+          return (e.category || "Competition") === state.eventCategory;
+        });
+
+  if (summaryEl) {
+    const dLbl = formatDateLabel(state.filterDate || todayIso(0));
+    summaryEl.textContent =
+      state.tab === "venues"
+        ? `${items.length} turf${items.length === 1 ? "" : "s"} in Indore · ${dLbl.top} ${dLbl.sub}`
+        : `${items.length} event${items.length === 1 ? "" : "s"} in Indore`;
+  }
+
+  if (!items.length) {
+    empty.classList.remove("hidden");
+    const msg =
+      state.filterTime === "tonight"
+        ? "No slots open tonight for these filters."
+        : state.filterTime === "now"
+        ? "No slots open right now for this sport or area."
+        : "No turfs or events matched your filters.";
+    empty.innerHTML = `
+      <h3>${esc(msg)}</h3>
+      <p>Try tomorrow morning/evening, clear the time window, or widen your budget.</p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px">
+        <button type="button" class="btn btn-primary" onclick="tryTomorrowQuick()">Try Tomorrow</button>
+        ${state.filterTime !== "All" ? `<button type="button" class="btn btn-outline" onclick="clearTimeFilterQuick()">Show Any Time</button>` : ""}
+        <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-reset-filters').click()">Reset Filters</button>
+      </div>
+    `;
+    return;
+  }
+  empty.classList.add("hidden");
+
+  if (state.tab === "venues" && state.viewMode === "map") {
+    grid.classList.add("hidden");
+    renderDiscoverMap(items);
+    return;
+  }
+  grid.classList.remove("hidden");
+  grid.innerHTML = state.tab === "venues" ? items.map(renderVenueCard).join("") : items.map(renderEventCard).join("");
+}
+
+function renderVenueCard(v) {
+  const sp = v.specs || {};
+  const bestForHtml = (sp.best_for || [])
+    .slice(0, 3)
+    .map((b) => `<span class="best-for-tag">${esc(b)}</span>`)
+    .join("");
+  const amenitiesHtml = (v.amenities || []).slice(0, 3).map((a) => `<span class="mini-chip">${esc(a)}</span>`).join("");
+  const openCount = Number(v.available_slots_count || 0);
+  const availTagClass = openCount > 3 ? "tag-emerald" : "tag-coral";
+  const availText =
+    openCount === 0 ? "Sold out today" : openCount <= 3 ? `Only ${openCount} left` : `${openCount} slots open`;
+  const nextSlotBadge = v.next_available_slot
+    ? `<span class="next-slot-badge">⚡ Next open: ${esc(v.next_available_slot)}</span>`
+    : `<span class="next-slot-badge muted">Check tomorrow</span>`;
+
+  return `
+    <article class="card">
+      <div class="card-media">
+        <img src="${esc(v.image_url)}" alt="${esc(v.name)}" loading="lazy" />
+        <div class="card-media-overlay">
+          <div class="card-banner-top">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <span class="tag">${esc(v.sport)}</span>
+              <span class="tag ${availTagClass}">${availText}</span>
+            </div>
+            <span class="rating-pill">★ ${esc(v.rating)} (${esc(v.reviews_count)})</span>
+          </div>
+          <div class="card-media-bottom">
+            <h3 class="card-title">${esc(v.name)}</h3>
+            <div class="card-loc">📍 ${esc(v.area)} · ${esc(v.distance_km)} km (~${esc(v.travel_mins)} min)</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-body">
+        ${bestForHtml ? `<div class="best-for-row">${bestForHtml}</div>` : ""}
+
+        <div class="social-proof-strip">
+          ${nextSlotBadge}
+          <span>🔥 ${esc(sp.last_booked_text || "Popular")}</span>
+        </div>
+
+        <div class="turf-spec-strip">
+          <div class="spec-cell"><span>Size &amp; Format</span><strong>${esc(v.turf_size)}</strong></div>
+          <div class="spec-cell"><span>Turf / Court</span><strong>${esc(v.surface_spec)}</strong></div>
+        </div>
+
+        <div class="muted sm" style="font-size:0.78rem">🧭 ${esc(sp.nearby_landmarks || v.area)}</div>
+
+        <div class="chip-row">${amenitiesHtml}</div>
+        <div class="card-footer">
+          <div class="price-block">
+            <strong>₹${esc(v.price_per_hour)}</strong> <span>/ hr (Peak ₹${esc(v.peak_price_per_hour)})</span>
+          </div>
+          <button class="btn btn-primary" onclick="openVenueModal(${v.id})">${esc(t("book_cta"))}</button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function renderEventCard(e) {
+  const pct = Math.min(100, Math.round((e.tickets_sold / e.total_tickets) * 100));
+  const soldOut = e.tickets_left <= 0;
+  const highlightsHtml = (e.highlights || []).slice(0, 3).map((h) => `<span class="mini-chip">${esc(h)}</span>`).join("");
+  const spotsTagClass = e.tickets_left <= 10 ? "tag-coral" : "tag-emerald";
+  return `
+    <article class="card">
+      <div class="card-media">
+        <img src="${esc(e.image_url)}" alt="${esc(e.title)}" loading="lazy" />
+        <div class="card-media-overlay">
+          <div class="card-banner-top">
+            <span class="tag">${esc(e.category)} · ${esc(e.sport)}</span>
+            <span class="tag ${spotsTagClass}">${soldOut ? "Sold Out" : `${e.tickets_left} spots left`}</span>
+          </div>
+          <div class="card-media-bottom">
+            <h3 class="card-title">${esc(e.title)}</h3>
+            <div class="card-loc">📍 ${esc(e.venue_name)} · ${esc(e.city)}</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="turf-spec-strip">
+          <div class="spec-cell"><span>Date</span><strong>${esc(formatHumanDate(e.event_date))}</strong></div>
+          <div class="spec-cell"><span>Time</span><strong>${esc(e.event_time)}</strong></div>
+        </div>
+        <p class="card-desc">${esc(e.description)}</p>
+        <div class="chip-row">${highlightsHtml}</div>
+        <div class="progress-wrap">
+          <div class="progress-head"><span>${e.tickets_left} spots left</span><span>${e.tickets_sold} / ${e.total_tickets} filled</span></div>
+          <div class="progress-bar"><div class="progress-fill coral" style="width:${pct}%"></div></div>
+        </div>
+        <div class="card-footer">
+          <div class="price-block"><strong>₹${esc(e.price)}</strong> <span>/ entry pass</span></div>
+          <button class="btn btn-coral" ${soldOut ? "disabled" : ""} onclick="openEventModal(${e.id})">${soldOut ? "Sold Out" : "Book Entry"}</button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+/* MODAL */
+function showModal(html) {
+  document.getElementById("modal-body").innerHTML = html;
+  document.getElementById("modal-backdrop").classList.remove("hidden");
+}
+
+function closeModal() {
+  document.getElementById("modal-backdrop").classList.add("hidden");
+  closeCalendarPopover();
+  if (state.holdTimerId) {
+    clearInterval(state.holdTimerId);
+    state.holdTimerId = null;
+  }
+  state.bookingModal = null;
+}
+
+function closeCalendarPopover() {
+  const pop = document.getElementById("global-calendar-popover");
+  if (pop) pop.classList.add("hidden");
+  state.calScope = null;
+  state.calAnchorEl = null;
+}
+
+function positionCalendarPopover(pop, triggerEl) {
+  const rect = triggerEl
+    ? triggerEl.getBoundingClientRect()
+    : { top: 140, bottom: 192, left: 20, right: window.innerWidth - 20 };
+  const popWidth = Math.min(296, window.innerWidth - 24);
+  const popHeight = pop.offsetHeight || 310;
+  let left = rect.right - popWidth;
+  if (left < 12) left = 12;
+  if (left + popWidth > window.innerWidth - 12) left = window.innerWidth - popWidth - 12;
+
+  let top = rect.bottom + 8;
+  if (top + popHeight > window.innerHeight - 12 && rect.top - popHeight - 8 > 12) {
+    top = rect.top - popHeight - 8;
+  } else if (top + popHeight > window.innerHeight - 12) {
+    top = Math.max(12, window.innerHeight - popHeight - 12);
+  }
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+}
+
+/* VENUE PAGE + LIVE CALENDAR + PAYMENT MODAL */
+function renderCalendarHtml(selectedIso, viewYear, viewMonth, scope) {
+  const first = new Date(viewYear, viewMonth, 1);
+  const monthLabel = first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const startOffset = (first.getDay() + 6) % 7; // Monday = 0
+  const today = todayIso(0);
+
+  let cells = "";
+  for (let i = 0; i < startOffset; i++) {
+    cells += `<span></span>`;
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const isPast = iso < today;
+    const isToday = iso === today;
+    const isSel = iso === selectedIso;
+    cells += `<button type="button" class="cal-day ${isToday ? "is-today" : ""} ${isSel ? "active" : ""}" ${
+      isPast ? "disabled" : `onclick="pickCalendarDate('${scope}', '${iso}')"`
+    }>${d}</button>`;
+  }
+
+  return `
+    <div class="cal-header">
+      <button type="button" class="cal-nav-btn" onclick="shiftCalendarMonth('${scope}', -1)">&lsaquo;</button>
+      <span class="cal-title">${esc(monthLabel)}</span>
+      <button type="button" class="cal-nav-btn" onclick="shiftCalendarMonth('${scope}', 1)">&rsaquo;</button>
+    </div>
+    <div class="cal-weekdays"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+    <div class="cal-grid">${cells}</div>
+  `;
+}
+
+window.toggleCalendarPopover = (scope, triggerEl) => {
+  const pop = document.getElementById("global-calendar-popover");
+  if (!pop) return;
+  const anchor = triggerEl || document.getElementById("btn-open-calendar");
+  const isSameOpen = !pop.classList.contains("hidden") && state.calScope === scope;
+  if (isSameOpen) {
+    closeCalendarPopover();
+    return;
+  }
+
+  const baseIso = (scope === "modal" ? state.bookingModal?.date : state.filterDate) || todayIso(0);
+  const dt = new Date(`${baseIso}T00:00:00`);
+  state.calScope = scope;
+  state.calAnchorEl = anchor;
+  state.calView = { year: dt.getFullYear(), month: dt.getMonth() };
+  pop.innerHTML = renderCalendarHtml(baseIso, state.calView.year, state.calView.month, scope);
+  pop.classList.remove("hidden");
+  positionCalendarPopover(pop, anchor);
+};
+
+window.shiftCalendarMonth = (scope, delta) => {
+  if (!state.calView) {
+    const now = new Date();
+    state.calView = { year: now.getFullYear(), month: now.getMonth() };
+  }
+  const dt = new Date(state.calView.year, state.calView.month + delta, 1);
+  state.calView = { year: dt.getFullYear(), month: dt.getMonth() };
+  const baseIso = (scope === "modal" ? state.bookingModal?.date : state.filterDate) || todayIso(0);
+  const pop = document.getElementById("global-calendar-popover");
+  if (pop) {
+    pop.innerHTML = renderCalendarHtml(baseIso, state.calView.year, state.calView.month, scope);
+    if (state.calAnchorEl && state.calAnchorEl.isConnected) positionCalendarPopover(pop, state.calAnchorEl);
+  }
+};
+
+window.pickCalendarDate = async (scope, iso) => {
+  closeCalendarPopover();
+  if (scope === "modal") {
+    await window.selectModalDate(iso);
+  } else {
+    state.filterDate = iso;
+    renderDiscoverDateStrip();
+    loadAllData();
+  }
+};
+
+async function openVenueModal(venueId, presetDate = null, presetSlotTime = null) {
+  const venue = state.venues.find((v) => v.id === venueId);
+  if (!venue) return;
+
+  const startDate = presetDate || state.filterDate || todayIso(0);
+  state.bookingModal = {
+    type: "venue",
+    venue,
+    activeTab: "book", // "book" | "details"
+    date: startDate,
+    courtId: venue.courts[0]?.id || null,
+    selectedSlot: null,
+    presetSlotTime,
+    galleryIdx: 0,
+    holdExpiresAt: null,
+    inlineOtpSent: false,
+    payState: "ready", // ready | processing | failed | confirmed
+    payError: "",
+    confirmedBooking: null,
+    durationMins: 60,
+    playersCount: Math.min(10, venue.courts[0]?.max_players || 10),
+    payMode: "full", // "full" | "advance"
+    paymentMethod: state.lastPayMethod || (isPilotMode() ? "Pay at Venue (Cash / Counter UPI)" : "GPay (UPI Intent)"),
+    slotsData: null,
+  };
+  await refreshVenueModalSlots();
+  if (presetSlotTime && state.bookingModal?.slotsData) {
+    const activeCourt = state.bookingModal.slotsData.find((c) => c.id === state.bookingModal.courtId);
+    const match = activeCourt?.slots.find((s) => s.slot_time === presetSlotTime && s.status === "available");
+    if (match) {
+      await window.selectModalSlot(presetSlotTime);
+    }
+  }
+}
+
+function startHoldCountdown() {
+  if (state.holdTimerId) clearInterval(state.holdTimerId);
+  const tick = () => {
+    const m = state.bookingModal;
+    if (!m || !m.holdExpiresAt) return;
+    const diff = Math.max(0, Math.floor((new Date(m.holdExpiresAt).getTime() - Date.now()) / 1000));
+    const mins = String(Math.floor(diff / 60)).padStart(2, "0");
+    const secs = String(diff % 60).padStart(2, "0");
+    const el = document.getElementById("hold-timer-display");
+    const barEl = document.getElementById("sticky-hold-timer");
+    if (el) el.textContent = diff > 0 ? `Held ${mins}:${secs}` : "Hold expired — tap slot again";
+    if (barEl) barEl.textContent = diff > 0 ? `⏱ ${mins}:${secs}` : "Expired";
+    if (diff <= 0) {
+      clearInterval(state.holdTimerId);
+      state.holdTimerId = null;
+    }
+  };
+  tick();
+  state.holdTimerId = setInterval(tick, 1000);
+}
+
+window.cycleGallery = async (delta) => {
+  const m = state.bookingModal;
+  if (!m) return;
+  m.galleryIdx = ((m.galleryIdx || 0) + delta + 3) % 3;
+  await refreshVenueModalSlots(true);
+};
+
+window.setGallerySlide = async (idx) => {
+  const m = state.bookingModal;
+  if (!m) return;
+  m.galleryIdx = idx;
+  await refreshVenueModalSlots(true);
+};
+
+async function refreshVenueModalSlots(skipFetch = false) {
+  const m = state.bookingModal;
+  if (!m || m.type !== "venue") return;
+  const v = m.venue;
+  const dateList = Array.from({ length: 7 }, (_, i) => todayIso(i));
+  if (m.date && !dateList.includes(m.date)) {
+    dateList.push(m.date);
+  }
+
+  let res = { courts: m.slotsData };
+  if (!skipFetch || !m.slotsData) {
+    res = await api(`/api/venues/${v.id}/slots?date=${m.date}&session_id=${encodeURIComponent(state.sessionId)}`);
+    m.slotsData = res.courts;
+  }
+  const activeCourt = res.courts.find((c) => c.id === m.courtId) || res.courts[0];
+  m.courtId = activeCourt?.id;
+  if (m.selectedSlot) {
+    const stillAvail = activeCourt?.slots.find((s) => s.slot_time === m.selectedSlot.slot_time && s.status === "available");
+    if (!stillAvail) m.selectedSlot = null;
+  }
+
+  const datePillsHtml = dateList
+    .map((iso) => {
+      const lbl = formatDateLabel(iso);
+      return `<button type="button" class="date-pill ${iso === m.date ? "active" : ""}" onclick="selectModalDate('${iso}')"><span class="dp-top">${esc(lbl.top)}</span><span class="dp-num">${esc(lbl.dayNum)}</span><span class="dp-mon">${esc(lbl.mon)}</span></button>`;
+    })
+    .join("");
+
+  const courtsHtml = res.courts
+    .map((c) => `<button type="button" class="court-card ${c.id === m.courtId ? "active" : ""}" onclick="selectModalCourt(${c.id})"><strong>${esc(c.name)}</strong><span>${esc(c.surface)} · Max ${c.max_players} players</span></button>`)
+    .join("");
+
+  const sp = v.specs || {};
+  const sportSpecs = sp.sport_specs || {};
+  const fac = sp.facilities || {};
+
+  const sportSpecLabels = {
+    surface_type: "Turf / Surface Type",
+    pitch_formats: "Size & Format",
+    cricket_format: "Cricket Format & Size",
+    ball_type: "Ball Type Allowed",
+    bowling_machine: "Bowling Machine",
+    court_environment: "Court Type & Count",
+    surface_wall_type: "Court Surface & Walls",
+    racket_ball_rental: "Rackets & Balls (Rent / Buy)",
+    coaching_sessions: "Coaching / Beginner Sessions",
+    hosts_events: "Open Play, Leagues & Cups",
+    lighting_quality: "Night Floodlights",
+    fencing_netting: "Fencing & Netting",
+    max_players: "Max Players Per Booking",
+    equipment: "Equipment Provided / Rent",
+  };
+
+  const sportSpecsHtml = Object.entries(sportSpecs)
+    .map(
+      ([k, val]) =>
+        `<div class="detail-spec-box"><span>${esc(sportSpecLabels[k] || k)}</span><strong>${esc(val)}</strong></div>`
+    )
+    .join("");
+
+  const facMeta = [
+    ["parking_2w_4w", "🅿️", "2W & 4W Parking", (val) => (/basement|gated/i.test(val) ? "Covered & Free" : "Free On-Site")],
+    ["washrooms_changing", "🚿", "Washrooms", (val) => (/shower/i.test(val) ? "Showers & Changing" : "Clean Restrooms")],
+    ["drinking_water", "💧", "Drinking Water", () => "Chilled Free RO"],
+    ["seating_spectator", "🪑", "Seating Area", () => "Shaded Dugout"],
+    ["cafe_canteen", "☕", "Cafe & Snacks", () => "Drinks & Snacks"],
+    ["first_aid", "🩹", "First Aid", () => "Kit & Ice Packs"],
+    ["power_backup", "⚡", "Power Backup", () => "Zero Light Cuts"],
+    ["ac_covered", "❄️", "Shade / AC", (val) => (/ac/i.test(val) ? "AC Lounge" : "Covered Roof")],
+    ["accessibility", "♿", "Easy Entry", (val) => (/lift/i.test(val) ? "Lift Access" : "Ground Floor")],
+  ];
+
+  const facilitiesHtml = facMeta
+    .filter(([k]) => fac[k])
+    .map(
+      ([k, icon, lbl, shortFn]) => `
+      <div class="facility-tile" title="${esc(fac[k])}">
+        <div class="fac-icon-badge">${icon}</div>
+        <div style="min-width:0">
+          <strong>${esc(lbl)}</strong>
+          <span>${esc(shortFn(fac[k]))}</span>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  const bestForBadges = (sp.best_for || [])
+    .map((b) => `<span class="best-for-tag">${esc(b)}</span>`)
+    .join("");
+
+  const slotsHtml = (activeCourt?.slots || [])
+    .map((s) => {
+      const isSel = m.selectedSlot && m.selectedSlot.slot_time === s.slot_time;
+      const disabled = s.status !== "available";
+      const isPopular = s.status === "available" && s.is_peak;
+      let sub = `₹${s.price}${s.is_peak ? " · Peak" : ""}`;
+      if (s.status === "past") sub = "Past";
+      else if (s.status === "closed") sub = "Closed";
+      else if (s.status === "booked") sub = `${t("booked")}${s.is_peak ? " · Peak" : ""}`;
+      else if (s.status === "walkin") sub = `${t("reserved_venue")}`;
+      else if (s.status === "held") sub = `${t("held")}`;
+      else if (s.status === "blocked") sub = s.meta.reason || "Blocked";
+      return `
+        <button type="button" class="slot-btn ${s.status} ${isSel ? "selected" : ""} ${isPopular ? "is-popular" : ""}" ${disabled ? "disabled" : `onclick="selectModalSlot('${s.slot_time}')"`}>
+          <strong>${esc(s.slot_time)}</strong>
+          <span>${esc(sub)}</span>
+        </button>`;
+    })
+    .join("");
+
+  const reviewsHtml = (v.reviews || []).length
+    ? v.reviews
+        .map(
+          (rv) => `<div class="review-item"><strong>${esc(rv.user_name)}</strong> · <span style="color:#d97706">★ ${rv.rating}.0</span><div class="muted">${esc(rv.comment)}</div></div>`
+        )
+        .join("")
+    : `<div class="muted sm">No verified player reviews yet — be the first after your game!</div>`;
+
+  const mapsQuery = encodeURIComponent(`${v.name}, ${v.area}, ${v.city}`);
+  const pilot = isPilotMode();
+  const payMethods = pilot
+    ? ["Pay at Venue (Cash / Counter UPI)", "Direct UPI to Owner (₹0 Fee)"]
+    : ["GPay (UPI Intent)", "PhonePe (UPI)", "Paytm (UPI)", "Card / Netbanking"];
+  if (!payMethods.includes(m.paymentMethod)) m.paymentMethod = payMethods[0];
+  const isPayAtVenue = m.paymentMethod.includes("Pay at Venue");
+  const isDirectUpi = m.paymentMethod.includes("Direct UPI");
+  const ownerUpi = v.owner_upi_id || `${String(v.owner_phone || "9826000000").replace(/\D/g, "").slice(-10)}@upi`;
+
+  let checkoutHtml = `<p class="muted sm">Tap any green slot above to hold it for 5 minutes and see full upfront pricing.</p>`;
+  let stickyBarHtml = "";
+  if (m.selectedSlot) {
+    const can90 = Boolean(m.selectedSlot.can_90min);
+    if (m.durationMins === 90 && !can90) m.durationMins = 60;
+    const slotBasePrice = m.durationMins === 90 && m.selectedSlot.price_90min ? m.selectedSlot.price_90min : m.selectedSlot.price;
+    const maxP = activeCourt?.max_players || 14;
+    if (m.playersCount > maxP) m.playersCount = maxP;
+
+    const convFee = pilot ? 0 : 29;
+    const advanceSlotPay = Math.round((slotBasePrice * 0.25) / 10) * 10;
+    const dueOnlineSlot = isPayAtVenue ? 0 : (m.payMode === "advance" ? advanceSlotPay : slotBasePrice);
+    const dueAtVenue = isPayAtVenue ? slotBasePrice : (m.payMode === "advance" ? slotBasePrice - advanceSlotPay : 0);
+    const totalPayNow = dueOnlineSlot + (isPayAtVenue ? 0 : convFee);
+    const perPlayer = Math.round(slotBasePrice / Math.max(1, m.playersCount));
+
+    if (m.payState === "confirmed" && m.confirmedBooking) {
+      const b = m.confirmedBooking;
+      const isPendingOwner = b.status === "pending_owner";
+      const ownerWaHref = buildOwnerWhatsAppUrl({ ...b, owner_name: v.owner_name, owner_phone: v.owner_phone, venue_name: v.name, court_name: activeCourt?.name });
+      const upiDeepHref = buildUpiDeepLink({ upiId: ownerUpi, payeeName: v.name, amount: b.total_amount || b.amount_due_at_venue, note: `PlayPass ${b.booking_code}` });
+      checkoutHtml = `
+        <div class="confirm-screen">
+          <div class="confirm-badge">${isPendingOwner ? "✓ SLOT LOCKED · SEND TO OWNER ON WHATSAPP" : "✓ PAYMENT SUCCESSFUL · BOOKING CONFIRMED"}</div>
+          <h3 style="margin:6px 0 4px">${isPendingOwner ? "Slot Reserved" : "Slot Confirmed"} — ${esc(b.booking_code)}</h3>
+          <p class="muted sm" style="margin:0 0 12px">${esc(v.name)} (${esc(activeCourt.name)}) · ${esc(formatHumanDate(m.date))} · ${esc(m.selectedSlot.slot_time)} · ${b.total_amount > 0 ? `₹${b.total_amount} paid` : `₹${b.amount_due_at_venue} pay at venue`}</p>
+          <div class="confirm-qr-row">
+            <div class="qr-box">${renderQrSvg(b.booking_code, 100)}</div>
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:8px">
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                ${isPendingOwner ? `<a class="btn btn-primary" href="${ownerWaHref}" target="_blank" rel="noopener">💬 Send Booking on WhatsApp</a>` : ""}
+                ${b.payment_method?.includes("Direct UPI") ? `<a class="btn btn-outline" href="${upiDeepHref}">📲 Open UPI App</a>` : ""}
+                <button type="button" class="btn ${isPendingOwner ? "btn-outline" : "btn-primary"}" onclick="downloadIcsPass(${b.id})">📅 Add to Calendar</button>
+                <a class="btn btn-outline" href="https://www.google.com/maps/search/?api=1&query=${mapsQuery}" target="_blank" rel="noopener">📍 Get Directions</a>
+                <button type="button" class="btn btn-outline" onclick="shareBookingWhatsApp(${b.id})">👥 Share with Team</button>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-outline" onclick="openSplitModal(${b.id})">👥 Split Cost (₹${perPlayer}/player)</button>
+                <button type="button" class="btn btn-dark" onclick="closeModal(); switchView('passes');">View in My Bookings →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (m.payState === "processing") {
+      checkoutHtml = `
+        <div class="split-box" style="text-align:center;padding:24px">
+          <div style="font-size:1.4rem;margin-bottom:6px">⏳</div>
+          <strong>Connecting to ${esc(m.paymentMethod)}...</strong>
+          <p class="muted sm" style="margin:4px 0 0">Locking slot ${esc(m.selectedSlot.slot_time)} and verifying UPI authorization.</p>
+        </div>
+      `;
+    } else if (m.payState === "failed") {
+      checkoutHtml = `
+        <div class="split-box" style="border-color:var(--danger-border);background:var(--danger-bg)">
+          <strong style="color:var(--danger-ink)">Payment Did Not Complete</strong>
+          <p class="sm" style="margin:0;color:var(--danger-ink)">${esc(m.payError || "Your UPI request timed out or was cancelled. Your slot hold is still active.")}</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary" onclick="retryVenuePayment()">↻ Retry Payment (₹${totalPayNow})</button>
+            <button type="button" class="btn btn-outline" onclick="setPayMethod('Card / Netbanking')">Try Card / Other UPI</button>
+          </div>
+        </div>
+      `;
+    } else {
+      const guestOtpGateHtml = !state.user
+        ? `
+          <div class="policy-box" style="border-color:var(--emerald-border);background:var(--emerald-soft)">
+            <strong>Quick Phone Verification (No Password Needed)</strong>
+            <div class="muted sm" style="margin-bottom:8px">Guests browse freely — verify your mobile in 1 tap so your WhatsApp QR pass reaches you.</div>
+            <div class="form-row">
+              <label>Player Name <input type="text" id="cust-name" value="" placeholder="Your full name" required /></label>
+              <label>10-Digit Mobile <input type="tel" id="cust-phone" value="" placeholder="9826011223" maxlength="10" required /></label>
+            </div>
+            ${
+              m.inlineOtpSent
+                ? `<div class="form-row" style="margin-top:8px">
+                     <label>Enter 4-Digit SMS OTP <input type="text" id="inline-otp-code" value="${esc(m.inlineOtpCode || "")}" placeholder="1234" maxlength="4" /></label>
+                     <div style="display:flex;align-items:flex-end"><button type="button" class="btn btn-primary" style="width:100%" onclick="verifyInlineOtpAndPay()">Verify OTP &amp; Pay ₹${totalPayNow}</button></div>
+                   </div>`
+                : `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+                     <button type="button" class="btn btn-primary" onclick="sendInlineOtp()">Send OTP &amp; Continue</button>
+                     <button type="button" class="btn btn-outline" onclick="submitVenueBooking(true)">Express Guest Pay</button>
+                   </div>`
+            }
+          </div>
+        `
+        : `
+          <div class="form-row">
+            <label>Player Name <input type="text" id="cust-name" value="${esc(state.user?.name || "")}" placeholder="Your full name" required /></label>
+            <label>Mobile (for WhatsApp &amp; SMS Pass) <input type="tel" id="cust-phone" value="${esc(state.user?.phone || "")}" placeholder="98260XXXXX" required /></label>
+          </div>
+        `;
+
+      checkoutHtml = `
+        <div class="split-box" id="modal-checkout-section">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div class="section-label" style="margin:0">4. Slot Details &amp; Upfront Price</div>
+            <span class="hold-pill" id="hold-timer-display">Held 05:00</span>
+          </div>
+
+          <div class="booking-options-grid">
+            <div class="opt-card">
+              <span class="opt-label">Booking Duration</span>
+              <div class="segmented-group" style="min-height:44px">
+                <button type="button" class="seg-btn ${m.durationMins === 60 ? "active" : ""}" onclick="setModalDuration(60)">60 min · ₹${m.selectedSlot.price}</button>
+                <button type="button" class="seg-btn ${m.durationMins === 90 ? "active" : ""}" ${can90 ? `onclick="setModalDuration(90)"` : "disabled title='Next consecutive slot is unavailable'"}>90 min ${can90 ? `· ₹${m.selectedSlot.price_90min}` : "(N/A)"}</button>
+              </div>
+            </div>
+
+            <div class="opt-card">
+              <span class="opt-label">Squad Size (${m.playersCount} · ~₹${perPlayer}/player)</span>
+              <div class="stepper-box">
+                <button type="button" class="stepper-btn" onclick="stepPlayers(-1)">-</button>
+                <strong>${m.playersCount} Players</strong>
+                <button type="button" class="stepper-btn" onclick="stepPlayers(1, ${maxP})">+</button>
+              </div>
+            </div>
+          </div>
+
+          ${
+            isPayAtVenue
+              ? `<div class="policy-box" style="margin:0;border-color:var(--emerald-border);background:var(--emerald-soft)">
+                   <strong>Pay at Turf Counter (₹0 Now)</strong>
+                   <div class="muted sm">Lock this slot online for free and pay ₹${slotBasePrice} by cash or UPI directly when you reach ${esc(v.name)}.</div>
+                 </div>`
+              : `<div class="opt-card">
+                   <span class="opt-label">Pay Full or 25% Advance</span>
+                   <div class="payment-tabs">
+                     <button type="button" class="pay-tab ${m.payMode === "full" ? "active" : ""}" onclick="setPayMode('full')">Full Now (₹${slotBasePrice})</button>
+                     <button type="button" class="pay-tab ${m.payMode === "advance" ? "active" : ""}" onclick="setPayMode('advance')">25% Advance (₹${advanceSlotPay} now · ₹${dueAtVenue} at venue)</button>
+                   </div>
+                 </div>`
+          }
+
+          <div class="price-breakdown-card">
+            <div class="pb-row"><span>Turf Slot (${m.durationMins} min · ${m.selectedSlot.is_peak ? "Peak rate" : "Standard rate"})</span><strong>₹${slotBasePrice}</strong></div>
+            <div class="pb-row"><span>Platform Booking Fee</span><strong style="color:${convFee === 0 ? "var(--emerald)" : "inherit"}">${convFee === 0 ? "₹0 (Free)" : `₹${convFee}`}</strong></div>
+            <div class="pb-row"><span>Taxes &amp; GST</span><strong style="color:var(--emerald)">Included (₹0 extra)</strong></div>
+            ${dueAtVenue > 0 ? `<div class="pb-row"><span>Due at Turf Counter</span><strong>₹${dueAtVenue}</strong></div>` : ""}
+            <div class="pb-row pb-total"><span>${isPayAtVenue ? "Payable Online Now" : "Total Payable Now"}</span><strong>₹${totalPayNow}</strong></div>
+          </div>
+
+          <div class="policy-box" style="margin:0">
+            <strong>Plain Cancellation Policy:</strong> ${esc(v.cancellation_policy)}.
+          </div>
+
+          ${guestOtpGateHtml}
+
+          <div class="section-label" style="margin-bottom:4px">5. Payment Method</div>
+          <div class="payment-tabs">
+            ${payMethods
+              .map((pm) => `<button type="button" class="pay-tab ${m.paymentMethod === pm ? "active" : ""}" onclick="setPayMethod('${esc(pm)}')">${esc(pm)}</button>`)
+              .join("")}
+          </div>
+          ${
+            isDirectUpi
+              ? `<div class="direct-upi-box">
+                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                     <div>
+                       <div class="muted sm">Pay directly to ${esc(v.owner_name || v.name)} (₹0 fee)</div>
+                       <strong>UPI ID: <code>${esc(ownerUpi)}</code></strong>
+                     </div>
+                     <div style="display:flex;gap:6px;flex-wrap:wrap">
+                       <button type="button" class="btn btn-outline" onclick="copyUpiId('${esc(ownerUpi)}')">Copy UPI</button>
+                       <a class="btn btn-primary" href="${buildUpiDeepLink({ upiId: ownerUpi, payeeName: v.name, amount: totalPayNow, note: `PlayPass ${m.date}` })}">📲 Open UPI App (₹${totalPayNow})</a>
+                     </div>
+                   </div>
+                   <label style="margin-top:8px">UPI Transaction / UTR Reference (Optional)
+                     <input type="text" id="direct-utr-ref" placeholder="e.g. 432198 (last 6 digits after paying)" />
+                   </label>
+                 </div>`
+              : ""
+          }
+        </div>
+      `;
+
+      const stickyCtaLabel = isPayAtVenue
+        ? "Reserve Slot (Pay at Venue) →"
+        : isDirectUpi
+        ? `Confirm & Send Pass (₹${totalPayNow}) →`
+        : `Pay ₹${totalPayNow} via ${esc(m.paymentMethod.split(" ")[0])}`;
+
+      stickyBarHtml = `
+        <div class="modal-sticky-bar">
+          <div>
+            <div style="font-size:0.75rem;opacity:0.88">${esc(m.selectedSlot.slot_time)} · ${m.durationMins}m · <span id="sticky-hold-timer">⏱ 05:00</span></div>
+            <strong style="font-size:1.15rem">${isPayAtVenue ? `Pay ₹${slotBasePrice} at Venue` : `Total ₹${totalPayNow}`}</strong>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="submitVenueBooking()">${stickyCtaLabel}</button>
+        </div>
+      `;
+    }
+  }
+
+  const bookTabHtml = `
+    <div class="section-label" style="margin-top:4px">1. Select Date</div>
+    <div class="date-strip-wrap" style="margin-bottom:10px">
+      <div class="date-strip" style="padding:2px 1px">${datePillsHtml}</div>
+      <div class="calendar-anchor">
+        <button type="button" class="custom-date-btn modal-cal-trigger" onclick="event.stopPropagation(); toggleCalendarPopover('modal', this)" title="Open full month calendar">
+          <span>📅</span>
+          <small>Month</small>
+        </button>
+      </div>
+    </div>
+
+    <div class="section-label">2. Select Pitch / Court</div>
+    <div class="court-tabs">${courtsHtml}</div>
+
+    <div class="section-label">3. Live Availability Calendar (Peak Hours: 6:00 PM – 10:00 PM)</div>
+    <div class="slot-legend">
+      <span class="legend-item"><span class="dot dot-avail"></span> Available</span>
+      <span class="legend-item"><span class="dot dot-booked"></span> Booked</span>
+      <span class="legend-item"><span class="dot dot-open" style="background:#3b82f6"></span> Reserved by venue</span>
+      <span class="legend-item"><span class="dot dot-blocked"></span> Past / Closed / Blocked</span>
+    </div>
+    <div class="slots-grid">${slotsHtml}</div>
+
+    ${checkoutHtml}
+  `;
+
+  const detailsTabHtml = `
+    <p class="sm muted" style="margin:0 0 12px">${esc(v.description)}</p>
+
+    <div class="location-map-card">
+      <div>
+        <strong style="font-size:0.9rem">📍 ${esc(v.distance_km)} km away (~${esc(v.travel_mins)} min drive) · ${esc(v.area)}, ${esc(v.city)}</strong>
+        <div class="muted sm">Landmark: ${esc(sp.nearby_landmarks || v.area)}</div>
+      </div>
+      <a class="btn btn-outline" href="https://www.google.com/maps/search/?api=1&query=${mapsQuery}" target="_blank" rel="noopener">Open in Google Maps ↗</a>
+    </div>
+
+    <div class="section-label">${esc(v.sport)} Pitch &amp; Court Specifications</div>
+    <div class="detail-specs-grid">
+      <div class="detail-spec-box"><span>Pricing (Off-Peak / Peak)</span><strong>₹${v.price_per_hour} / ₹${v.peak_price_per_hour} per hr</strong></div>
+      ${sportSpecsHtml}
+    </div>
+
+    <div class="section-label">Venue Amenities</div>
+    <div class="facility-tiles-grid">${facilitiesHtml}</div>
+
+    <div class="rain-policy-box">
+      <strong>☔ Weather &amp; Rain Policy:</strong> ${esc(sp.rain_policy || "100% free reschedule if rain interrupts play.")}
+    </div>
+
+    <div class="owner-chat-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <div>
+          <strong style="font-size:0.86rem">Have a question? Contact ${esc(v.owner_name)}</strong>
+          <div class="muted sm">Venue Helpline: <code>${esc(v.owner_phone)}</code></div>
+        </div>
+        <a class="btn btn-outline" href="tel:${esc(v.owner_phone)}">📞 Call Owner</a>
+      </div>
+      <div class="inline-form" style="margin-top:0">
+        <input type="text" id="owner-question-input" placeholder="Ask about turf shoes, rain status, or group rates..." />
+        <button type="button" class="btn btn-dark" onclick="askVenueOwner(${v.id})">Send Message</button>
+      </div>
+    </div>
+
+    <div class="reviews-box">
+      <strong style="font-size:0.86rem">Verified Player Ratings &amp; Reviews (${esc(v.reviews_count)})</strong>
+      ${reviewsHtml}
+    </div>
+  `;
+
+  const gallerySlides = [
+    { label: `🏟️ Turf & Lights (${v.turf_size})`, img: v.image_url, sub: `${v.surface_spec} · ${v.lighting_spec}` },
+    { label: `🅿️ Parking & Entry`, img: "/static/images/venue-parking.jpg", sub: v.parking_info || fac.parking_2w_4w || "Free on-site 2W & 4W parking" },
+    { label: `🚿 Washrooms & Lounge`, img: "/static/images/venue-washrooms.jpg", sub: `${fac.washrooms_changing || "Clean washrooms"} · ${fac.drinking_water || "RO Water"}` },
+  ];
+  const activeSlide = gallerySlides[m.galleryIdx || 0];
+  const sportEmoji = SPORT_ICONS[v.sport] || "🏟️";
+
+  showModal(`
+    <div class="modal-hero modal-hero-compact">
+      <img src="${esc(activeSlide.img)}" alt="${esc(v.name)}" />
+      <div class="modal-hero-scrim">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="tag">${esc(v.sport)}</span>
+          <span class="rating-pill">★ ${esc(v.rating)} (${esc(v.reviews_count)} reviews)</span>
+          <span class="tag">📍 ${esc(v.distance_km)} km · ~${esc(v.travel_mins)} min</span>
+        </div>
+        <div class="modal-gallery-bar">
+          <button type="button" class="gallery-arrow" onclick="cycleGallery(-1)" aria-label="Previous photo">‹</button>
+          <div class="gallery-caption">${esc(activeSlide.label)} · <span style="opacity:0.85">${esc(activeSlide.sub)}</span></div>
+          <button type="button" class="gallery-arrow" onclick="cycleGallery(1)" aria-label="Next photo">›</button>
+        </div>
+        <div class="modal-title-row">
+          <div class="modal-sport-emblem">${sportEmoji}</div>
+          <div>
+            <h2 style="margin:0">${esc(v.name)}</h2>
+            <div style="font-size:0.84rem;color:#cbd5e1">${esc(v.area)}, ${esc(v.city)} · Open ${esc(v.open_hours)}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-content">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <div class="best-for-row">${bestForBadges}</div>
+        <div class="social-proof-strip" style="margin:0">🔥 ${esc(sp.last_booked_text || "Booked today")}</div>
+      </div>
+
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab-btn ${m.activeTab === "book" ? "active" : ""}" onclick="switchVenueModalTab('book')">⚡ Book a Slot</button>
+        <button type="button" class="modal-tab-btn ${m.activeTab === "details" ? "active" : ""}" onclick="switchVenueModalTab('details')">🏟️ Specs, Facilities &amp; Reviews</button>
+      </div>
+
+      ${m.activeTab === "book" ? bookTabHtml : detailsTabHtml}
+    </div>
+    ${m.activeTab === "book" ? stickyBarHtml : ""}
+  `);
+  if (m.holdExpiresAt && m.payState === "ready") startHoldCountdown();
+}
+
+window.switchVenueModalTab = async (tab) => {
+  state.bookingModal.activeTab = tab;
+  await refreshVenueModalSlots();
+};
+
+window.selectModalDate = async (iso) => {
+  state.bookingModal.date = iso;
+  state.bookingModal.selectedSlot = null;
+  await refreshVenueModalSlots();
+};
+
+window.selectModalCourt = async (courtId) => {
+  state.bookingModal.courtId = courtId;
+  state.bookingModal.selectedSlot = null;
+  await refreshVenueModalSlots();
+};
+
+window.selectModalSlot = async (slotTime) => {
+  const m = state.bookingModal;
+  const activeCourt = m.slotsData.find((c) => c.id === m.courtId);
+  const picked = activeCourt.slots.find((s) => s.slot_time === slotTime);
+  if (!picked || picked.status !== "available") return;
+  try {
+    const holdRes = await api("/api/slots/hold", {
+      method: "POST",
+      body: JSON.stringify({
+        court_id: m.courtId,
+        booking_date: m.date,
+        slot_time: slotTime,
+        session_id: state.sessionId,
+      }),
+    });
+    m.selectedSlot = picked;
+    m.holdExpiresAt = holdRes.expires_at;
+    m.payState = "ready";
+    await refreshVenueModalSlots(true);
+    document.getElementById("modal-checkout-section")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (err) {
+    showToast(err.message);
+    await refreshVenueModalSlots();
+  }
+};
+
+window.setPayMethod = async (pm) => {
+  state.bookingModal.paymentMethod = pm;
+  state.bookingModal.payState = "ready";
+  state.lastPayMethod = pm;
+  try {
+    localStorage.setItem("playpass_last_pay", pm);
+  } catch (e) {}
+  await refreshVenueModalSlots(true);
+};
+
+window.setModalDuration = async (mins) => {
+  state.bookingModal.durationMins = mins;
+  await refreshVenueModalSlots(true);
+};
+
+window.stepPlayers = async (delta, maxP = 24) => {
+  const next = Math.max(1, Math.min(maxP, (state.bookingModal.playersCount || 10) + delta));
+  state.bookingModal.playersCount = next;
+  await refreshVenueModalSlots(true);
+};
+
+window.setPayMode = async (mode) => {
+  state.bookingModal.payMode = mode;
+  await refreshVenueModalSlots(true);
+};
+
+window.sendInlineOtp = async () => {
+  const phone = document.getElementById("cust-phone")?.value.trim();
+  const name = document.getElementById("cust-name")?.value.trim() || "";
+  try {
+    const res = await api("/api/auth/send-otp", { method: "POST", body: JSON.stringify({ phone }) });
+    state.bookingModal.inlineOtpSent = true;
+    state.bookingModal.inlineOtpCode = res.demo_otp || "";
+    state.bookingModal.pendingGuestName = name || res.existing_name || "";
+    state.bookingModal.pendingGuestPhone = res.phone;
+    showToast(res.live_sms ? `OTP sent via SMS to +91 ${res.phone}` : `Quick Verify code ${res.demo_otp} ready for ${res.phone}`);
+    await refreshVenueModalSlots(true);
+    const nEl = document.getElementById("cust-name");
+    const pEl = document.getElementById("cust-phone");
+    if (nEl && state.bookingModal.pendingGuestName) nEl.value = state.bookingModal.pendingGuestName;
+    if (pEl && state.bookingModal.pendingGuestPhone) pEl.value = state.bookingModal.pendingGuestPhone;
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+window.verifyInlineOtpAndPay = async () => {
+  const m = state.bookingModal;
+  const phone = document.getElementById("cust-phone")?.value.trim() || m.pendingGuestPhone;
+  const name = document.getElementById("cust-name")?.value.trim() || m.pendingGuestName || "PlayPass Player";
+  const code = document.getElementById("inline-otp-code")?.value.trim();
+  try {
+    const res = await api("/api/auth/verify-otp", { method: "POST", body: JSON.stringify({ phone, code, name }) });
+    state.user = res.user;
+    state.sessionToken = res.session_token || "";
+    localStorage.setItem("playpass_user", JSON.stringify(res.user));
+    if (state.sessionToken) localStorage.setItem("playpass_token", state.sessionToken);
+    renderAuthChip();
+    await window.submitVenueBooking(true);
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+window.retryVenuePayment = async () => {
+  state.bookingModal.payState = "ready";
+  await window.submitVenueBooking(true);
+};
+
+window.submitVenueBooking = async (skipOtpGate = false) => {
+  const m = state.bookingModal;
+  const name = document.getElementById("cust-name")?.value.trim() || m.pendingGuestName || "";
+  const phone = document.getElementById("cust-phone")?.value.trim() || m.pendingGuestPhone || "";
+  if (!name) {
+    showToast("Please enter player name.");
+    document.getElementById("cust-name")?.focus();
+    return;
+  }
+  if (!state.user && !skipOtpGate) {
+    if (!phone) {
+      showToast("Enter your mobile number for WhatsApp QR delivery.");
+      document.getElementById("cust-phone")?.focus();
+      return;
+    }
+    await window.sendInlineOtp();
+    return;
+  }
+
+  const slotBasePrice =
+    m.durationMins === 90 && m.selectedSlot.price_90min ? m.selectedSlot.price_90min : m.selectedSlot.price;
+  const isPayAtVenue = (m.paymentMethod || "").includes("Pay at Venue");
+  const advPay = Math.round((slotBasePrice * 0.25) / 10) * 10;
+  const convFee = isPilotMode() ? 0 : 29;
+  const payNowAmt = isPayAtVenue ? 0 : (m.payMode === "advance" ? advPay : slotBasePrice) + convFee;
+  const utrRef = document.getElementById("direct-utr-ref")?.value.trim() || "";
+  const bookingPayload = {
+    kind: "venue",
+    venue_id: m.venue.id,
+    court_id: m.courtId,
+    booking_date: m.date,
+    slot_time: m.selectedSlot.slot_time,
+    duration_mins: m.durationMins,
+    players_count: m.playersCount,
+    pay_mode: m.payMode,
+    customer_name: name,
+    customer_phone: phone,
+    user_id: state.user?.id || null,
+    payment_method: m.paymentMethod,
+    utr_ref: utrRef,
+    session_id: state.sessionId,
+  };
+
+  m.payState = "processing";
+  await refreshVenueModalSlots(true);
+  try {
+    const res = isPilotMode()
+      ? await api("/api/bookings", { method: "POST", body: JSON.stringify(bookingPayload) })
+      : await runPaymentCheckout({
+          amountInr: payNowAmt,
+          title: `${m.venue.name} · ${m.selectedSlot.slot_time}`,
+          customerName: name,
+          customerPhone: phone,
+          bookingPayload,
+        });
+    if (state.holdTimerId) {
+      clearInterval(state.holdTimerId);
+      state.holdTimerId = null;
+    }
+    m.payState = "confirmed";
+    m.confirmedBooking = res.booking;
+    rememberGuestBookingCode(res.booking.booking_code);
+    await loadAllData();
+    await refreshVenueModalSlots(true);
+    showToast(
+      res.booking.status === "pending_owner"
+        ? `Slot locked (${res.booking.booking_code})! Tap WhatsApp to send to turf owner.`
+        : `Confirmed! Pass ${res.booking.booking_code} ready.`
+    );
+  } catch (err) {
+    m.payState = "failed";
+    m.payError = err.message;
+    await refreshVenueModalSlots(true);
+    showToast(err.message);
+  }
+};
+
+window.askVenueOwner = async (venueId) => {
+  const input = document.getElementById("owner-question-input");
+  const question = input?.value.trim();
+  if (!question) {
+    showToast("Type a question for the turf owner first.");
+    return;
+  }
+  try {
+    const res = await api(`/api/venues/${venueId}/ask`, {
+      method: "POST",
+      body: JSON.stringify({ sender_name: state.user?.name || "Indore Player", question }),
+    });
+    input.value = "";
+    showToast(`Message sent to ${res.owner_name}! Also reachable at ${res.owner_phone}.`);
+    loadNotifications();
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+window.downloadIcsPass = (bookingId) => {
+  const b = state.bookings.find((x) => x.id === bookingId);
+  if (!b) return;
+  const startHm = (b.slot_time || "19:00").split("-")[0].trim().replace(":", "");
+  const dCompact = (b.booking_date || todayIso(0)).replace(/-/g, "");
+  const title = b.kind === "event" ? b.event_title : `${b.venue_name} (${b.court_name || "Pitch"})`;
+  const loc = b.kind === "event" ? `${b.event_venue}, ${b.event_city}` : `${b.venue_area}, ${b.venue_city}`;
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//PlayPass//Sports Booking//EN",
+    "BEGIN:VEVENT",
+    `UID:${b.booking_code}@playpass.in`,
+    `DTSTART:${dCompact}T${startHm}00`,
+    `SUMMARY:PlayPass · ${title}`,
+    `LOCATION:${loc}`,
+    `DESCRIPTION:Booking ${b.booking_code} · Paid Rs.${b.total_amount}`,
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${b.booking_code}.ics`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast("Calendar invite (.ics) downloaded!");
+};
+
+window.shareBookingWhatsApp = (bookingId) => {
+  const b = state.bookings.find((x) => x.id === bookingId);
+  if (!b) return;
+  const title = b.kind === "event" ? b.event_title : `${b.venue_name} (${b.court_name || "Pitch"})`;
+  const perPlayer = b.players_count > 0 ? Math.round(b.slot_amount / b.players_count) : b.total_amount;
+  const msg = `🏟️ Game Locked on PlayPass!\nVenue: ${title}\nDate: ${formatHumanDate(b.booking_date)}\nTime: ${b.slot_time}\nPass: ${b.booking_code}\nShare per player: ~₹${perPlayer} (${b.players_count || 10} players)\nJoin & bring turf shoes!`;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(msg).catch(() => {});
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+  showToast("WhatsApp invite ready (also copied to clipboard).");
+};
+
+window.rebookNextWeek = async (bookingId) => {
+  const b = state.bookings.find((x) => x.id === bookingId);
+  if (!b || !b.venue_id) return;
+  const dt = new Date(`${b.booking_date}T00:00:00`);
+  dt.setDate(dt.getDate() + 7);
+  const nextWeekIso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  switchView("discover");
+  await openVenueModal(b.venue_id, nextWeekIso, b.slot_time);
+  showToast(`Loaded same slot for ${formatHumanDate(nextWeekIso)}!`);
+};
+
+window.openSplitModal = async (bookingId) => {
+  const b = state.bookings.find((x) => x.id === bookingId);
+  if (!b) return;
+  const res = await api(`/api/bookings/${bookingId}/splits`);
+  const splits = res.splits || [];
+  const defaultShare = Math.round(b.slot_amount / Math.max(1, b.players_count || 10));
+  const paidSum = splits.filter((s) => s.status === "paid").reduce((sum, s) => sum + s.share_amount, 0);
+
+  const listHtml = splits.length
+    ? splits
+        .map(
+          (s) => `
+          <div class="stack-row">
+            <div>
+              <strong>${esc(s.player_name)}</strong> ${s.phone ? `· <span class="muted sm">${esc(s.phone)}</span>` : ""}
+              <div class="muted sm">Share: ₹${s.share_amount}</div>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button type="button" class="btn ${s.status === "paid" ? "btn-primary" : "btn-outline"}" style="padding:6px 12px;font-size:0.78rem" onclick="toggleSplitPaid(${bookingId}, ${s.id})">${s.status === "paid" ? "✓ Paid" : "Mark Paid"}</button>
+            </div>
+          </div>`
+        )
+        .join("")
+    : `<p class="muted sm">No players added yet. Add teammates below to track who has paid their ₹${defaultShare} share.</p>`;
+
+  const waSplitMsg = `💸 Turf Split for ${b.venue_name} (${formatHumanDate(b.booking_date)} ${b.slot_time})\nTotal Slot: ₹${b.slot_amount}\nPer Player (${b.players_count || 10}): ₹${defaultShare}\nPlease pay your share & I'll mark you Paid in PlayPass (${b.booking_code})!`;
+
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">SQUAD SPLIT &amp; TRACKER</div>
+      <h2 style="margin:0 0 6px">${esc(b.venue_name)} · ₹${b.slot_amount}</h2>
+      <p class="muted sm" style="margin:0 0 12px">${esc(formatHumanDate(b.booking_date))} · ${esc(b.slot_time)} · Collected so far: <strong>₹${paidSum} / ₹${b.slot_amount}</strong></p>
+
+      <div class="stack-list" style="margin-bottom:14px">${listHtml}</div>
+
+      <div class="split-box" style="margin-bottom:12px">
+        <strong>+ Add Squad Player</strong>
+        <div class="form-row">
+          <label>Name <input type="text" id="split-name" placeholder="Rohan" /></label>
+          <label>Phone (optional) <input type="tel" id="split-phone" placeholder="98260XXXXX" /></label>
+        </div>
+        <div class="form-row">
+          <label>Share Amount (₹) <input type="number" id="split-amt" value="${defaultShare}" min="10" /></label>
+          <div style="display:flex;align-items:flex-end"><button type="button" class="btn btn-primary" style="width:100%" onclick="addSplitPlayer(${bookingId})">Add to Split List</button></div>
+        </div>
+      </div>
+
+      <a class="btn btn-dark" href="https://wa.me/?text=${encodeURIComponent(waSplitMsg)}" target="_blank" rel="noopener">💬 Send Payment Request on WhatsApp</a>
+    </div>
+  `);
+};
+
+window.addSplitPlayer = async (bookingId) => {
+  const player_name = document.getElementById("split-name")?.value.trim();
+  const phone = document.getElementById("split-phone")?.value.trim() || "";
+  const share_amount = parseInt(document.getElementById("split-amt")?.value || "100", 10);
+  try {
+    await api(`/api/bookings/${bookingId}/splits`, {
+      method: "POST",
+      body: JSON.stringify({ action: "add", player_name, phone, share_amount }),
+    });
+    await window.openSplitModal(bookingId);
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+window.toggleSplitPaid = async (bookingId, splitId) => {
+  try {
+    await api(`/api/bookings/${bookingId}/splits`, {
+      method: "POST",
+      body: JSON.stringify({ action: "toggle", split_id: splitId }),
+    });
+    await window.openSplitModal(bookingId);
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+window.openReceiptModal = (bookingId) => {
+  const b = state.bookings.find((x) => x.id === bookingId);
+  if (!b) return;
+  const title = b.kind === "event" ? b.event_title : b.venue_name;
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">TAX INVOICE &amp; BOOKING RECEIPT</div>
+      <h2 style="margin:0 0 4px">Receipt · ${esc(b.booking_code)}</h2>
+      <p class="muted sm" style="margin:0 0 14px">Issued on ${esc(formatHumanDate(b.created_at?.slice(0, 10) || b.booking_date))} · Ref: ${esc(b.payment_ref || "COUNTER")}</p>
+      <div class="price-breakdown-card" style="margin-bottom:14px">
+        <div class="pb-row"><span>Venue / Event</span><strong>${esc(title)}</strong></div>
+        <div class="pb-row"><span>Date &amp; Slot</span><strong>${esc(formatHumanDate(b.booking_date))} · ${esc(b.slot_time)}</strong></div>
+        <div class="pb-row"><span>Booked By</span><strong>${esc(b.customer_name)}</strong></div>
+        <div class="pb-row"><span>Slot / Entry Base Fee</span><strong>₹${b.slot_amount}</strong></div>
+        <div class="pb-row"><span>Platform Convenience Fee</span><strong>₹${b.convenience_fee}</strong></div>
+        <div class="pb-row"><span>Taxes &amp; GST (18% incl.)</span><strong>Included</strong></div>
+        ${b.amount_due_at_venue > 0 ? `<div class="pb-row"><span>Balance Due at Venue</span><strong>₹${b.amount_due_at_venue}</strong></div>` : ""}
+        <div class="pb-row pb-total"><span>Total Paid Online</span><strong>₹${b.total_amount} (${esc(b.payment_method)})</strong></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-dark" onclick="window.print()">🖨️ Print / Save PDF</button>
+        <button type="button" class="btn btn-outline" onclick="downloadIcsPass(${b.id})">📅 Add to Calendar</button>
+      </div>
+    </div>
+  `);
+};
+
+window.openProfileSheet = () => {
+  const curTheme = document.documentElement.getAttribute("data-theme") === "dark" ? "Dark" : "Light";
+  const partnerBlock = canAccessOwner()
+    ? `
+        <hr style="border:0;border-top:1px solid var(--border);margin:6px 0" />
+        <div class="muted sm">Turf &amp; Management Portals:</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-dark" onclick="closeModal(); switchView('owner')">Owner Dashboard</button>
+          ${canAccessAdmin() ? `<button type="button" class="btn btn-outline" onclick="closeModal(); switchView('admin')">Admin Console</button>` : ""}
+        </div>`
+    : `
+        <hr style="border:0;border-top:1px solid var(--border);margin:6px 0" />
+        <div class="muted sm">For Turf &amp; Event Partners:</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-outline" onclick="closeModal(); openListTurfModal()">+ List Your Turf</button>
+          <button type="button" class="btn btn-dark" onclick="closeModal(); openPartnerLoginModal('owner')">Turf Owner Login →</button>
+        </div>`;
+
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">PROFILE &amp; PREFERENCES</div>
+      <h2 style="margin:0 0 8px">${state.user ? esc(state.user.name) : "Guest Player"}</h2>
+      <p class="muted sm" style="margin:0 0 14px">${state.user ? `Mobile: ${esc(state.user.phone)} · Role: ${esc((state.user.role || "player").toUpperCase())}` : "Browse freely anytime — verify your phone only at checkout."}</p>
+      <div class="split-box">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-primary" onclick="closeModal(); openAuthModal()">${state.user ? "Sign Out / Switch Account" : "Sign In"}</button>
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-theme').click()">Theme: ${curTheme}</button>
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-lang').click()">Language: ${state.lang === "hi" ? "हिंदी" : "English"}</button>
+        </div>
+        ${partnerBlock}
+      </div>
+    </div>
+  `);
+};
+
+/* EVENT REGISTRATION, MARATHON & TOURNAMENT MODAL */
+window.openEventModal = (eventId) => {
+  const e = state.events.find((x) => x.id === eventId);
+  if (!e) return;
+  const cats = e.categories || [];
+  const firstOpenCat = cats.find((c) => c.spots_left > 0) || cats[0] || null;
+  state.eventModal = {
+    event: e,
+    activeTab: "register", // "register" | "info"
+    categoryId: firstOpenCat ? firstOpenCat.id : null,
+    entryType: (e.details?.tournament_format?.entry_types || ["Solo"])[0],
+    skillLevel: "Open",
+    splitMode: "captain_pays",
+    payMethod: "UPI (GPay / PhonePe)",
+  };
+  renderEventModal();
+};
+
+window.switchEventModalTab = (tab) => {
+  state.eventModal.activeTab = tab;
+  renderEventModal();
+};
+
+window.selectEventCategory = (catId) => {
+  state.eventModal.categoryId = catId;
+  renderEventModal();
+};
+
+window.setEventEntryType = (t) => {
+  state.eventModal.entryType = t;
+  renderEventModal();
+};
+
+window.setEventSplitMode = (mode) => {
+  state.eventModal.splitMode = mode;
+  renderEventModal();
+};
+
+window.setEventPayMethod = (pm) => {
+  state.eventModal.payMethod = pm;
+  renderEventModal();
+};
+
+function renderEventModal() {
+  const em = state.eventModal;
+  if (!em) return;
+  const e = state.events.find((x) => x.id === em.event.id) || em.event;
+  const d = e.details || {};
+  const cats = e.categories || [];
+  const activeCat = cats.find((c) => c.id === em.categoryId) || cats[0];
+  const isTournament = e.category === "Competition";
+  const unitPrice = activeCat ? activeCat.price : e.price;
+  const spotsLeft = activeCat ? activeCat.spots_left : e.tickets_left;
+  const nextBibEstimate = activeCat ? `${isTournament ? "TEAM-" : ""}${activeCat.bib_start + activeCat.sold}` : "Auto";
+
+  const catsHtml = cats.length
+    ? cats
+        .map(
+          (c) => `
+          <button type="button" class="court-card ${c.id === activeCat?.id ? "active" : ""}" ${c.spots_left <= 0 ? "disabled" : `onclick="selectEventCategory(${c.id})"`}>
+            <strong>${esc(c.name)} · ₹${c.price}</strong>
+            <span>${c.spots_left > 0 ? `${c.spots_left} spots left` : "Sold Out"} · ${esc(c.age_rule)}</span>
+          </button>`
+        )
+        .join("")
+    : "";
+
+  const pilot = isPilotMode();
+  const payMethods = pilot
+    ? ["Pay at Venue / Organizer Desk", "Direct UPI to Organizer (₹0 Fee)"]
+    : ["GPay (UPI Intent)", "PhonePe (UPI)", "Paytm (UPI)", "Card / Netbanking"];
+  if (!payMethods.includes(em.payMethod)) em.payMethod = payMethods[0];
+  const isEvPayAtVenue = em.payMethod.includes("Pay at Venue");
+  const convFee = pilot ? 0 : 29;
+  const rosterCount = em.entryType === "Squad" ? 7 : em.entryType === "Doubles" ? 2 : 1;
+  const payNowSlot = isEvPayAtVenue
+    ? 0
+    : isTournament && em.splitMode === "split_per_player" && rosterCount > 1
+    ? Math.round((unitPrice / rosterCount) / 10) * 10
+    : unitPrice;
+  const totalPayNow = payNowSlot + (isEvPayAtVenue ? 0 : convFee);
+
+  const participantFormHtml = isTournament
+    ? `
+      <div class="booking-options-grid">
+        <div class="opt-card">
+          <span class="opt-label">Entry Type</span>
+          <div class="segmented-group">
+            ${(d.tournament_format?.entry_types || ["Solo", "Doubles", "Squad"])
+              .map((et) => `<button type="button" class="seg-btn ${em.entryType === et ? "active" : ""}" onclick="setEventEntryType('${et}')">${et}</button>`)
+              .join("")}
+          </div>
+        </div>
+        <div class="opt-card">
+          <span class="opt-label">Skill Division</span>
+          <select id="ev-skill">
+            <option>Beginner</option>
+            <option>Intermediate</option>
+            <option selected>Open</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <label>Captain / Player Name <input type="text" id="ev-name" value="${esc(state.user?.name || "")}" placeholder="Full name" required /></label>
+        <label>Phone (WhatsApp Pass) <input type="tel" id="ev-phone" value="${esc(state.user?.phone || "")}" placeholder="98260XXXXX" required /></label>
+      </div>
+      <div class="form-row" style="margin-top:8px">
+        <label>Email (For Confirmation) <input type="text" id="ev-email" placeholder="you@example.com" /></label>
+        <label>${em.entryType === "Solo" ? "Preferred Position / Note" : "Team / Pair Name"} <input type="text" id="ev-team" placeholder="${em.entryType === "Solo" ? "Midfielder / All-rounder" : "Indore Strikers"}" /></label>
+      </div>
+      ${
+        em.entryType !== "Solo"
+          ? `
+        <div class="form-row" style="margin-top:8px">
+          <label>Roster Size <input type="number" id="ev-roster-count" min="2" max="12" value="${rosterCount}" /></label>
+          <label>Roster Player Names <input type="text" id="ev-roster-names" placeholder="Player 1, Player 2..." /></label>
+        </div>
+        <div class="opt-card" style="margin-top:8px">
+          <span class="opt-label">Entry Fee Split Option</span>
+          <div class="payment-tabs" style="margin:0">
+            <button type="button" class="pay-tab ${em.splitMode === "captain_pays" ? "active" : ""}" onclick="setEventSplitMode('captain_pays')">Captain Pays Full (₹${unitPrice})</button>
+            <button type="button" class="pay-tab ${em.splitMode === "split_per_player" ? "active" : ""}" onclick="setEventSplitMode('split_per_player')">Pay Your Share Now (₹${Math.round((unitPrice / rosterCount) / 10) * 10} · Balance by teammates)</button>
+          </div>
+        </div>`
+          : ""
+      }
+    `
+    : `
+      <div class="form-row">
+        <label>Runner Full Name <input type="text" id="ev-name" value="${esc(state.user?.name || "")}" placeholder="Full name on Bib" required /></label>
+        <label>Phone (WhatsApp Bib &amp; QR) <input type="tel" id="ev-phone" value="${esc(state.user?.phone || "")}" placeholder="98260XXXXX" required /></label>
+      </div>
+      <div class="form-row" style="margin-top:8px">
+        <label>Email <input type="text" id="ev-email" placeholder="runner@example.com" /></label>
+        <label>Emergency Contact <input type="tel" id="ev-emergency" placeholder="Family / Friend mobile" required /></label>
+      </div>
+      <div class="booking-options-grid" style="margin-top:8px">
+        <label>Age <input type="number" id="ev-age" min="8" max="85" value="25" required /></label>
+        <label>Gender
+          <select id="ev-gender">
+            <option>Male</option>
+            <option>Female</option>
+            <option>Other</option>
+          </select>
+        </label>
+        <label>Blood Group
+          <select id="ev-blood">
+            <option>O+</option><option>A+</option><option>B+</option><option>AB+</option>
+            <option>O-</option><option>A-</option><option>B-</option><option>AB-</option>
+          </select>
+        </label>
+        <label>T-Shirt Size
+          <select id="ev-tshirt">
+            <option value="XS">XS</option><option value="S">S</option>
+            <option value="M" selected>M</option><option value="L">L</option>
+            <option value="XL">XL</option><option value="XXL">XXL</option>
+          </select>
+        </label>
+      </div>
+      ${
+        d.bib_collection
+          ? `<div class="rain-policy-box" style="margin-top:8px;margin-bottom:0">
+              <strong>🏷️ Auto Bib #${esc(nextBibEstimate)} · Kit Collection:</strong> ${esc(d.bib_collection.date)} (${esc(d.bib_collection.time)}) at ${esc(d.bib_collection.location)}. Carry: ${esc(d.bib_collection.carry)}.
+            </div>`
+          : ""
+      }
+    `;
+
+  const registerTabHtml = `
+    ${catsHtml ? `<div class="section-label" style="margin-top:4px">1. Choose Category / Division</div><div class="court-tabs">${catsHtml}</div>` : ""}
+
+    <div class="split-box">
+      <div class="section-label" style="margin-top:0">2. ${isTournament ? "Team / Player Details" : "Participant Details"}</div>
+      ${participantFormHtml}
+
+      <div class="policy-box" style="margin-top:12px">
+        <label class="split-toggle" style="margin-bottom:6px">
+          <input type="checkbox" id="ev-waiver-chk" />
+          <span>Health Declaration &amp; Liability Waiver: I confirm I am medically fit to participate and accept event safety rules.</span>
+        </label>
+        <label>E-Signature (Type your full name)
+          <input type="text" id="ev-waiver-sig" value="${esc(state.user?.name || "")}" placeholder="Type full name as signature" required />
+        </label>
+      </div>
+
+      <div class="price-breakdown-card" style="margin:10px 0">
+        <div class="pb-row"><span>${esc(activeCat ? activeCat.name : "Event Entry Fee")}</span><strong>₹${payNowSlot}</strong></div>
+        <div class="pb-row"><span>Platform Booking Fee</span><strong style="color:${convFee === 0 ? "var(--emerald)" : "inherit"}">${convFee === 0 ? "₹0 (Free)" : `₹${convFee}`}</strong></div>
+        <div class="pb-row"><span>Taxes &amp; GST</span><strong style="color:var(--emerald)">Included (₹0 extra)</strong></div>
+        <div class="pb-row pb-total"><span>${isEvPayAtVenue ? "Payable at Event Desk" : "Total Payable Now"}</span><strong>₹${isEvPayAtVenue ? unitPrice : totalPayNow}</strong></div>
+      </div>
+
+      <div class="section-label">3. Payment Method &amp; Refund Policy</div>
+      <div class="payment-tabs">
+        ${payMethods.map((pm) => `<button type="button" class="pay-tab ${em.payMethod === pm ? "active" : ""}" onclick="setEventPayMethod('${esc(pm)}')">${esc(pm)}</button>`).join("")}
+      </div>
+      <div class="muted sm">Refund policy: ${esc(d.refund_policy || "100% refund up to 48 hrs before event.")}</div>
+    </div>
+
+    <div class="checkout-summary">
+      <div>
+        <span class="sm" style="color:#cbd5e1">${esc(activeCat ? activeCat.name : e.title)} · Bib/ID ${esc(nextBibEstimate)} · GST &amp; fee incl.</span>
+        <div style="font-size:1.35rem;font-weight:800">Pay Now ₹${totalPayNow}</div>
+      </div>
+      <button type="button" class="btn btn-coral" ${spotsLeft <= 0 ? "disabled" : ""} onclick="submitEventBooking(${e.id}, ${totalPayNow})">${spotsLeft <= 0 ? "Sold Out" : `Pay ₹${totalPayNow} & Confirm Entry`}</button>
+    </div>
+  `;
+
+  const kitTiles = (d.kit_contents || [])
+    .map((k) => `<div class="facility-tile"><div class="fac-icon-badge">🎁</div><div><strong>${esc(k)}</strong><span>Included</span></div></div>`)
+    .join("");
+  const prizesHtml = (d.prizes || []).map((p) => `<span class="mini-chip">🏆 ${esc(p)}</span>`).join("");
+  const fixturesHtml = (d.fixtures || []).length
+    ? d.fixtures
+        .map(
+          (f) => `<div class="stack-row"><div><strong>${esc(f.round)}</strong> · ${esc(f.match)}<div class="muted sm">${esc(f.court)} · ${esc(f.time)}</div></div><span class="mini-chip">${esc(f.score)}</span></div>`
+        )
+        .join("")
+    : "";
+
+  const infoTabHtml = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      ${d.organizer_verified ? `<span class="best-for-tag">✓ Verified Organizer: ${esc(d.organizer_name)}</span>` : ""}
+      ${d.permissions_confirmed ? `<span class="best-for-tag">✓ Police &amp; Municipal Permissions Confirmed</span>` : ""}
+      ${d.medical_insurance ? `<span class="mini-chip">🚑 ${esc(d.medical_insurance)}</span>` : ""}
+    </div>
+
+    <p class="sm muted" style="margin:0 0 12px">${esc(e.description)}</p>
+
+    <div class="detail-specs-grid">
+      <div class="detail-spec-box"><span>Timings</span><strong>Report ${esc(d.reporting_time || "30m prior")} · ${esc(e.event_time)}</strong></div>
+      <div class="detail-spec-box"><span>Registration Closes</span><strong>${esc(formatHumanDate(d.registration_closes || e.event_date))}</strong></div>
+      <div class="detail-spec-box"><span>Eligibility</span><strong>${esc(d.eligibility || "Open to all")}</strong></div>
+      <div class="detail-spec-box"><span>Parking</span><strong>${esc(d.parking_info || "On-site parking")}</strong></div>
+    </div>
+
+    <div class="location-map-card">
+      <div>
+        <strong style="font-size:0.88rem">📍 ${esc(d.start_finish || e.venue_name)}</strong>
+        <div class="muted sm">${esc(d.hydration_medical || "Hydration & medical points available")}</div>
+      </div>
+      <a class="btn btn-outline" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.venue_name + ', ' + e.city)}" target="_blank" rel="noopener">Route / Map ↗</a>
+    </div>
+
+    <div class="section-label">What Participants Get (Kit &amp; Prizes)</div>
+    <div class="facility-tiles-grid">${kitTiles}</div>
+    ${prizesHtml ? `<div class="chip-row" style="margin-bottom:12px">${prizesHtml}</div>` : ""}
+
+    ${
+      isTournament && d.tournament_format
+        ? `<div class="section-label">Format, Rules &amp; Live Fixtures</div>
+           <div class="detail-specs-grid">
+             <div class="detail-spec-box"><span>Format</span><strong>${esc(d.tournament_format.format)}</strong></div>
+             <div class="detail-spec-box"><span>Match Duration</span><strong>${esc(d.tournament_format.match_duration)}</strong></div>
+             <div class="detail-spec-box"><span>Officials</span><strong>${esc(d.tournament_format.referees)}</strong></div>
+             <div class="detail-spec-box"><span>Ball Standard</span><strong>${esc(d.tournament_format.ball_standard)}</strong></div>
+           </div>
+           <div class="stack-list" style="margin-bottom:12px">${fixturesHtml}</div>
+           <div class="rain-policy-box"><strong>🏆 Results:</strong> ${esc(d.published_results || "Scores posted live.")}</div>`
+        : ""
+    }
+
+    <div class="rain-policy-box">
+      <strong>⏱️ Cut-off:</strong> ${esc(d.cutoff_times || "Standard schedule")} · <strong>☔ Rain:</strong> ${esc(d.rain_policy || "Rescheduled in severe weather")} · <strong>💳 Payouts:</strong> ${esc(d.settlement_policy || "Post-event settlement")}
+    </div>
+
+    <div class="owner-chat-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div>
+          <strong style="font-size:0.85rem">Organizer: ${esc(d.organizer_name || "Event Host")}</strong>
+          <div class="muted sm">Sponsors: ${esc((d.sponsors || ["PlayPass"]).join(" · "))} · Past: ${esc((d.past_events || []).join(", "))}</div>
+        </div>
+        <a class="btn btn-outline" href="tel:${esc(d.organizer_phone || "9826055101")}">📞 Call Organizer</a>
+      </div>
+    </div>
+  `;
+
+  showModal(`
+    <div class="modal-hero modal-hero-compact">
+      <img src="${esc(e.image_url)}" alt="${esc(e.title)}" />
+      <div class="modal-hero-scrim">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="tag tag-coral">${esc(e.category)} · ${esc(e.sport)}</span>
+          <span class="tag tag-emerald">${e.tickets_left} spots left</span>
+        </div>
+        <div class="modal-title-row" style="margin-top:6px">
+          <div class="modal-sport-emblem">${SPORT_ICONS[e.sport] || "🏆"}</div>
+          <div>
+            <h2>${esc(e.title)}</h2>
+            <div style="font-size:0.84rem;color:#cbd5e1">📍 ${esc(e.venue_name)}, ${esc(e.city)} · ${esc(formatHumanDate(e.event_date))}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-content">
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab-btn ${em.activeTab === "register" ? "active" : ""}" onclick="switchEventModalTab('register')">⚡ Register &amp; Pay</button>
+        <button type="button" class="modal-tab-btn ${em.activeTab === "info" ? "active" : ""}" onclick="switchEventModalTab('info')">📋 Info, Kit, Route &amp; Fixtures</button>
+      </div>
+      ${em.activeTab === "register" ? registerTabHtml : infoTabHtml}
+    </div>
+  `);
+}
+
+window.submitEventBooking = async (eventId, expectedPayNow = 0) => {
+  const em = state.eventModal;
+  const e = state.events.find((x) => x.id === eventId) || em.event;
+  const name = document.getElementById("ev-name")?.value.trim();
+  const phone = document.getElementById("ev-phone")?.value.trim() || "";
+  const waiverChk = document.getElementById("ev-waiver-chk")?.checked;
+  const waiverSig = document.getElementById("ev-waiver-sig")?.value.trim();
+
+  if (!name) {
+    showToast("Please enter participant / captain name.");
+    return;
+  }
+  if (!waiverChk || !waiverSig) {
+    showToast("Please accept the health declaration & type your e-signature.");
+    return;
+  }
+
+  try {
+    localStorage.setItem("playpass_last_pay", em.payMethod);
+  } catch (err) {}
+
+  const payload = {
+    kind: "event",
+    event_id: eventId,
+    category_id: em.categoryId,
+    spots_booked: 1,
+    customer_name: name,
+    customer_phone: phone,
+    email: document.getElementById("ev-email")?.value.trim() || "",
+    user_id: state.user?.id || null,
+    payment_method: em.payMethod,
+    waiver_accepted: true,
+    waiver_signature: waiverSig,
+    entry_type: em.entryType,
+    skill_level: document.getElementById("ev-skill")?.value || "Open",
+    team_name: document.getElementById("ev-team")?.value.trim() || "",
+    roster_count: parseInt(document.getElementById("ev-roster-count")?.value || "1", 10),
+    roster_members: document.getElementById("ev-roster-names")?.value.trim() || "",
+    split_mode: em.splitMode,
+    age: parseInt(document.getElementById("ev-age")?.value || "25", 10),
+    gender: document.getElementById("ev-gender")?.value || "Prefer not to say",
+    emergency_contact: document.getElementById("ev-emergency")?.value.trim() || "",
+    blood_group: document.getElementById("ev-blood")?.value || "O+",
+    tshirt_size: document.getElementById("ev-tshirt")?.value || "M",
+  };
+
+  try {
+    const res = isPilotMode()
+      ? await api("/api/bookings", { method: "POST", body: JSON.stringify(payload) })
+      : await runPaymentCheckout({
+          amountInr: expectedPayNow || e.price + 29,
+          title: e.title,
+          customerName: name,
+          customerPhone: phone,
+          bookingPayload: payload,
+        });
+    rememberGuestBookingCode(res.booking.booking_code);
+    closeModal();
+    await loadAllData();
+    showToast(`Confirmed (${res.booking.booking_code})! WhatsApp & Email pass ready.`);
+    switchView("passes");
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+/* MY BOOKINGS + REVIEWS + DISPUTES */
+function renderPasses() {
+  const list = document.getElementById("passes-list");
+  const empty = document.getElementById("passes-empty");
+  const visibleBookings = getVisibleMyBookings();
+  document.getElementById("my-bookings-subtitle").textContent = state.user
+    ? `Showing ${visibleBookings.length} booking${visibleBookings.length === 1 ? "" : "s"} for ${state.user.name} (${state.user.phone}).`
+    : visibleBookings.length
+    ? `Showing ${visibleBookings.length} booking${visibleBookings.length === 1 ? "" : "s"} from this device. Sign in to sync across devices.`
+    : `Your booked turf passes & event tickets will appear here.`;
+
+  if (!visibleBookings.length) {
+    list.innerHTML = "";
+    empty.classList.remove("hidden");
+    return;
+  }
+  empty.classList.add("hidden");
+
+  list.innerHTML = visibleBookings
+    .map((b) => {
+      const title = b.kind === "event" ? b.event_title : b.venue_name;
+      const sub = b.kind === "event" ? `${b.event_venue}, ${b.event_city}` : `${b.court_name || ""} · ${b.venue_area || ""}, ${b.venue_city || ""}`;
+      const reviewSection =
+        b.kind === "venue" && b.status === "checked_in"
+          ? b.user_rating
+            ? `<span class="mini-chip">★ Rated ${b.user_rating}/5</span>`
+            : `<button class="btn btn-primary" onclick="openReviewModal(${b.id}, '${esc(title)}')">★ Rate Venue</button>`
+          : "";
+
+      const statusText = b.status === "pending_owner" ? "awaiting turf confirm" : b.status.replace("_", " ");
+      const ownerWaLink = b.kind === "venue" && b.owner_phone ? buildOwnerWhatsAppUrl(b) : "";
+      const paidSummary = b.total_amount > 0
+        ? `Paid <strong>₹${b.total_amount}</strong>${b.amount_due_at_venue > 0 ? ` · Due at venue: <strong>₹${b.amount_due_at_venue}</strong>` : ""}`
+        : `Pay at venue: <strong>₹${b.amount_due_at_venue || b.slot_amount}</strong>`;
+
+      return `
+        <article class="pass-card">
+          <div class="pass-top">
+            <div>
+              <div class="pass-code">${esc(b.booking_code)} · ${esc(b.booking_source.toUpperCase())}</div>
+              <div style="font-weight:700;margin-top:3px">${esc(title)}</div>
+              <div style="font-size:0.76rem;color:#cbd5e1">${esc(b.payment_method)} · Ref: ${esc(b.payment_ref)}</div>
+            </div>
+            <span class="pass-status status-${esc(b.status)}">${esc(statusText)}</span>
+          </div>
+          <div class="pass-body">
+            <div class="qr-box">${renderQrSvg(b.booking_code, 100)}</div>
+            <div class="pass-details">
+              <p><strong>${esc(b.customer_name)}</strong>${b.bib_number ? ` · <span class="mini-chip">Bib/ID: ${esc(b.bib_number)}</span>` : ""}</p>
+              <p>${esc(sub)}${b.category_name ? ` · ${esc(b.category_name)}` : ""}${b.tshirt_size && b.kind === "event" ? ` · Tee: ${esc(b.tshirt_size)}` : ""}</p>
+              ${b.team_name ? `<p>Team: <strong>${esc(b.team_name)}</strong> (${esc(b.reg_approval || "approved")})</p>` : ""}
+              <p>📅 <strong>${esc(formatHumanDate(b.booking_date))}</strong> · ⏰ <strong>${esc(b.slot_time)}</strong>${b.kind === "venue" ? ` (${b.duration_mins || 60} min · ${b.players_count || 10} players)` : ""}</p>
+              <p>${paidSummary}${b.refund_amount > 0 ? ` · Refund ₹${b.refund_amount} (${esc(b.refund_status)})` : ""}</p>
+              ${b.dispute_status !== "none" ? `<p><span class="pass-status status-${esc(b.dispute_status)}">Dispute: ${esc(b.dispute_status)}</span></p>` : ""}
+            </div>
+          </div>
+          <div class="pass-actions">
+            <div style="display:flex;gap:7px;flex-wrap:wrap">
+              ${b.status === "pending_owner" && ownerWaLink ? `<a class="btn btn-primary" href="${ownerWaLink}" target="_blank" rel="noopener">💬 Send to Owner</a>` : ""}
+              ${b.kind === "venue" ? `<button class="btn ${b.status === "pending_owner" ? "btn-outline" : "btn-primary"}" onclick="rebookNextWeek(${b.id})">↻ Same Slot Next Week</button>` : ""}
+              ${b.kind === "venue" ? `<button class="btn btn-outline" onclick="openSplitModal(${b.id})">👥 Split</button>` : ""}
+              <button class="btn btn-outline" onclick="shareBookingWhatsApp(${b.id})">💬 Team Share</button>
+              <button class="btn btn-outline" onclick="openReceiptModal(${b.id})">🧾 Receipt</button>
+              ${reviewSection}
+              ${b.dispute_status === "none" ? `<button class="btn btn-outline" onclick="openDisputeModal(${b.id})">Support</button>` : ""}
+            </div>
+            ${
+              b.status === "confirmed" || b.status === "pending_owner"
+                ? `<button class="btn btn-danger-outline" onclick="cancelPass(${b.id})">Cancel</button>`
+                : `<span class="sm muted">${b.status === "checked_in" ? "Completed" : "Cancelled"}</span>`
+            }
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+}
+
+window.cancelPass = async (bookingId) => {
+  try {
+    const res = await api(`/api/bookings/${bookingId}/cancel`, { method: "POST", body: "{}" });
+    const refMsg = res.booking.refund_amount > 0 ? ` Refund of ₹${res.booking.refund_amount} initiated.` : "";
+    showToast(`Booking cancelled and slot reopened.${refMsg}`);
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+window.openReviewModal = (bookingId, venueName) => {
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">COMPLETED BOOKING REVIEW</div>
+      <h2 style="margin:0 0 8px">Rate ${esc(venueName)}</h2>
+      <div class="split-box">
+        <label>Rating (1 to 5 Stars)
+          <select id="rev-rating">
+            <option value="5">★★★★★ (5 - Excellent Turf &amp; Lights)</option>
+            <option value="4">★★★★☆ (4 - Good Experience)</option>
+            <option value="3">★★★☆☆ (3 - Average)</option>
+            <option value="2">★★☆☆☆ (2 - Below Average)</option>
+            <option value="1">★☆☆☆☆ (1 - Poor)</option>
+          </select>
+        </label>
+        <label style="margin-top:10px">Your Review
+          <input type="text" id="rev-comment" placeholder="How was the grass quality, lighting, and check-in?" required />
+        </label>
+      </div>
+      <button type="button" class="btn btn-primary" onclick="submitReview(${bookingId})">Submit Rating</button>
+    </div>
+  `);
+};
+
+window.submitReview = async (bookingId) => {
+  const rating = parseInt(document.getElementById("rev-rating").value, 10);
+  const comment = document.getElementById("rev-comment").value.trim();
+  try {
+    await api(`/api/bookings/${bookingId}/review`, { method: "POST", body: JSON.stringify({ rating, comment }) });
+    closeModal();
+    showToast("Thank you! Your rating is now live on the venue page.");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+window.openDisputeModal = (bookingId) => {
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">SUPPORT &amp; DISPUTES</div>
+      <h2 style="margin:0 0 8px">Report Booking Issue</h2>
+      <div class="split-box">
+        <label>Describe the issue
+          <input type="text" id="disp-note" placeholder="e.g., Floodlights were off / Slot was occupied / Refund delay" required />
+        </label>
+      </div>
+      <button type="button" class="btn btn-coral" onclick="submitDispute(${bookingId})">Send to Admin Support</button>
+    </div>
+  `);
+};
+
+window.submitDispute = async (bookingId) => {
+  const note = document.getElementById("disp-note").value.trim();
+  try {
+    await api(`/api/bookings/${bookingId}/dispute`, { method: "POST", body: JSON.stringify({ note }) });
+    closeModal();
+    showToast("Dispute flagged for Admin review.");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+/* OWNER DASHBOARD */
+async function loadOwnerOverview() {
+  const qs = state.ownerVenueFilter ? `?venue_id=${state.ownerVenueFilter}` : "";
+  const ov = await api(`/api/owner/overview${qs}`);
+  state.owner = ov;
+
+  const venueFilterEl = document.getElementById("owner-venue-filter");
+  venueFilterEl.innerHTML = `<option value="">All My Venues</option>` +
+    ov.venues.map((v) => `<option value="${v.id}" ${String(v.id) === String(state.ownerVenueFilter) ? "selected" : ""}>${esc(v.name)} (${esc(v.city)}) [${esc(v.approval_status)}]</option>`).join("");
+
+  const k = ov.kpis;
+  document.getElementById("owner-kpis").innerHTML = `
+    <div class="kpi-card"><span>Today's Earnings</span><strong>₹${(k.today_gross || 0).toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Next 7 Days Booked</span><strong>₹${(k.week_gross || 0).toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Online + Reserved (${k.online_count + k.walkin_count})</span><strong>₹${(k.online_gross + k.walkin_gross).toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Pending Payout</span><strong>₹${(k.pending_settlement || 0).toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Commission (10%)</span><strong>₹${k.commission_total.toLocaleString("en-IN")}</strong></div>
+  `;
+
+  const courtsOpts = ov.courts.map((c) => `<option value="${c.id}">${esc(c.venue_name)} — ${esc(c.name)}</option>`).join("");
+  document.getElementById("walkin-court-id").innerHTML = courtsOpts;
+  document.getElementById("block-court-id").innerHTML = courtsOpts;
+
+  const boardCourtSel = document.getElementById("owner-board-court");
+  const boardDateEl = document.getElementById("owner-board-date");
+  if (boardCourtSel && boardDateEl) {
+    if (!state.ownerBoardCourtId && ov.courts.length) state.ownerBoardCourtId = ov.courts[0].id;
+    if (!state.ownerBoardDate) state.ownerBoardDate = todayIso(0);
+    boardCourtSel.innerHTML = courtsOpts;
+    boardCourtSel.value = String(state.ownerBoardCourtId);
+    boardDateEl.value = state.ownerBoardDate;
+    renderOwnerDayBoard().catch(() => {});
+  }
+
+  document.getElementById("walkin-slot").innerHTML = TIME_SLOTS.map((t) => `<option value="${t}">${t}</option>`).join("");
+  document.getElementById("block-time").innerHTML = `<option value="ALL_DAY">ALL DAY (Block Full Date)</option>` + TIME_SLOTS.map((t) => `<option value="${t}">${t}</option>`).join("");
+  if (!document.getElementById("walkin-date").value) document.getElementById("walkin-date").value = todayIso(0);
+  if (!document.getElementById("block-date").value) document.getElementById("block-date").value = todayIso(0);
+
+  const pricingSel = document.getElementById("pricing-venue-id");
+  pricingSel.innerHTML = ov.venues.map((v) => `<option value="${v.id}">${esc(v.name)} (${esc(v.city)})</option>`).join("");
+  syncPricingInputs();
+
+  const pendingCodes = ov.bookings.filter((b) => b.status === "confirmed").slice(0, 6);
+  document.getElementById("checkin-quick-codes").innerHTML = pendingCodes.length
+    ? `<span class="sm muted">Pending:</span> ` +
+      pendingCodes.map((b) => `<button type="button" class="code-chip" onclick="document.getElementById('checkin-code').value='${esc(b.booking_code)}'">${esc(b.booking_code)}</button>`).join("")
+    : `<span class="sm muted">No pending arrivals.</span>`;
+
+  document.getElementById("blocked-list").innerHTML = ov.blocked_slots.length
+    ? ov.blocked_slots.map((bs) => `<div class="blocked-item"><span><strong>${esc(bs.venue_name)}</strong> (${esc(bs.court_name)}) · ${esc(bs.booking_date)} ${esc(bs.slot_time)}</span><span>${esc(bs.reason)}</span></div>`).join("")
+    : `<span class="sm muted">No dates or slots currently blocked.</span>`;
+
+  document.getElementById("owner-notifs-list").innerHTML = ov.notifications.length
+    ? ov.notifications.map((n) => `<div class="notif-item"><strong>${esc(n.title)}</strong> <span class="mini-chip">${esc(n.channel)}</span><div class="muted sm">${esc(n.message)}</div></div>`).join("")
+    : `<span class="sm muted">No owner alerts yet.</span>`;
+
+  document.getElementById("owner-bookings-body").innerHTML = ov.bookings
+    .map((b) => {
+      const playerWaUrl = buildPlayerPassWhatsAppUrl(b);
+      const isPendingConfirm = b.status === "pending_owner";
+      return `
+      <tr>
+        <td><code>${esc(b.booking_code)}</code></td>
+        <td><span class="mini-chip">${esc(b.booking_source.toUpperCase())}</span></td>
+        <td>${esc(b.customer_name)}<div class="muted sm">${esc(b.customer_phone || "")}</div></td>
+        <td>${esc(b.venue_name)} · ${esc(formatHumanDate(b.booking_date))} ${esc(b.slot_time)}</td>
+        <td>₹${b.slot_amount}</td>
+        <td>₹${b.commission_amount}</td>
+        <td><strong>₹${b.net_venue_payout}</strong></td>
+        <td><span class="pass-status status-${esc(b.payout_status)}">${esc(b.payout_status)} ${b.payout_ref ? `(${esc(b.payout_ref)})` : ""}</span></td>
+        <td><span class="pass-status status-${esc(b.status)}">${esc(isPendingConfirm ? "Pending Confirm" : b.status.replace("_", " "))}</span></td>
+        <td>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            ${isPendingConfirm ? `<button type="button" class="btn btn-primary" style="padding:4px 9px;font-size:0.75rem" onclick="ownerConfirmBooking(${b.id}, 'confirm')">✓ Confirm</button>` : ""}
+            ${isPendingConfirm ? `<button type="button" class="btn btn-danger-outline" style="padding:4px 9px;font-size:0.75rem" onclick="ownerConfirmBooking(${b.id}, 'reject')">✕</button>` : ""}
+            ${playerWaUrl ? `<a class="btn btn-outline" style="padding:4px 9px;font-size:0.75rem" href="${playerWaUrl}" target="_blank" rel="noopener">💬 WA</a>` : ""}
+          </div>
+        </td>
+      </tr>`;
+    })
+    .join("");
+
+  await loadOrganizerEventDesk();
+}
+
+async function renderOwnerDayBoard() {
+  const boardEl = document.getElementById("owner-day-board");
+  if (!boardEl || !state.owner) return;
+  const courtId = state.ownerBoardCourtId || state.owner.courts[0]?.id;
+  const dateIso = state.ownerBoardDate || todayIso(0);
+  const court = state.owner.courts.find((c) => c.id === courtId);
+  if (!court) return;
+
+  const res = await api(`/api/venues/${court.venue_id}/slots?date=${dateIso}`);
+  const cData = res.courts.find((c) => c.id === courtId) || res.courts[0];
+  if (!cData) return;
+
+  boardEl.innerHTML = cData.slots
+    .map((s) => {
+      const label =
+        s.status === "available"
+          ? `Open · ₹${s.price}`
+          : s.status === "walkin"
+          ? "Reserved"
+          : s.status === "booked"
+          ? (s.booking_status === "pending_owner" ? "Pending Confirm" : "Online Booked")
+          : s.status === "blocked"
+          ? "Blocked (Tap Unblock)"
+          : s.status === "past"
+          ? "Past"
+          : "Closed";
+      const cls = s.status === "walkin" || s.status === "booked" ? "booked" : s.status;
+      const disabled = s.status === "past" || s.status === "closed";
+      return `
+        <button type="button" class="slot-btn ${cls}" ${disabled ? "disabled" : `onclick="ownerTapSlot('${s.slot_time}', '${s.status}', ${s.price})"`}>
+          <strong>${esc(s.slot_time)}</strong>
+          <span>${esc(label)}</span>
+        </button>`;
+    })
+    .join("");
+}
+
+window.ownerTapSlot = async (slotTime, status, price) => {
+  const courtId = state.ownerBoardCourtId || state.owner?.courts[0]?.id;
+  const dateIso = state.ownerBoardDate || todayIso(0);
+  if (status === "blocked") {
+    await api("/api/owner/block-slot", {
+      method: "POST",
+      body: JSON.stringify({ court_id: courtId, booking_date: dateIso, slot_time: slotTime, reason: "Maintenance" }),
+    });
+    showToast(`Unblocked ${slotTime} — open for players!`);
+    await loadAllData();
+    return;
+  }
+  if (status === "available") {
+    showModal(`
+      <div class="modal-content" style="padding-top:26px">
+        <div class="section-kicker">QUICK OWNER ACTION</div>
+        <h2 style="margin:0 0 6px">${esc(slotTime)} · ${esc(formatHumanDate(dateIso))}</h2>
+        <p class="muted sm" style="margin:0 0 12px">Price ₹${price}. Reserve for a counter/phone customer or block for maintenance:</p>
+        <div class="split-box">
+          <div class="form-row">
+            <label>Customer Name <input type="text" id="oq-name" placeholder="Counter Guest" value="Counter Guest" /></label>
+            <label>Phone <input type="tel" id="oq-phone" placeholder="98260XXXXX" /></label>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary" onclick="ownerQuickWalkin('${slotTime}')">✓ Mark Reserved by Venue</button>
+            <button type="button" class="btn btn-outline" onclick="ownerQuickBlock('${slotTime}')">🚧 Block Slot</button>
+          </div>
+        </div>
+      </div>
+    `);
+    return;
+  }
+  const bk = (state.owner?.bookings || []).find(
+    (b) => b.court_id === courtId && b.booking_date === dateIso && b.slot_time === slotTime && b.status !== "cancelled"
+  );
+  const playerWa = bk ? buildPlayerPassWhatsAppUrl(bk) : "";
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">SLOT BOOKING DETAILS</div>
+      <h2 style="margin:0 0 6px">${esc(slotTime)} · ${esc(bk ? bk.customer_name : "Booked Player")}</h2>
+      <p class="muted sm" style="margin:0 0 12px">${bk ? `Code: ${esc(bk.booking_code)} · ₹${bk.slot_amount} · ${esc(bk.payment_method)} · Phone: ${esc(bk.customer_phone || "N/A")}` : "Booked slot"}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${bk?.status === "pending_owner" ? `<button type="button" class="btn btn-primary" onclick="ownerConfirmBooking(${bk.id}, 'confirm'); closeModal();">✓ Confirm Slot</button>` : ""}
+        ${bk?.customer_phone ? `<a class="btn btn-outline" href="tel:${esc(bk.customer_phone)}">📞 Call Customer</a>` : ""}
+        ${playerWa ? `<a class="btn btn-dark" href="${playerWa}" target="_blank" rel="noopener">💬 Send Pass on WhatsApp</a>` : ""}
+        ${bk && (bk.status === "confirmed" || bk.status === "pending_owner") ? `<button type="button" class="btn btn-danger-outline" onclick="ownerConfirmBooking(${bk.id}, 'reject'); closeModal();">Release / Cancel</button>` : ""}
+      </div>
+    </div>
+  `);
+};
+
+window.ownerConfirmBooking = async (bookingId, action = "confirm") => {
+  try {
+    await api(`/api/owner/bookings/${bookingId}/confirm`, {
+      method: "POST",
+      body: JSON.stringify({ action, mark_paid: action === "confirm" }),
+    });
+    showToast(action === "confirm" ? "Booking confirmed! You can send the WhatsApp pass now." : "Booking released & slot reopened.");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+window.ownerQuickWalkin = async (slotTime) => {
+  const courtId = state.ownerBoardCourtId || state.owner?.courts[0]?.id;
+  const dateIso = state.ownerBoardDate || todayIso(0);
+  const name = document.getElementById("oq-name")?.value.trim() || "Counter Guest";
+  const phone = document.getElementById("oq-phone")?.value.trim() || "";
+  await api("/api/owner/walkin", {
+    method: "POST",
+    body: JSON.stringify({ court_id: courtId, booking_date: dateIso, slot_time: slotTime, customer_name: name, customer_phone: phone, payment_method: "Direct UPI at Counter" }),
+  });
+  closeModal();
+  showToast(`Slot ${slotTime} marked Reserved by Venue!`);
+  await loadAllData();
+};
+
+window.ownerQuickBlock = async (slotTime) => {
+  const courtId = state.ownerBoardCourtId || state.owner?.courts[0]?.id;
+  const dateIso = state.ownerBoardDate || todayIso(0);
+  await api("/api/owner/block-slot", {
+    method: "POST",
+    body: JSON.stringify({ court_id: courtId, booking_date: dateIso, slot_time: slotTime, reason: "Maintenance" }),
+  });
+  closeModal();
+  showToast(`Slot ${slotTime} blocked!`);
+  await loadAllData();
+};
+
+async function loadOrganizerEventDesk() {
+  const sel = document.getElementById("org-event-select");
+  if (!sel || !state.events.length) return;
+  const currentId = sel.value || String(state.events[0].id);
+  sel.innerHTML = state.events.map((ev) => `<option value="${ev.id}" ${String(ev.id) === currentId ? "selected" : ""}>${esc(ev.title)}</option>`).join("");
+  const eventId = parseInt(sel.value, 10);
+  const catSel = document.getElementById("org-cat-filter");
+  const catFilter = catSel.dataset.forEvent === String(eventId) ? catSel.value : "";
+
+  const qs = catFilter ? `?category_id=${catFilter}` : "";
+  const org = await api(`/api/events/${eventId}/organizer${qs}`);
+
+  catSel.dataset.forEvent = String(eventId);
+  catSel.innerHTML =
+    `<option value="">All Categories</option>` +
+    org.categories.map((c) => `<option value="${c.id}" ${String(c.id) === catFilter ? "selected" : ""}>${esc(c.name)} (${c.sold}/${c.capacity})</option>`).join("");
+
+  document.getElementById("btn-export-csv").href = `/api/events/${eventId}/participants.csv`;
+
+  const ts = org.tshirt_totals || {};
+  document.getElementById("org-tshirt-totals").innerHTML =
+    `<span class="cluster-label">T-Shirt Order Totals:</span>` +
+    Object.entries(ts)
+      .map(([sz, cnt]) => `<span class="mini-chip"><strong>${esc(sz)}:</strong> ${cnt}</span>`)
+      .join("");
+
+  document.getElementById("org-registrations-body").innerHTML = org.registrations.length
+    ? org.registrations
+        .map(
+          (r) => `
+        <tr>
+          <td><code>${esc(r.bib_number || r.booking_code)}</code></td>
+          <td><strong>${esc(r.participant_name)}</strong>${r.team_name ? `<div class="muted sm">Team: ${esc(r.team_name)} (${r.roster_count})</div>` : ""}<div class="muted sm">${esc(r.phone)}</div></td>
+          <td>${esc(r.category_name)}<div class="muted sm">${esc(r.entry_type)} · ${esc(r.skill_level)}</div></td>
+          <td>${esc(r.tshirt_size)} · ${esc(r.blood_group)}</td>
+          <td>✓ ${esc(r.waiver_signature)}</td>
+          <td><span class="pass-status status-${esc(r.payment_status)}">${esc(r.payment_status)}</span></td>
+          <td>
+            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
+              <span class="pass-status status-${esc(r.approval_status)}">${esc(r.approval_status)}</span>
+              ${r.approval_status !== "approved" ? `<button class="btn btn-primary" style="padding:4px 10px;font-size:0.74rem" onclick="orgApproveTeam(${r.id}, 'approved')">Approve</button>` : ""}
+              ${r.approval_status !== "rejected" ? `<button class="btn btn-danger-outline" style="padding:4px 10px;font-size:0.74rem" onclick="orgApproveTeam(${r.id}, 'rejected')">Reject</button>` : ""}
+            </div>
+          </td>
+        </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="7" class="muted">No registrations yet in this category.</td></tr>`;
+
+  const det = org.event.details || {};
+  const fixList = (det.fixtures || [])
+    .map((f) => `<div class="stack-row"><div><strong>${esc(f.round)}</strong> · ${esc(f.match)} (${esc(f.court)} · ${esc(f.time)})</div><span class="mini-chip">${esc(f.score)}</span></div>`)
+    .join("");
+  document.getElementById("org-fixtures-box").innerHTML = `
+    <div style="font-weight:800;font-size:0.9rem;margin-bottom:8px">Fixtures &amp; Results Publisher (${esc(org.event.title)})</div>
+    <div class="stack-list" style="margin-bottom:10px">${fixList || `<span class="sm muted">No fixtures added yet.</span>`}</div>
+    <div class="form-row">
+      <label>Round <input type="text" id="fix-round" placeholder="Final / Semi-Final" /></label>
+      <label>Matchup <input type="text" id="fix-match" placeholder="Team A vs Team B" /></label>
+    </div>
+    <div class="form-row" style="margin-top:8px">
+      <label>Court / Pitch <input type="text" id="fix-court" placeholder="Pitch A" /></label>
+      <label>Time &amp; Score <input type="text" id="fix-time-score" placeholder="08:30 PM | 3 - 1" /></label>
+    </div>
+    <label style="margin-top:8px">Published Results Summary
+      <input type="text" id="fix-results" value="${esc(det.published_results || "")}" />
+    </label>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button type="button" class="btn btn-dark" onclick="orgSaveFixture(${eventId})">+ Add Match &amp; Publish Results</button>
+    </div>
+  `;
+}
+
+window.orgApproveTeam = async (regId, status) => {
+  await api(`/api/organizer/registrations/${regId}/approval`, { method: "POST", body: JSON.stringify({ status }) });
+  showToast(`Participant / Team marked as ${status}.`);
+  await loadOrganizerEventDesk();
+  await loadAllData();
+};
+
+window.orgSaveFixture = async (eventId) => {
+  const match = document.getElementById("fix-match")?.value.trim();
+  const round = document.getElementById("fix-round")?.value.trim() || "Match";
+  const court = document.getElementById("fix-court")?.value.trim() || "Main Pitch";
+  const ts = document.getElementById("fix-time-score")?.value.trim() || "07:00 PM | Upcoming";
+  const [time, score] = ts.includes("|") ? ts.split("|").map((s) => s.trim()) : [ts, "Upcoming"];
+  const published_results = document.getElementById("fix-results")?.value.trim() || "";
+  await api(`/api/organizer/events/${eventId}/fixtures`, {
+    method: "POST",
+    body: JSON.stringify({ round, match, court, time, score, published_results }),
+  });
+  showToast("Fixtures & results updated!");
+  await loadAllData();
+};
+
+function syncPricingInputs() {
+  const vid = parseInt(document.getElementById("pricing-venue-id").value || "0", 10);
+  const v = state.owner?.venues.find((x) => x.id === vid);
+  if (v) {
+    document.getElementById("pricing-offpeak").value = v.price_per_hour;
+    document.getElementById("pricing-peak").value = v.peak_price_per_hour;
+    const pEl = document.getElementById("pricing-owner-phone");
+    const uEl = document.getElementById("pricing-owner-upi");
+    if (pEl) pEl.value = v.owner_phone || "";
+    if (uEl) uEl.value = v.owner_upi_id || "";
+  }
+}
+
+/* ADMIN CONSOLE */
+async function loadAdminOverview() {
+  const [adm, cfg] = await Promise.all([api("/api/admin/overview"), state.config ? Promise.resolve(state.config) : api("/api/config")]);
+  state.admin = adm;
+  state.config = cfg;
+  const a = adm.analytics;
+
+  const intBox = document.getElementById("admin-integrations-box");
+  if (intBox && cfg) {
+    intBox.innerHTML = `
+      <div class="kpi-card"><span>Runtime Mode</span><strong>${cfg.pilot_mode ? "₹0 PILOT MODE" : esc(cfg.mode.toUpperCase())}</strong></div>
+      <div class="kpi-card"><span>Payments</span><strong>${cfg.razorpay_enabled ? "✓ Razorpay Live" : "Pay at Venue + Direct UPI"}</strong></div>
+      <div class="kpi-card"><span>Verification (${esc(cfg.sms_provider)})</span><strong>${cfg.sms_enabled ? "✓ Live Carrier" : "QuickVerify (₹0)"}</strong></div>
+      <div class="kpi-card"><span>WhatsApp Dispatch</span><strong>${cfg.whatsapp_enabled ? "✓ Cloud API Live" : "wa.me Direct Links (₹0)"}</strong></div>
+    `;
+  }
+
+  document.getElementById("admin-kpis").innerHTML = `
+    <div class="kpi-card"><span>Total Platform GMV</span><strong>₹${a.total_gmv.toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Online / Walk-In</span><strong>${a.online_bookings} / ${a.walkin_bookings}</strong></div>
+    <div class="kpi-card"><span>Commission Earned</span><strong>₹${a.platform_commission.toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Pending Venue Payouts</span><strong>₹${a.pending_payouts.toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Pending Approvals / Disputes</span><strong>${a.pending_approvals} / ${a.open_disputes}</strong></div>
+  `;
+
+  if (!document.getElementById("new-event-date").value) document.getElementById("new-event-date").value = todayIso(3);
+
+  document.getElementById("admin-venues-list").innerHTML = adm.venues
+    .map(
+      (v) => `
+      <div class="stack-row">
+        <div>
+          <strong>${esc(v.name)}</strong> (${esc(v.city)} · ${esc(v.sport)})
+          <div class="muted sm">Owner: ${esc(v.owner_name)} (${esc(v.owner_phone)}) · PIN: <code>${esc(v.owner_pin || "N/A")}</code> · UPI: <code>${esc(v.owner_upi_id || "—")}</code> · <span class="pass-status status-${esc(v.approval_status)}">${esc(v.approval_status)}</span></div>
+        </div>
+        <div style="display:flex;gap:6px">
+          ${v.approval_status !== "approved" ? `<button class="btn btn-primary" onclick="adminApproveVenue(${v.id}, 'approved')">Approve</button>` : ""}
+          ${v.approval_status !== "rejected" ? `<button class="btn btn-danger-outline" onclick="adminApproveVenue(${v.id}, 'rejected')">Pause</button>` : ""}
+        </div>
+      </div>`
+    )
+    .join("");
+
+  document.getElementById("admin-bookings-body").innerHTML = adm.bookings
+    .map((b) => {
+      const target = b.kind === "event" ? b.event_title : b.venue_name;
+      const canSettle = b.booking_source === "online" && b.status !== "cancelled" && b.payout_status === "pending";
+      const hasDispute = b.dispute_status === "open";
+      return `
+        <tr>
+          <td><code>${esc(b.booking_code)}</code></td>
+          <td><strong>${esc(b.customer_name)}</strong><div class="muted sm">${esc(target)} · ${esc(b.booking_date)}</div></td>
+          <td>₹${b.total_amount} <div class="muted sm">Net: ₹${b.net_venue_payout}</div></td>
+          <td><span class="pass-status status-${esc(b.payout_status)}">${esc(b.payout_status)} ${b.payout_ref ? `(${esc(b.payout_ref)})` : ""}</span></td>
+          <td>
+            ${b.refund_amount > 0 ? `<span class="pass-status status-${esc(b.refund_status)}">Refund ₹${b.refund_amount} (${esc(b.refund_status)})</span>` : `<span class="muted sm">No refund</span>`}
+            ${b.dispute_status !== "none" ? `<div class="sm" style="margin-top:3px"><span class="pass-status status-${esc(b.dispute_status)}">${esc(b.dispute_status)}</span> ${esc(b.dispute_note)}</div>` : ""}
+          </td>
+          <td>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${canSettle ? `<button class="btn btn-primary" onclick="adminSettlePayout(${b.id})">Settle Payout</button>` : ""}
+              ${hasDispute || b.refund_status === "initiated" ? `<button class="btn btn-coral" onclick="adminResolve(${b.id}, ${b.slot_amount})">Resolve &amp; Refund</button>` : ""}
+            </div>
+          </td>
+        </tr>`;
+    })
+    .join("");
+}
+
+window.adminApproveVenue = async (venueId, status) => {
+  await api(`/api/admin/venues/${venueId}/approval`, { method: "POST", body: JSON.stringify({ status }) });
+  showToast(`Venue marked as ${status}.`);
+  await loadAllData();
+};
+
+window.adminSettlePayout = async (bookingId) => {
+  const res = await api(`/api/admin/bookings/${bookingId}/settle`, { method: "POST", body: "{}" });
+  showToast(`Payout settled (${res.booking.payout_ref})! Owner notified.`);
+  await loadAllData();
+};
+
+window.adminResolve = async (bookingId, defaultRefund) => {
+  await api(`/api/admin/bookings/${bookingId}/resolve`, { method: "POST", body: JSON.stringify({ refund_amount: defaultRefund }) });
+  showToast("Dispute resolved and refund processed.");
+  await loadAllData();
+};
+
+/* THEME */
+function applyTheme(theme) {
+  const mode = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", mode);
+  try {
+    localStorage.setItem("playpass_theme", mode);
+  } catch (e) {}
+  const btn = document.getElementById("btn-theme");
+  if (btn) {
+    btn.textContent = mode === "dark" ? "☀️" : "🌙";
+    btn.title = mode === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme";
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", mode === "dark" ? "#0b1120" : "#f8fafc");
+}
+
+/* LISTENERS */
+function initEventListeners() {
+  renderAuthChip();
+  state.filterDate = todayIso(0);
+  renderDiscoverDateStrip();
+  applyTheme(document.documentElement.getAttribute("data-theme") || localStorage.getItem("playpass_theme") || "light");
+
+  document.getElementById("btn-theme")?.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+    const next = cur === "dark" ? "light" : "dark";
+    applyTheme(next);
+    showToast(`Switched to ${next === "dark" ? "Dark" : "Light"} theme.`);
+  });
+
+  document.getElementById("btn-lang")?.addEventListener("click", () => {
+    const next = state.lang === "hi" ? "en" : "hi";
+    applyLang(next);
+    renderDiscover();
+    showToast(next === "hi" ? "भाषा हिंदी में बदल गई" : "Language switched to English");
+  });
+  applyLang(state.lang);
+
+  document.getElementById("brand-home").addEventListener("click", () => switchView("discover"));
+  document.getElementById("btn-go-discover").addEventListener("click", () => switchView("discover"));
+  document.getElementById("btn-auth").addEventListener("click", openAuthModal);
+  document.getElementById("btn-notifs").addEventListener("click", openNotificationsModal);
+
+  document.querySelectorAll(".nav-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  document.querySelectorAll(".m-nav-btn[data-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      switchView(btn.dataset.view);
+      if (btn.dataset.mobTab) setDiscoverTab(btn.dataset.mobTab);
+      document.querySelectorAll(".m-nav-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
+  document.getElementById("m-nav-profile")?.addEventListener("click", openProfileSheet);
+
+  const toggleFilterSheet = (open) => {
+    document.getElementById("time-filter-block")?.classList.toggle("sheet-open", open);
+    document.getElementById("advanced-filters-sheet")?.classList.toggle("sheet-open", open);
+  };
+  document.getElementById("btn-mobile-filters")?.addEventListener("click", () => {
+    const isOpen = document.getElementById("advanced-filters-sheet")?.classList.contains("sheet-open");
+    toggleFilterSheet(!isOpen);
+  });
+  document.getElementById("btn-close-filter-sheet")?.addEventListener("click", () => toggleFilterSheet(false));
+
+  document.getElementById("view-mode-toggle")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-view-mode]");
+    if (!btn) return;
+    state.viewMode = btn.dataset.viewMode;
+    document.querySelectorAll("#view-mode-toggle [data-view-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+    renderDiscover();
+  });
+
+  document.querySelectorAll(".metric-pill").forEach((card) => {
+    card.addEventListener("click", () => {
+      setDiscoverTab(card.dataset.jumpTab);
+      document.querySelector(".discover-toolbar").scrollIntoView({ behavior: "smooth" });
+    });
+  });
+
+  document.querySelectorAll(".subtab").forEach((tabBtn) => {
+    tabBtn.addEventListener("click", () => setDiscoverTab(tabBtn.dataset.tab));
+  });
+
+  document.getElementById("city-quick-pills").addEventListener("click", (e) => {
+    const btn = e.target.closest(".qcity");
+    if (btn) setCityFilter(btn.dataset.city);
+  });
+  document.getElementById("city-filter").addEventListener("change", (e) => setCityFilter(e.target.value));
+
+  document.getElementById("discover-date-strip").addEventListener("click", (e) => {
+    const card = e.target.closest(".date-card");
+    if (!card) return;
+    state.filterDate = card.dataset.date;
+    renderDiscoverDateStrip();
+    loadAllData();
+  });
+
+  document.getElementById("btn-open-calendar").addEventListener("click", (e) => {
+    e.stopPropagation();
+    window.toggleCalendarPopover("discover", e.currentTarget);
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.isConnected) return;
+    if (
+      !e.target.closest("#global-calendar-popover") &&
+      !e.target.closest("#btn-open-calendar") &&
+      !e.target.closest(".modal-cal-trigger")
+    ) {
+      closeCalendarPopover();
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    const pop = document.getElementById("global-calendar-popover");
+    if (pop && !pop.classList.contains("hidden") && state.calAnchorEl && state.calAnchorEl.isConnected) {
+      positionCalendarPopover(pop, state.calAnchorEl);
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeCalendarPopover();
+  });
+
+  document.getElementById("time-pills").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    state.filterTime = btn.dataset.time;
+    document.querySelectorAll("#time-pills .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    loadAllData();
+  });
+
+  document.getElementById("price-pills").addEventListener("click", (e) => {
+    const btn = e.target.closest(".fchip");
+    if (!btn) return;
+    state.filterPrice = btn.dataset.price;
+    document.querySelectorAll("#price-pills .fchip").forEach((b) => b.classList.toggle("active", b === btn));
+    loadAllData();
+  });
+
+  document.getElementById("facility-pills").addEventListener("click", (e) => {
+    const btn = e.target.closest(".fchip");
+    if (!btn) return;
+    const fac = btn.dataset.facility;
+    if (state.filterFacilities.includes(fac)) {
+      state.filterFacilities = state.filterFacilities.filter((f) => f !== fac);
+      btn.classList.remove("active");
+    } else {
+      state.filterFacilities.push(fac);
+      btn.classList.add("active");
+    }
+    loadAllData();
+  });
+
+  document.getElementById("sort-pills").addEventListener("click", (e) => {
+    const btn = e.target.closest(".sort-pill");
+    if (!btn) return;
+    state.sortBy = btn.dataset.sort;
+    document.querySelectorAll("#sort-pills .sort-pill").forEach((b) => b.classList.toggle("active", b === btn));
+    loadAllData();
+  });
+
+  document.getElementById("user-area-select").addEventListener("change", (e) => {
+    const val = e.target.value;
+    if (val === "gps") {
+      if (!navigator.geolocation) {
+        showToast("Browser GPS unavailable; using Palasia / Saket center.");
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          showToast("Updated distances from your live GPS location.");
+          loadAllData();
+        },
+        () => showToast("GPS permission declined; using Indore area reference.")
+      );
+      return;
+    }
+    const [lat, lng] = val.split(",").map(Number);
+    state.userCoords = { lat, lng };
+    try {
+      localStorage.setItem("playpass_last_area", val);
+    } catch (err) {}
+    loadAllData();
+  });
+
+  document.getElementById("btn-reset-filters").addEventListener("click", () => {
+    state.filterDate = todayIso(0);
+    state.filterTime = "All";
+    state.filterPrice = "";
+    state.filterFacilities = [];
+    state.sport = "All";
+    state.sortBy = "recommended";
+    state.q = "";
+    document.getElementById("search-input").value = "";
+    document.getElementById("search-clear").style.display = "none";
+    document.querySelectorAll("#time-pills .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.time === "All"));
+    document.querySelectorAll("#price-pills .fchip").forEach((b) => b.classList.toggle("active", b.dataset.price === ""));
+    document.querySelectorAll("#facility-pills .fchip").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll("#sport-pills .pill").forEach((b) => b.classList.toggle("active", b.dataset.sport === "All"));
+    document.querySelectorAll("#sort-pills .sort-pill").forEach((b) => b.classList.toggle("active", b.dataset.sort === "recommended"));
+    renderDiscoverDateStrip();
+    loadAllData();
+  });
+
+  document.getElementById("sport-pills").addEventListener("click", (e) => {
+    const pill = e.target.closest(".pill");
+    if (!pill) return;
+    state.sport = pill.dataset.sport;
+    document.querySelectorAll(".pill").forEach((p) => p.classList.remove("active"));
+    pill.classList.add("active");
+    if (state.sport === "Running" && state.tab !== "events") setDiscoverTab("events");
+    loadAllData();
+  });
+
+  // Apply saved area default on load (always start on All Sports so every turf is visible)
+  const savedAreaVal = localStorage.getItem("playpass_last_area");
+  const areaSel = document.getElementById("user-area-select");
+  if (savedAreaVal && areaSel && Array.from(areaSel.options).some((o) => o.value === savedAreaVal)) {
+    areaSel.value = savedAreaVal;
+  }
+
+  document.getElementById("event-cat-pills").addEventListener("click", (e) => {
+    const pill = e.target.closest(".cat-pill");
+    if (!pill) return;
+    state.eventCategory = pill.dataset.cat;
+    document.querySelectorAll(".cat-pill").forEach((p) => p.classList.remove("active"));
+    pill.classList.add("active");
+    renderDiscover();
+  });
+
+  const searchInput = document.getElementById("search-input");
+  const clearBtn = document.getElementById("search-clear");
+  let searchTimer;
+  searchInput.addEventListener("input", () => {
+    state.q = searchInput.value;
+    clearBtn.style.display = state.q ? "inline-flex" : "none";
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadAllData, 180);
+  });
+  clearBtn.addEventListener("click", () => {
+    searchInput.value = "";
+    state.q = "";
+    clearBtn.style.display = "none";
+    loadAllData();
+  });
+
+  document.getElementById("modal-close").addEventListener("click", closeModal);
+  document.getElementById("modal-backdrop").addEventListener("click", (e) => {
+    if (e.target.id === "modal-backdrop") closeModal();
+  });
+
+  // Owner handlers
+  document.getElementById("owner-venue-filter").addEventListener("change", (e) => {
+    state.ownerVenueFilter = e.target.value;
+    loadOwnerOverview();
+  });
+  document.getElementById("owner-board-court")?.addEventListener("change", (e) => {
+    state.ownerBoardCourtId = parseInt(e.target.value, 10);
+    renderOwnerDayBoard();
+  });
+  document.getElementById("owner-board-date")?.addEventListener("change", (e) => {
+    state.ownerBoardDate = e.target.value;
+    renderOwnerDayBoard();
+  });
+  document.getElementById("org-event-select").addEventListener("change", () => loadOrganizerEventDesk());
+  document.getElementById("org-cat-filter").addEventListener("change", () => loadOrganizerEventDesk());
+  document.getElementById("pricing-venue-id").addEventListener("change", syncPricingInputs);
+
+  document.getElementById("walkin-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/owner/walkin", {
+        method: "POST",
+        body: JSON.stringify({
+          court_id: parseInt(document.getElementById("walkin-court-id").value, 10),
+          booking_date: document.getElementById("walkin-date").value,
+          slot_time: document.getElementById("walkin-slot").value,
+          customer_name: document.getElementById("walkin-name").value,
+          customer_phone: document.getElementById("walkin-phone").value,
+          payment_method: document.getElementById("walkin-method").value,
+        }),
+      });
+      e.target.reset();
+      showToast(`Walk-in locked (${res.booking.booking_code})! Calendar synced.`);
+      await loadAllData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById("checkin-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = document.getElementById("checkin-code").value.trim();
+    const resBox = document.getElementById("checkin-result");
+    try {
+      const res = await api("/api/owner/checkin", { method: "POST", body: JSON.stringify({ booking_code: code }) });
+      resBox.className = "checkin-result ok";
+      resBox.textContent = res.already_checked_in
+        ? `Pass ${res.booking.booking_code} (${res.booking.customer_name}) already checked in.`
+        : `Checked In: ${res.booking.booking_code} (${res.booking.customer_name}). Player can now rate & review.`;
+      await loadAllData();
+    } catch (err) {
+      resBox.className = "checkin-result err";
+      resBox.textContent = err.message;
+    }
+  });
+
+  document.getElementById("pricing-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/owner/pricing", {
+        method: "POST",
+        body: JSON.stringify({
+          venue_id: parseInt(document.getElementById("pricing-venue-id").value, 10),
+          price_per_hour: parseInt(document.getElementById("pricing-offpeak").value, 10),
+          peak_price_per_hour: parseInt(document.getElementById("pricing-peak").value, 10),
+          owner_phone: document.getElementById("pricing-owner-phone")?.value.trim() || "",
+          owner_upi_id: document.getElementById("pricing-owner-upi")?.value.trim() || "",
+        }),
+      });
+      showToast("Turf rates, WhatsApp & UPI details updated live!");
+      await loadAllData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById("block-slot-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/owner/block-slot", {
+        method: "POST",
+        body: JSON.stringify({
+          court_id: parseInt(document.getElementById("block-court-id").value, 10),
+          booking_date: document.getElementById("block-date").value,
+          slot_time: document.getElementById("block-time").value,
+          reason: document.getElementById("block-reason").value,
+        }),
+      });
+      showToast(res.blocked ? "Blocked on live calendar." : "Unblocked and open for bookings.");
+      await loadAllData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById("add-venue-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      await api("/api/owner/venues", { method: "POST", body: JSON.stringify(payload) });
+      e.target.reset();
+      showToast("Venue submitted! Approve it in Admin Console to go live.");
+      await loadAllData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById("add-event-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = Object.fromEntries(fd.entries());
+    payload.permissions_confirmed = e.target.querySelector('[name="permissions_confirmed"]')?.checked || false;
+    try {
+      await api("/api/admin/events", { method: "POST", body: JSON.stringify(payload) });
+      e.target.reset();
+      showToast("Event published live!");
+      await loadAllData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  initEventListeners();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+  }
+  try {
+    const [cfg, me] = await Promise.all([api("/api/config"), api("/api/auth/me")]);
+    state.config = cfg;
+    if (me.authenticated && me.user) {
+      state.user = me.user;
+      localStorage.setItem("playpass_user", JSON.stringify(me.user));
+    } else {
+      state.user = null;
+      state.sessionToken = "";
+      localStorage.removeItem("playpass_user");
+      localStorage.removeItem("playpass_token");
+    }
+  } catch (e) {}
+  renderAuthChip();
+  loadAllData().catch((err) => showToast(err.message));
+});

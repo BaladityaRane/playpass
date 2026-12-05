@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f8fafc" />
+  <title>PlayPass — Indore, Bhopal &amp; Dewas Sports Turfs &amp; Events</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("playpass_theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand" id="brand-home" role="button" tabindex="0">
+        <img src="/static/icon.svg" alt="PlayPass" class="brand-logo" />
+        <div>
+          <span class="brand-name">PlayPass</span>
+          <span class="brand-tag">TURFS · COURTS · EVENTS</span>
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <button class="nav-btn active" data-view="discover" data-i18n="nav_discover">Discover</button>
+        <button class="nav-btn" data-view="passes">
+          <span data-i18n="nav_bookings">My Bookings</span> <span class="badge-pill" id="passes-count">0</span>
+        </button>
+        <button class="nav-btn hidden" id="nav-owner-btn" data-view="owner" data-i18n="nav_owner">Owner Panel</button>
+        <button class="nav-btn nav-admin hidden" id="nav-admin-btn" data-view="admin" data-i18n="nav_admin">Admin</button>
+      </nav>
+
+      <div class="topbar-controls">
+        <div class="city-select-wrap">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/>
+            <circle cx="12" cy="11" r="2.5"/>
+          </svg>
+          <select id="city-filter" aria-label="Select City">
+            <option value="Indore" selected>Indore (Live)</option>
+            <option value="Bhopal">Bhopal (Coming Soon)</option>
+            <option value="Dewas">Dewas (Coming Soon)</option>
+          </select>
+        </div>
+
+        <button class="icon-btn lang-btn" id="btn-lang" title="Switch English / Hindi (भाषा बदलें)" aria-label="Switch Language">
+          EN
+        </button>
+
+        <button class="icon-btn" id="btn-theme" title="Switch Light / Dark Mode" aria-label="Toggle Light and Dark Theme">
+          🌙
+        </button>
+
+        <button class="icon-btn" id="btn-notifs" title="SMS / WhatsApp / Push Alerts">
+          🔔 <span class="badge-pill" id="notifs-count">0</span>
+        </button>
+
+        <button class="auth-chip" id="btn-auth">Sign In</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <!-- PLAYER DISCOVERY VIEW -->
+    <section id="view-discover" class="view active">
+      <section class="hero">
+        <div class="hero-glow"></div>
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="live-pill">
+              <span class="pulse-dot"></span>
+              <span data-i18n="hero_pill">LIVE IN INDORE · BHOPAL &amp; DEWAS COMING SOON</span>
+            </div>
+            <h1 data-i18n="hero_title">Pick a sport, lock your turf slot, pay &amp; play in under 4 taps.</h1>
+            <p class="hero-sub" data-i18n="hero_sub">
+              Live venue availability synced with counter reservations, transparent pricing before checkout, instant UPI (GPay, PhonePe, Paytm), and WhatsApp QR passes.
+            </p>
+
+            <div class="search-bar">
+              <svg class="icon-sm search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+              </svg>
+              <input type="search" id="search-input" placeholder="Search Vijay Nagar, Arera Colony, AB Road, padel, marathon..." />
+              <button class="btn btn-ghost-dark" id="search-clear" style="display:none">Clear</button>
+            </div>
+
+            <div class="hero-metrics">
+              <button type="button" class="metric-pill" data-jump-tab="venues">
+                <strong id="stat-venues">0</strong>
+                <span>Verified Turfs</span>
+              </button>
+              <button type="button" class="metric-pill metric-coral" data-jump-tab="events">
+                <strong id="stat-events">0</strong>
+                <span>Runs &amp; Competitions</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="hero-spotlight" id="hero-spotlight"></div>
+        </div>
+      </section>
+
+      <div class="container discover-toolbar">
+        <div class="toolbar-top">
+          <div class="subtabs" role="tablist">
+            <button class="subtab active" data-tab="venues" data-i18n="tab_venues">🏟️ Turfs &amp; Courts</button>
+            <button class="subtab" data-tab="events" data-i18n="tab_events">🏆 Events (Runs &amp; Cups)</button>
+          </div>
+
+          <div class="city-quick-pills" id="city-quick-pills">
+            <button class="qcity active" data-city="Indore">Indore · Live</button>
+            <button class="qcity" data-city="Bhopal">Bhopal · Soon</button>
+            <button class="qcity" data-city="Dewas">Dewas · Soon</button>
+          </div>
+        </div>
+
+        <div class="schedule-studio" id="venue-filters">
+          <div class="schedule-row">
+            <div class="schedule-block">
+              <div class="studio-label" data-i18n="select_date">SELECT PLAY DATE</div>
+              <div class="date-strip-wrap">
+                <div class="date-cards-strip" id="discover-date-strip"></div>
+                <div class="calendar-anchor">
+                  <button type="button" class="custom-date-btn" id="btn-open-calendar" title="Choose any date in the month">
+                    <span>📅</span>
+                    <small data-i18n="month">Month</small>
+                  </button>
+                </div>
+                <button type="button" class="mobile-filters-trigger" id="btn-mobile-filters">🎛️ Filters</button>
+              </div>
+            </div>
+
+            <div class="schedule-block desktop-or-sheet" id="time-filter-block">
+              <div class="studio-label" data-i18n="time_window">WHEN DO YOU WANT TO PLAY?</div>
+              <div class="segmented-group segmented-group-5" id="time-pills">
+                <button type="button" class="seg-btn active" data-time="All">Any</button>
+                <button type="button" class="seg-btn" data-time="now">⚡ Now</button>
+                <button type="button" class="seg-btn" data-time="morning">🌅 Morning</button>
+                <button type="button" class="seg-btn" data-time="evening">🌆 Evening</button>
+                <button type="button" class="seg-btn" data-time="tonight">🌙 Tonight</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="filter-chips-row desktop-or-sheet" id="advanced-filters-sheet">
+            <div class="sheet-head-mobile">
+              <strong>Filter &amp; Sort Turfs</strong>
+              <button type="button" class="btn btn-primary" id="btn-close-filter-sheet">Apply</button>
+            </div>
+            <div class="chip-cluster" id="price-pills">
+              <span class="cluster-label">Budget:</span>
+              <button type="button" class="fchip active" data-price="">Any</button>
+              <button type="button" class="fchip" data-price="700">≤ ₹700</button>
+              <button type="button" class="fchip" data-price="1000">≤ ₹1,000</button>
+              <button type="button" class="fchip" data-price="1400">≤ ₹1,400</button>
+            </div>
+
+            <div class="chip-cluster" id="facility-pills">
+              <span class="cluster-label">Amenities:</span>
+              <button type="button" class="fchip" data-facility="Floodlights">💡 Floodlights</button>
+              <button type="button" class="fchip" data-facility="Parking">🅿️ Parking</button>
+              <button type="button" class="fchip" data-facility="Showers">🚿 Showers</button>
+              <button type="button" class="fchip" data-facility="Equipment Included">⚽ Gear</button>
+            </div>
+
+            <button type="button" class="reset-filters-btn hidden" id="btn-reset-filters">Reset Filters</button>
+          </div>
+        </div>
+
+        <div class="filter-bars">
+          <div class="sport-pills" id="sport-pills">
+            <button class="pill active" data-sport="All">All Sports</button>
+            <button class="pill" data-sport="Football">⚽ Football</button>
+            <button class="pill" data-sport="Cricket">🏏 Cricket</button>
+            <button class="pill" data-sport="Pickleball">🏓 Pickleball</button>
+            <button class="pill" data-sport="Padel">🎾 Padel</button>
+          </div>
+
+          <div class="event-cat-pills hidden" id="event-cat-pills">
+            <button class="cat-pill active" data-cat="All">All Events</button>
+            <button class="cat-pill" data-cat="Marathon">🏃 Marathons</button>
+            <button class="cat-pill" data-cat="Run Club">🌅 Run Clubs</button>
+            <button class="cat-pill" data-cat="Football">⚽ Football Cups</button>
+            <button class="cat-pill" data-cat="Racket">🏓 Pickleball &amp; Padel</button>
+          </div>
+        </div>
+
+        <div class="sort-bar" id="sort-bar">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <div class="results-summary" id="results-summary">Showing turfs in Indore</div>
+            <label class="area-distance-pill">
+              <span>From:</span>
+              <select id="user-area-select" aria-label="Your Indore Location">
+                <option value="22.7244,75.8839">Palasia / Saket</option>
+                <option value="22.7533,75.8937">Vijay Nagar</option>
+                <option value="22.6926,75.8676">Bhawarkua</option>
+                <option value="22.7185,75.8551">Rajwada</option>
+                <option value="gps">📍 Use My GPS</option>
+              </select>
+            </label>
+          </div>
+          <div class="sort-pills" id="sort-pills">
+            <span class="cluster-label">Sort:</span>
+            <button type="button" class="sort-pill active" data-sort="recommended">✨ Recommended</button>
+            <button type="button" class="sort-pill" data-sort="distance">📍 Nearest</button>
+            <button type="button" class="sort-pill" data-sort="rating">★ Top Rated</button>
+            <button type="button" class="sort-pill" data-sort="price_asc">₹ Low → High</button>
+            <button type="button" class="sort-pill" data-sort="price_desc">₹ High → Low</button>
+            <button type="button" class="sort-pill" data-sort="slots">⚡ Most Slots</button>
+            <div class="view-toggle-group" id="view-mode-toggle">
+              <button type="button" class="sort-pill active" data-view-mode="list">📋 List</button>
+              <button type="button" class="sort-pill" data-view-mode="map">🗺️ Map</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="container">
+        <div id="discover-map" class="map-view-panel hidden"></div>
+        <div id="discover-grid" class="cards-grid"></div>
+        <div id="discover-empty" class="empty-state hidden">
+          <h3>No venues or events match these filters</h3>
+          <p>Try widening your date, time window, price cap, or city filter.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- MY BOOKINGS VIEW -->
+    <section id="view-passes" class="view">
+      <div class="container section-pad">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">PLAYER PASSES &amp; REVIEWS</div>
+            <h2>My Bookings</h2>
+            <p class="muted" id="my-bookings-subtitle">All QR passes, payment receipts, cancellation refunds, and post-match ratings.</p>
+          </div>
+          <button class="btn btn-dark" id="btn-go-discover">+ Book Another Turf</button>
+        </div>
+        <div id="passes-list" class="passes-grid"></div>
+        <div id="passes-empty" class="empty-state hidden">
+          <h3>No bookings yet</h3>
+          <p>Find a turf slot or event to book and generate your QR pass.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- VENUE OWNER DASHBOARD -->
+    <section id="view-owner" class="view">
+      <div class="container section-pad">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">VENUE PARTNER CONSOLE</div>
+            <h2>Venue Owner Dashboard</h2>
+            <p class="muted">Sync walk-ins, set peak/off-peak pricing, block dates, verify check-ins, and track payouts.</p>
+          </div>
+          <label style="min-width:240px">Filter by Turf
+            <select id="owner-venue-filter"></select>
+          </label>
+        </div>
+
+        <div class="kpi-grid" id="owner-kpis"></div>
+
+        <!-- ONE-TAP PHONE CALENDAR FOR OWNERS -->
+        <div class="panel panel-highlight" style="margin-bottom:20px" id="owner-day-board-panel">
+          <div class="section-header" style="margin-bottom:12px">
+            <div>
+              <div class="section-kicker">ONE-HAND OWNER CALENDAR</div>
+              <h3 style="margin:0">Today &amp; Day-at-a-Glance Slot Board</h3>
+              <p class="muted sm" style="margin:2px 0 0">Tap any slot to mark Reserved by Venue, Block/Unblock maintenance, or Message player.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <select id="owner-board-court"></select>
+              <input type="date" id="owner-board-date" />
+            </div>
+          </div>
+          <div id="owner-day-board" class="slots-grid"></div>
+        </div>
+
+        <div class="partner-grid">
+          <!-- WALK-IN / PHONE BOOKING ENTRY -->
+          <div class="panel panel-highlight">
+            <h3>Walk-In / Phone Booking Entry</h3>
+            <p class="muted sm">Log offline bookings immediately so online players never double-book this slot (0% commission).</p>
+            <form id="walkin-form" class="stack-form">
+              <div class="form-row">
+                <label>Court / Pitch
+                  <select id="walkin-court-id" required></select>
+                </label>
+                <label>Date
+                  <input type="date" id="walkin-date" required />
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Time Slot
+                  <select id="walkin-slot" required></select>
+                </label>
+                <label>Payment Collected
+                  <select id="walkin-method">
+                    <option>Cash at Venue</option>
+                    <option>Direct UPI at Counter</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Customer Name <input type="text" id="walkin-name" placeholder="Aman Verma" required /></label>
+                <label>Phone <input type="tel" id="walkin-phone" placeholder="98260XXXXX" /></label>
+              </div>
+              <button type="submit" class="btn btn-dark">Lock Slot for Walk-In</button>
+            </form>
+          </div>
+
+          <!-- QR CHECK-IN VERIFIER -->
+          <div class="panel">
+            <h3>Check-In Player QR Pass</h3>
+            <p class="muted sm">Verify player arrival at the gate. Completing check-in unlocks player ratings &amp; reviews.</p>
+            <form id="checkin-form" class="inline-form">
+              <input type="text" id="checkin-code" placeholder="PP-XXXXXX or WK-XXXXXX" required />
+              <button type="submit" class="btn btn-primary">Check In</button>
+            </form>
+            <div id="checkin-quick-codes" class="quick-codes"></div>
+            <div id="checkin-result" class="checkin-result hidden"></div>
+          </div>
+
+          <!-- PEAK / OFF-PEAK PRICING & OWNER UPI -->
+          <div class="panel">
+            <h3>Turf Pricing, WhatsApp &amp; Direct UPI</h3>
+            <p class="muted sm">Peak hours apply automatically from 6:00 PM – 10:00 PM. Update your real WhatsApp &amp; UPI ID here.</p>
+            <form id="pricing-form" class="stack-form">
+              <label>Select Venue
+                <select id="pricing-venue-id" required></select>
+              </label>
+              <div class="form-row">
+                <label>Off-Peak Rate / Hr (₹) <input type="number" id="pricing-offpeak" min="100" required /></label>
+                <label>Peak Rate / Hr (₹) <input type="number" id="pricing-peak" min="100" required /></label>
+              </div>
+              <div class="form-row">
+                <label>Owner WhatsApp Phone <input type="tel" id="pricing-owner-phone" placeholder="98260XXXXX" maxlength="10" /></label>
+                <label>Owner UPI ID (₹0 Direct Pay) <input type="text" id="pricing-owner-upi" placeholder="turfname@okicici" /></label>
+              </div>
+              <button type="submit" class="btn btn-primary">Save Rates &amp; UPI Details</button>
+            </form>
+          </div>
+
+          <!-- BLOCK DATES OR SLOTS -->
+          <div class="panel">
+            <h3>Block Dates / Maintenance Slots</h3>
+            <p class="muted sm">Block a full day (e.g. tournament/rain) or a specific hourly slot.</p>
+            <form id="block-slot-form" class="stack-form">
+              <div class="form-row">
+                <label>Court
+                  <select id="block-court-id" required></select>
+                </label>
+                <label>Date
+                  <input type="date" id="block-date" required />
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Slot / Full Day
+                  <select id="block-time" required></select>
+                </label>
+                <label>Reason
+                  <input type="text" id="block-reason" value="Turf Maintenance" required />
+                </label>
+              </div>
+              <button type="submit" class="btn btn-outline">Toggle Block / Unblock</button>
+            </form>
+            <div id="blocked-list" class="blocked-list"></div>
+          </div>
+
+          <!-- OWNER NOTIFICATIONS -->
+          <div class="panel">
+            <h3>Booking &amp; Payout Notifications</h3>
+            <div id="owner-notifs-list" class="notifs-feed"></div>
+          </div>
+
+          <!-- ONBOARD NEW VENUE -->
+          <div class="panel">
+            <h3>Add New Turf (Submits to Admin Approval)</h3>
+            <form id="add-venue-form" class="stack-form">
+              <div class="form-row">
+                <label>Turf Name <input type="text" name="name" placeholder="Apex Turf Vijay Nagar" required /></label>
+                <label>Sport
+                  <select name="sport">
+                    <option>Football</option>
+                    <option>Cricket</option>
+                    <option>Pickleball</option>
+                    <option>Padel</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>City
+                  <select name="city">
+                    <option value="Indore">Indore (Live)</option>
+                    <option value="Bhopal">Bhopal (Coming Soon)</option>
+                    <option value="Dewas">Dewas (Coming Soon)</option>
+                  </select>
+                </label>
+                <label>Area / Locality <input type="text" name="area" placeholder="Vijay Nagar" required /></label>
+              </div>
+              <div class="form-row">
+                <label>Off-Peak / Hr (₹) <input type="number" name="price_per_hour" value="1000" min="100" required /></label>
+                <label>Peak / Hr (₹) <input type="number" name="peak_price_per_hour" value="1300" min="100" required /></label>
+              </div>
+              <div class="form-row">
+                <label>Owner Name <input type="text" name="owner_name" placeholder="Rajesh Sharma" required /></label>
+                <label>Owner WhatsApp Phone <input type="tel" name="owner_phone" placeholder="98260XXXXX" required /></label>
+              </div>
+              <label>Owner UPI ID (Optional — for ₹0 Direct UPI Pay)
+                <input type="text" name="owner_upi_id" placeholder="turfname@okaxis" />
+              </label>
+              <button type="submit" class="btn btn-primary">Submit Venue for Approval</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="panel mt-lg">
+          <h3>Payouts, Commission &amp; Booking Ledger</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Source</th>
+                  <th>Customer</th>
+                  <th>Venue &amp; Slot</th>
+                  <th>Slot Fee</th>
+                  <th>Commission</th>
+                  <th>Net Payout</th>
+                  <th>Settlement</th>
+                  <th>Status</th>
+                  <th>Owner Actions</th>
+                </tr>
+              </thead>
+              <tbody id="owner-bookings-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- EVENT ORGANIZER DESK -->
+        <div class="panel mt-lg" id="organizer-event-panel">
+          <div class="section-header" style="margin-bottom:12px">
+            <div>
+              <div class="section-kicker">MARATHON &amp; TOURNAMENT ORGANIZER</div>
+              <h3 style="margin:0">Event Participants, Bibs, T-Shirts &amp; Fixtures</h3>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <select id="org-event-select" aria-label="Select Event"></select>
+              <select id="org-cat-filter" aria-label="Filter Category">
+                <option value="">All Categories</option>
+              </select>
+              <a id="btn-export-csv" class="btn btn-dark" href="#" download>⬇ Export CSV</a>
+            </div>
+          </div>
+
+          <div class="chip-row" id="org-tshirt-totals" style="margin-bottom:12px"></div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Bib / ID</th>
+                  <th>Participant / Team</th>
+                  <th>Category &amp; Skill</th>
+                  <th>T-Shirt · Blood</th>
+                  <th>Waiver</th>
+                  <th>Payment</th>
+                  <th>Approval</th>
+                </tr>
+              </thead>
+              <tbody id="org-registrations-body"></tbody>
+            </table>
+          </div>
+
+          <div id="org-fixtures-box" class="split-box mt-lg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTERNAL ADMIN CONSOLE -->
+    <section id="view-admin" class="view">
+      <div class="container section-pad">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">INTERNAL OPERATIONS</div>
+            <h2>Admin Console</h2>
+            <p class="muted">Approve new venues, settle venue payouts, handle refunds &amp; disputes, and monitor platform analytics.</p>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="admin-kpis"></div>
+
+        <div class="partner-grid">
+          <div class="panel">
+            <h3>Venue Onboarding &amp; Approvals</h3>
+            <div id="admin-venues-list" class="stack-list"></div>
+          </div>
+
+          <div class="panel">
+            <h3>Launch Light Event (Runs &amp; Tournaments)</h3>
+            <form id="add-event-form" class="stack-form">
+              <div class="form-row">
+                <label>Event Title <input type="text" name="title" placeholder="Indore Sunday 10K Run" required /></label>
+                <label>Category
+                  <select name="category">
+                    <option>Competition</option>
+                    <option>Marathon</option>
+                    <option>Run Club</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Sport
+                  <select name="sport">
+                    <option>Football</option>
+                    <option>Pickleball</option>
+                    <option>Padel</option>
+                    <option>Running</option>
+                    <option>Cricket</option>
+                  </select>
+                </label>
+                <label>City
+                  <select name="city">
+                    <option value="Indore">Indore (Live)</option>
+                    <option value="Bhopal">Bhopal (Coming Soon)</option>
+                    <option value="Dewas">Dewas (Coming Soon)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Location <input type="text" name="venue_name" placeholder="Regional Park" required /></label>
+                <label>Date <input type="date" name="event_date" id="new-event-date" required /></label>
+              </div>
+              <div class="form-row">
+                <label>Time <input type="text" name="event_time" value="06:00 AM - 09:00 AM" required /></label>
+                <label>Ticket Price (₹) <input type="number" name="price" value="499" min="0" required /></label>
+              </div>
+              <div class="form-row">
+                <label>Medical / Insurance <input type="text" name="medical_insurance" value="On-site First Aid & Event Cover" required /></label>
+                <label style="flex-direction:row;align-items:center;gap:8px;padding-top:18px">
+                  <input type="checkbox" name="permissions_confirmed" checked /> Police / Municipal NOC Confirmed
+                </label>
+              </div>
+              <button type="submit" class="btn btn-coral">Publish Event</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="panel mt-lg">
+          <h3>Settlements, Refunds &amp; Disputes Queue</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Customer / Venue</th>
+                  <th>Paid / Net Payout</th>
+                  <th>Payout Status</th>
+                  <th>Refund / Dispute</th>
+                  <th>Admin Actions</th>
+                </tr>
+              </thead>
+              <tbody id="admin-bookings-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- GO-LIVE INTEGRATIONS & ENVIRONMENT STATUS -->
+        <div class="panel mt-lg" id="admin-integrations-panel">
+          <div class="section-header" style="margin-bottom:12px">
+            <div>
+              <div class="section-kicker">PRODUCTION &amp; GATEWAY READINESS</div>
+              <h3 style="margin:0">Live Integrations Status</h3>
+              <p class="muted sm" style="margin:2px 0 0">Running in <strong>₹0 Pilot Mode</strong> (Pay at Venue + Direct Owner UPI + Click-to-WhatsApp). Add keys in <code>.env</code> anytime to enable automated Razorpay &amp; SMS gateways.</p>
+            </div>
+            <button type="button" class="btn btn-outline" onclick="switchView('owner'); document.getElementById('organizer-event-panel')?.scrollIntoView({behavior:'smooth'});">Open Event Organizer Desk →</button>
+          </div>
+          <div id="admin-integrations-box" class="kpi-grid" style="margin-bottom:0"></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <div class="container site-footer-inner">
+        <div>
+          <strong>PlayPass · Indore Sports Marketplace</strong>
+          <div class="muted sm">Turfs, Box Cricket, Pickleball, Padel, Marathons &amp; Local Cups</div>
+        </div>
+        <div class="site-footer-actions">
+          <button type="button" class="btn btn-outline" onclick="openListTurfModal()">+ List Your Turf</button>
+          <button type="button" class="btn btn-dark" onclick="openPartnerLoginModal()">Turf Owner Login →</button>
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <!-- MOBILE BOTTOM NAV -->
+  <nav class="mobile-nav" aria-label="Mobile Navigation">
+    <button class="m-nav-btn active" data-view="discover" data-mob-tab="venues" data-i18n="mob_discover">🏟️ Discover</button>
+    <button class="m-nav-btn" data-view="passes" data-i18n="mob_bookings">🎫 Bookings</button>
+    <button class="m-nav-btn" data-view="discover" data-mob-tab="events" data-i18n="mob_events">🏆 Events</button>
+    <button class="m-nav-btn" id="m-nav-profile" data-i18n="mob_profile">👤 Profile</button>
+  </nav>
+
+  <!-- MODAL -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet" id="modal-sheet">
+      <button class="modal-close" id="modal-close" aria-label="Close modal">&times;</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div class="calendar-popover hidden" id="global-calendar-popover"></div>
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

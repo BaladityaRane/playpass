@@ -1,0 +1,16 @@
+{
+  "name": "PlayPass — Sports Venues, Events & Open Games",
+  "short_name": "PlayPass",
+  "description": "Book sports venues, join open games by spot, and grab passes for fitness events.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
