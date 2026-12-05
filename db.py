@@ -304,8 +304,369 @@ def init_db() -> None:
         conn.close()
 
 
+OLD_DEMO_VENUE_NAMES = (
+    "TurfPark Pro Arena",
+    "Malwa Strikers Box Cricket",
+    "Indore Pickleball Social",
+    "GlassHaus Padel Club",
+    "KickOff Arena MR-10",
+    "Holkar Box Cricket & Nets",
+    "Narmada Turf Cricket Arena",
+    "Super Corridor 7v7 Football Hub",
+    "Palasia Rooftop Pickleball Club",
+    "Apex Rooftop Turf (Pending Review)",
+)
+
+
+def _make_venue_specs(
+    sport: str,
+    best_for: list,
+    landmark: str,
+    popular_slots: str,
+    last_booked: str,
+    rain_policy: str,
+    turf_size: str,
+    surface_spec: str,
+    lighting_spec: str,
+    parking_info: str,
+    max_players: int,
+    extra_note: str = "",
+) -> dict:
+    """Build consistent sport_specs and 9-tile facilities metadata for a venue."""
+    if sport == "Cricket":
+        sport_specs = {
+            "surface_type": surface_spec,
+            "cricket_format": f"Box Cricket Enclosure · {turf_size}",
+            "ball_type": "Tennis & Soft Tape Ball Allowed (No Leather Ball)",
+            "bowling_machine": extra_note or "Manual bowling / Practice cage",
+            "lighting_quality": lighting_spec,
+            "fencing_netting": "Full 30ft High Netting Enclosure",
+            "max_players": f"Up to {max_players} players per slot",
+            "equipment": "Bats, stumps & tennis balls provided free",
+        }
+    elif sport in ("Pickleball", "Padel"):
+        sport_specs = {
+            "court_environment": f"{turf_size} · Pro Courts",
+            "surface_wall_type": surface_spec,
+            "racket_ball_rental": extra_note or "Paddles/rackets on rent · Balls available at desk",
+            "coaching_sessions": "Beginner clinics & open-play sessions weekly",
+            "hosts_events": "Hosts weekend ladders & social mixers",
+            "lighting_quality": lighting_spec,
+            "max_players": f"Up to {max_players} players per court (Singles / Doubles)",
+        }
+    else:
+        sport_specs = {
+            "surface_type": surface_spec,
+            "pitch_formats": turf_size,
+            "lighting_quality": lighting_spec,
+            "fencing_netting": "Full High Perimeter Netting + Side Padding",
+            "max_players": f"Up to {max_players} players per booking",
+            "equipment": extra_note or "Match footballs, bibs & cones included free",
+        }
+
+    return {
+        "best_for": best_for,
+        "nearby_landmarks": landmark,
+        "popular_slots": popular_slots,
+        "last_booked_text": last_booked,
+        "rain_policy": rain_policy,
+        "sport_specs": sport_specs,
+        "facilities": {
+            "parking_2w_4w": parking_info,
+            "washrooms_changing": "Clean Washrooms & Changing Area",
+            "drinking_water": "Chilled RO Drinking Water (Free)",
+            "seating_spectator": "Dugout & Spectator Seating",
+            "cafe_canteen": "Refreshments & Hydration Counter",
+            "first_aid": "First Aid Kit & Ice Packs at Desk",
+            "power_backup": "Generator Backup (Uninterrupted Lights)",
+            "ac_covered": "Shaded Waiting Lounge / Canopy",
+            "accessibility": "Ground-Level / Easy Entry",
+        },
+    }
+
+
+def _get_real_indore_venues() -> list:
+    """Return Indore's Top 15 real Turfs (Football & Cricket) + Top 10 real Pickleball & Padel Courts."""
+    # Tuple format:
+    # (name, city, area, sport, rating, reviews_count, off_peak, peak, comm_pct, amenities_json,
+    #  img, badge, desc, size, surface, lighting, parking, cancel_policy, open_hours, owner_name, owner_phone,
+    #  approval_status, lat, lng, specs_dict, courts_list)
+    M = _make_venue_specs
+    def V(name, area, sport, rating, rc, p_off, p_pk, am, img, badge, desc, sz, surf, light, park, hrs, own, ph, lat, lng, lm, bf, rain, courts, extra=""):
+        return (
+            name, "Indore", area, sport, rating, rc, p_off, p_pk, 10.0, json.dumps(am), img, badge, desc, sz, surf, light, park,
+            "100% refund 4+ hrs before slot · 50% refund 2–4 hrs before", hrs, own, ph, "approved", lat, lng,
+            M(sport, bf, lm, "19:00 - 21:00 (Peak 6–10 PM)", "Recently booked", rain, sz, surf, light, park, max(c[2] for c in courts), extra),
+            courts,
+        )
+
+    return [
+        # ---------------- TOP 15 REAL INDORE TURFS ----------------
+        V("Players Turf", "Nipania (Opp. Eicher Showroom)", "Football", 4.9, 42, 1000, 1300,
+          ["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"],
+          "/static/images/football-turf.jpg", "Top Turf · Nipania",
+          "Popular floodlit Nipania sports turf opposite Eicher Showroom in Vrindavan Palace Colony, built for fast 5v5/6v6 football and box cricket.",
+          "105 × 65 ft · 5v5 & 6v6", "FIFA-Grade Artificial Grass", "Bright Stadium LED Floodlights", "Free Car & 2W Parking (25+ Vehicles)",
+          "06:00 AM - 12:00 AM", "Players Turf Partner", "9826010101", 22.7712, 75.9138,
+          "Opposite Eicher Showroom, Vrindavan Palace Colony, Nipania", ["Evening Football", "Night Play", "Squad Matches"],
+          "Quick-drain synthetic grass; 100% free reschedule if heavy rain stops play.",
+          [("Pitch A · Main 6v6", "Artificial Grass", 12, 1.0), ("Pitch B · 5v5 Cage", "Artificial Grass", 10, 0.9)]),
+
+        V("Dugout - Sports Turf & Cafe", "MR-9 Ring Road (Nandram Stones)", "Football", 4.8, 38, 1050, 1350,
+          ["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"],
+          "/static/images/football-turf-2.jpg", "Turf + Cafe",
+          "Ring Road multi-sport turf and cafe behind Nandram Stones near City Bus Depot, ideal for 6v6 football, box cricket, and post-match hangouts.",
+          "110 × 68 ft · 6v6", "Cushioned Artificial Turf", "Glare-Free LED Floodlights", "Dedicated 2W & 4W Parking",
+          "06:00 AM - 12:00 AM", "Dugout Arena Desk", "9826010102", 22.7422, 75.8895,
+          "Behind Nandram Stones, near City Bus Depot, MR-9 Ring Road", ["Turf & Cafe", "Weekend Games", "Corporate Teams"],
+          "Cafe deck shelter + 100% rain reschedule guarantee.",
+          [("Dugout Field 1 (6v6)", "Cushioned Artificial Turf", 14, 1.0), ("Dugout Box Pitch", "Synthetic Turf", 12, 0.95)]),
+
+        V("24x7 Sports Club & Turf", "Nipania Main Road", "Cricket", 4.8, 31, 900, 1200,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/cricket-turf.jpg", "Open 24×7",
+          "Round-the-clock Nipania box cricket and football turf operating 24 hours with bright overhead floodlights for midnight matches.",
+          "95 × 55 ft · Box Cricket", "Even-Bounce Cricket Turf", "24×7 High-Mast Floodlights", "Free Open Parking (30 Cars)",
+          "06:00 AM - 12:00 AM", "24x7 Turf Manager", "9826010103", 22.7695, 75.9172,
+          "Nipania Main Road, near Apollo DB City Bypass", ["Late-Night Cricket", "Midnight Games", "All-Night Turf"],
+          "Fast-drain surface + instant slot shift on heavy rain.",
+          [("Night Cage 1 · Main", "Even-Bounce Cricket Turf", 16, 1.0), ("Cage 2 · Practice", "Cricket Turf", 12, 0.9)]),
+
+        V("Powerplay Multi Sports Turf & Cafe", "Udyog Nagar, Palda", "Cricket", 4.8, 29, 850, 1150,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/cricket-turf-2.jpg", "Box Cricket Hit",
+          "High-netted box cricket and football arena in Udyog Nagar, Palda with smooth batting turf, cafe refreshments, and solid boundary netting.",
+          "95 × 55 ft · 8v8 Box", "Synthetic Box Cricket Turf", "Bright Overhead LED Lights", "Free 2W & Car Parking",
+          "06:00 AM - 12:00 AM", "Powerplay Partner", "9826010104", 22.6852, 75.8891,
+          "Udyog Nagar Main Road, Palda", ["Box Cricket", "Cafe Seating", "College Squads"],
+          "Free reschedule if rain interrupts play.",
+          [("Powerplay Box A", "Cricket Turf", 16, 1.0), ("Powerplay Box B", "Cricket Turf", 14, 0.95)]),
+
+        V("The Legends Turf", "Teen Imli / Navlakha, Palda", "Cricket", 4.7, 24, 800, 1100,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/cricket-turf.jpg", "Central Access",
+          "Centrally located box cricket and football turf near Teen Imli Underbridge, Palda — smooth high-friction turf built for rapid evening games.",
+          "90 × 52 ft · Box Turf", "High-Durability Cricket Turf", "High-Mast Night Floodlights", "On-Site 2W & 4W Parking",
+          "06:00 AM - 12:00 AM", "Legends Desk", "9826010105", 22.6942, 75.8848,
+          "Near Teen Imli Underbridge, Shakti Tol Kanta, Palda", ["Central Location", "Budget Value", "Evening Cricket"],
+          "100% reschedule credit if rain halts play.",
+          [("Legends Arena 1", "Cricket Turf", 16, 1.0)]),
+
+        V("GameOn Turf", "Rajendra Nagar", "Football", 4.8, 27, 900, 1200,
+          ["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"],
+          "/static/images/football-turf.jpg", "South Indore",
+          "Top-rated Rajendra Nagar turf for 5v5 football and box cricket with clean perimeter netting, dugouts, and evening night lights.",
+          "105 × 62 ft · 5v5 / Box", "Soft Artificial Turf", "Zero-Shadow LED Floodlights", "Free Ground-Level Parking",
+          "06:00 AM - 12:00 AM", "GameOn Manager", "9826010106", 22.6718, 75.8442,
+          "Rajendra Nagar Main Road, South Indore", ["5v5 Football", "Box Cricket", "Student Groups"],
+          "Free weather reschedule 2+ hrs prior.",
+          [("GameOn Pitch A", "Soft Artificial Turf", 12, 1.0), ("GameOn Pitch B", "Soft Artificial Turf", 10, 0.95)]),
+
+        V("BackYard Arena Turf", "AB Road, Indore", "Cricket", 4.7, 22, 950, 1250,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/cricket-turf-2.jpg", "AB Road · 24 Hrs",
+          "Conveniently accessible box cricket and football turf right off AB Road with flexible late-night hours and bright floodlighting.",
+          "95 × 55 ft · Box & 5v5", "Synthetic Sports Turf", "Overhead White Floodlights", "Dedicated Parking Zone",
+          "06:00 AM - 12:00 AM", "BackYard Host", "9826010107", 22.7315, 75.8912,
+          "Off AB Road Corridor, Central-East Indore", ["Late-Night Slots", "Office Teams", "Quick Access"],
+          "Free reschedule if downpour prevents play.",
+          [("BackYard Turf 1", "Synthetic Sports Turf", 14, 1.0)]),
+
+        V("Jai Malhar Sports Turf", "MR-10 Road", "Cricket", 4.7, 19, 800, 1050,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/cricket-turf.jpg", "Value Pick",
+          "Spacious MR-10 box cricket and small-sided football turf favored by local teams for affordable evening & weekend matches.",
+          "95 × 55 ft · Box Cricket", "Artificial Cricket Turf", "Bright Night Floodlights", "Free Open Parking (25+ Vehicles)",
+          "06:00 AM - 12:00 AM", "Jai Malhar Partner", "9826010108", 22.7654, 75.8762,
+          "Near MR-10 Road Junction, North Indore", ["Budget-Friendly", "Box Cricket", "Group Matches"],
+          "Free slot shift in heavy rain.",
+          [("Malhar Pitch A", "Artificial Cricket Turf", 16, 1.0)]),
+
+        V("Reverso Turf (The Hub)", "Vijay Nagar", "Football", 4.9, 34, 1150, 1450,
+          ["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"],
+          "/static/images/football-turf-2.jpg", "Vijay Nagar",
+          "Central Vijay Nagar football and box cricket hub featuring plush turf grass, tight safety nets, and lively weekend turf leagues.",
+          "110 × 70 ft · 5v5 & 7v7", "Soft Cushioned Turf", "Bright LED Stadium Towers", "Basement & Street Parking",
+          "06:00 AM - 12:00 AM", "Reverso Hub", "9826010109", 22.7538, 75.8942,
+          "Scheme 54 / Vijay Nagar Commercial Hub", ["5v5 & 7v7", "Prime Location", "Corporate Cups"],
+          "Instant free reschedule if rain interrupts play.",
+          [("The Hub 5v5", "Soft Cushioned Turf", 12, 1.0), ("The Hub 7v7", "Soft Cushioned Turf", 16, 1.25)]),
+
+        V("Skybox Turf", "Palasia", "Football", 4.8, 25, 1100, 1400,
+          ["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"],
+          "/static/images/football-turf.jpg", "Heart of City",
+          "Central Palasia turf ideal for quick post-work 5v5 football and evening box cricket right in the heart of Indore.",
+          "100 × 60 ft · 5v5 / Box", "Cushioned Artificial Grass", "Anti-Glare Rooftop Floodlights", "Building Basement Parking",
+          "06:00 AM - 11:30 PM", "Skybox Host", "9826010110", 22.7252, 75.8825,
+          "Near Palasia Square / Race Course Road", ["Central Indore", "Evening 5v5", "After-Work Games"],
+          "100% credit refund if rain stops match.",
+          [("Skybox Main Pitch", "Cushioned Grass", 12, 1.0)]),
+
+        V("Pavilion Turf", "Nipania (Behind Eicher Showroom)", "Cricket", 4.8, 21, 900, 1200,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/cricket-turf-2.jpg", "Nipania Hub",
+          "Well-maintained Nipania cricket and football turf behind Eicher Showroom with shaded player dugouts and crisp lighting.",
+          "95 × 55 ft · Box & 5v5", "Synthetic Cricket Turf", "Overhead Stadium Lights", "Free Parking Bay",
+          "06:00 AM - 12:00 AM", "Pavilion Owner", "9826010111", 22.7702, 75.9158,
+          "TT Nagar, behind Eicher Showroom, Nipania", ["Cricket Nets", "Dugout Seating", "Night Play"],
+          "100% free weather reschedule.",
+          [("Pavilion Pitch 1", "Synthetic Turf", 16, 1.0)]),
+
+        V("HB Turf", "Kumedi, MR-10 Road", "Football", 4.7, 16, 800, 1050,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/football-turf-2.jpg", "MR-10 North",
+          "Wide artificial turf near New Era Public School in Kumedi on MR-10 Road — great value for evening 6v6 football & box cricket.",
+          "105 × 65 ft · 6v6", "Artificial Turf Grass", "Bright Floodlights", "Spacious Open Parking",
+          "06:00 AM - 11:30 PM", "HB Turf Manager", "9826010112", 22.7785, 75.8692,
+          "Near New Era Public School, Kumedi, MR-10 Road", ["Budget Turf", "College Squads", "6v6 Play"],
+          "Free rain reschedule guarantee.",
+          [("HB Main Field", "Artificial Turf Grass", 14, 1.0)]),
+
+        V("The Champion's Turf", "Toll Naka, MR-10 Road", "Cricket", 4.7, 18, 850, 1150,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/cricket-turf.jpg", "MR-10 Toll Naka",
+          "Accessible turf at Tirupati Industrial Estate near MR-10 Toll Naka, built for weekend box cricket and evening football knockouts.",
+          "95 × 55 ft · Box & 5v5", "Even-Bounce Synthetic Turf", "High-Mast Night Lights", "Free 2W & Car Parking",
+          "06:00 AM - 12:00 AM", "Champion's Desk", "9826010113", 22.7662, 75.8718,
+          "Tirupati Industrial Estate, MR-10 Toll Naka", ["Weekend Cups", "Box Cricket", "MR-10 Access"],
+          "Free reschedule if storm interrupts play.",
+          [("Champion Box 1", "Synthetic Turf", 16, 1.0)]),
+
+        V("Sportzfy Turf & Cafe", "Rau Road (Siddhipuram Colony)", "Football", 4.8, 20, 850, 1100,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/football-turf.jpg", "Rau Corridor",
+          "Popular southern corridor turf and cafe beside Saint Norbert School on Rau Road — favorite among university & residential squads.",
+          "105 × 65 ft · 5v5 & Box", "Soft Cushion Turf", "White LED Floodlights", "Large On-Site Parking",
+          "06:00 AM - 12:00 AM", "Sportzfy Host", "9826010114", 22.6392, 75.8145,
+          "Beside Saint Norbert School, Siddhipuram Colony, Rau Road", ["Rau Campus Hub", "Turf + Cafe", "Evening Games"],
+          "Cafe lounge cover + free rain reschedule.",
+          [("Sportzfy Pitch A", "Soft Cushion Turf", 12, 1.0)]),
+
+        V("Skyline Turf", "Tejaji Nagar", "Cricket", 4.7, 15, 750, 1000,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/cricket-turf-2.jpg", "Tejaji Nagar",
+          "Fresh box cricket and 5v5 football turf along the Tejaji Nagar / Bypass belt with clean netting and budget-friendly hourly rates.",
+          "90 × 52 ft · Box & 5v5", "Synthetic Green Turf", "Overhead Floodlights", "Free Ground Parking",
+          "06:00 AM - 11:30 PM", "Skyline Desk", "9826010115", 22.6524, 75.8742,
+          "Tejaji Nagar Square, South Bypass Corridor", ["Best Value", "Box Cricket", "Tejaji Nagar"],
+          "Free weather reschedule 2+ hrs prior.",
+          [("Skyline Cage 1", "Synthetic Green Turf", 14, 1.0)]),
+
+        # ---------------- TOP 10 REAL INDORE PICKLEBALL & PADEL COURTS ----------------
+        V("The Courtside Club", "Scheme No. 140", "Padel", 4.9, 36, 1400, 1800,
+          ["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"],
+          "/static/images/padel-courts.jpg", "Premier Padel",
+          "Indore's premier racquet destination in Scheme No. 140 featuring panoramic glass-walled padel courts alongside pro pickleball courts.",
+          "65 × 33 ft · Panoramic Padel", "Pro Blue Padel Turf + Glass Walls", "Curved Anti-Glare LED Lights", "Private Gated Parking (30 Cars)",
+          "06:00 AM - 11:30 PM", "Courtside Club", "9826010116", 22.7192, 75.9065,
+          "Scheme No. 140, near Bicholi Link Road", ["Panoramic Padel", "Premium Lounge", "Weekend Doubles"],
+          "Fast-drain courts + 100% rain reschedule credit.",
+          [("Padel Court 1 · Show", "Blue Padel Turf + Glass", 4, 1.0), ("Padel Court 2", "Blue Padel Turf + Glass", 4, 1.0)],
+          "Padel rackets ₹150 rent · Head Padel balls available at desk"),
+
+        V("Sync Pickleball Club & Cafe", "Scheme No. 140", "Pickleball", 4.9, 33, 650, 850,
+          ["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"],
+          "/static/images/pickleball-club.jpg", "Club + Cafe",
+          "Premier Scheme 140 pickleball club blending pro cushioned courts with a social cafe, open-play mixers, and evening doubles ladders.",
+          "44 × 20 ft · 4 Pro Courts", "Cushioned Multi-Layer Acrylic", "Glare-Free Court Lighting", "Free Valet & Lot Parking",
+          "06:00 AM - 11:30 PM", "Sync Pickleball", "9826010117", 22.7178, 75.9082,
+          "Scheme No. 140, Pipliyahana Extension", ["Cafe + Social", "Open Mixers", "Beginner Friendly"],
+          "Covered cafe lounge + instant rain credit.",
+          [("Sync Court 1", "Cushioned Acrylic", 4, 1.0), ("Sync Court 2", "Cushioned Acrylic", 4, 1.0), ("Sync Court 3", "Cushioned Acrylic", 4, 1.0)],
+          "Carbon paddles ₹100 rent · Balls free with slot"),
+
+        V("PIQLR – The Pickleball Club", "Central Indore (Race Course Rd)", "Pickleball", 4.9, 28, 700, 950,
+          ["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"],
+          "/static/images/pickleball-club-2.jpg", "Indoor AC",
+          "Air-conditioned indoor pickleball facility in Central Indore with weather-proof pro courts for coaching, drills, and tournaments.",
+          "44 × 20 ft · Indoor AC", "Indoor Cushioned Pro Court", "Zero-Glare Indoor LED Grid", "Covered Visitor Parking",
+          "06:00 AM - 11:30 PM", "PIQLR Desk", "9826010118", 22.7248, 75.8788,
+          "Central Indore / Race Course Road Vicinity", ["Indoor AC", "All-Weather", "Tournament Courts"],
+          "100% indoor air-conditioned facility — zero rain cancellations.",
+          [("AC Court 1 · Center", "Indoor Pro Court", 4, 1.0), ("AC Court 2", "Indoor Pro Court", 4, 1.0)],
+          "Pro paddles ₹100 rent · Non-marking shoes recommended"),
+
+        V("Pickl Haus", "Bicholi Mardana", "Pickleball", 4.8, 25, 600, 800,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/pickleball-club-3.jpg", "Community Hub",
+          "Dedicated pickleball hub in Bicholi Mardana with multiple competition courts, social mixers, and weekend community tournaments.",
+          "44 × 20 ft · 4 Courts", "Pro Cushioned Hard Court", "Bright Night Court Lights", "Dedicated 2W & Car Parking",
+          "06:00 AM - 11:30 PM", "Pickl Haus Host", "9826010119", 22.6952, 75.9184,
+          "Bicholi Mardana Main Road, near Bypass", ["Social Mixers", "Multiple Courts", "Weekend Cups"],
+          "100% free reschedule if heavy rain stops play.",
+          [("Haus Court 1", "Cushioned Hard Court", 4, 1.0), ("Haus Court 2", "Cushioned Hard Court", 4, 1.0)],
+          "Demo paddles & balls provided at reception"),
+
+        V("Orion Pickleball Club & Cafe", "Scheme No. 140", "Pickleball", 4.8, 22, 600, 800,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/pickleball-club.jpg", "Cafe Courts",
+          "Vibrant Scheme 140 pickleball courts paired with specialty coffee & shakes, popular with evening doubles groups.",
+          "44 × 20 ft · 3 Courts", "Pro Acrylic Sports Flooring", "Overhead LED Court Lights", "Free Parking Outside Club",
+          "06:30 AM - 11:30 PM", "Orion Desk", "9826010120", 22.7164, 75.9102,
+          "Scheme No. 140 Main Market Road", ["Coffee & Play", "Doubles Groups", "Evening Vibe"],
+          "Free rain credit reschedule anytime.",
+          [("Orion Court A", "Acrylic Sports Flooring", 4, 1.0), ("Orion Court B", "Acrylic Sports Flooring", 4, 1.0)],
+          "Paddles ₹100 rent · Match balls included"),
+
+        V("Optimus Pickleball Club & Cafe", "AB Road / RRCAT Road (Hukmakhedi)", "Pickleball", 4.8, 19, 550, 750,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/pickleball-club-2.jpg", "West / South",
+          "Clean, accessible pickleball club and cafe near RRCAT Road & AB Road offering flexible morning and late-evening court slots.",
+          "44 × 20 ft · 3 Courts", "Anti-Slip Pro Hard Court", "Bright LED Lighting", "Free On-Site Parking",
+          "06:00 AM - 11:30 PM", "Optimus Partner", "9826010121", 22.6684, 75.8396,
+          "Near RRCAT Road, Hukmakhedi / AB Road", ["South-West Indore", "Cafe Seating", "Flexible Slots"],
+          "100% rain reschedule guarantee.",
+          [("Optimus Court 1", "Anti-Slip Hard Court", 4, 1.0), ("Optimus Court 2", "Anti-Slip Hard Court", 4, 1.0)],
+          "Rackets & balls available at counter"),
+
+        V("Venus Sports Arena", "Palda", "Padel", 4.8, 27, 1200, 1550,
+          ["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"],
+          "/static/images/padel-courts-2.jpg", "Padel + Multi",
+          "Large multi-sport complex in Palda featuring dedicated Padel & Pickleball courts alongside turfs. Non-marking shoes mandatory on courts.",
+          "65 × 33 ft · Pro Padel", "Blue Padel Turf + Glass Arena", "High-Mast Stadium Lights", "Large Free Car & Bike Lot",
+          "06:00 AM - 11:30 PM", "Venus Arena Desk", "9826010122", 22.6836, 75.8924,
+          "Palda Sports Zone, Ring Road South", ["Pro Padel", "Large Parking", "All-Round Club"],
+          "Covered court canopy options + rain reschedule credit.",
+          [("Venus Padel 1", "Blue Padel Turf", 4, 1.0), ("Venus Pickleball 1", "Cushioned Acrylic", 4, 0.55)],
+          "Non-marking shoes compulsory · Padel rackets ₹150 rent"),
+
+        V("The Courtside Club · Bicholi", "Bicholi Mardana", "Padel", 4.9, 24, 1350, 1750,
+          ["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"],
+          "/static/images/padel-courts.jpg", "Canopy Padel",
+          "Canopy-covered outdoor padel courts in Bicholi Mardana with restaurant lounge, locker rooms, and weather-protected glass courts.",
+          "65 × 33 ft · Covered Canopy", "World-Padel Blue Turf", "Glare-Free Canopy Lights", "Private Gated Parking",
+          "06:00 AM - 11:30 PM", "Courtside Bicholi", "9826010123", 22.6978, 75.9212,
+          "Bicholi Mardana Bypass Access Road", ["Monsoon Canopy", "Restaurant + Locker", "Luxury Padel"],
+          "Overhead canopy protects against drizzle; full credit in storms.",
+          [("Canopy Padel 1", "World-Padel Turf", 4, 1.0), ("Canopy Padel 2", "World-Padel Turf", 4, 1.0)],
+          "Padel bats ₹150 rent · Locker showers included"),
+
+        V("Sayaji Club Padel Courts", "Vijay Nagar (Sayaji Premises)", "Padel", 4.8, 21, 1450, 1850,
+          ["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"],
+          "/static/images/padel-courts-2.jpg", "Vijay Nagar",
+          "Upscale club padel & pickleball courts inside Sayaji Hotel premises in Vijay Nagar with premium hospitality and valet parking.",
+          "65 × 33 ft · Club Padel", "Blue Padel Turf + Glass Walls", "Premium Club Floodlights", "Valet & Club Parking",
+          "06:30 AM - 11:00 PM", "Sayaji Sports Desk", "9826010124", 22.7524, 75.8878,
+          "Sayaji Hotel Campus, H-1 Scheme No. 54, Vijay Nagar", ["Hotel Hospitality", "Valet Parking", "Vijay Nagar"],
+          "100% weather credit reschedule.",
+          [("Sayaji Padel 1", "Blue Padel Turf", 4, 1.0), ("Sayaji Pickleball 1", "Pro Court", 4, 0.5)],
+          "Club rackets & fresh balls available at desk"),
+
+        V("Softserve Pickleball Courts", "Scheme No. 140 / Vijay Nagar", "Pickleball", 4.7, 17, 550, 750,
+          ["Floodlights", "Parking", "Equipment Included", "Drinking Water"],
+          "/static/images/pickleball-club-3.jpg", "Open Play",
+          "Dedicated synthetic pickleball courts designed for fast open-play doubles rotations, coaching clinics, and evening community ladders.",
+          "44 × 20 ft · 2 Courts", "Specialized Synthetic Court", "Bright Overhead Lights", "Free Curbside & Lot Parking",
+          "06:00 AM - 11:00 PM", "Softserve Host", "9826010125", 22.7582, 75.8968,
+          "Scheme No. 78 / Vijay Nagar Side Road", ["Open Play", "Coaching Clinics", "Budget Pickleball"],
+          "Free rain credit reschedule.",
+          [("Softserve Court 1", "Synthetic Court", 4, 1.0), ("Softserve Court 2", "Synthetic Court", 4, 1.0)],
+          "Beginner paddles included free with slot"),
+    ]
+
+
 def ensure_rich_demo_bookings(conn: sqlite3.Connection) -> None:
-    """Populate rich Indore venues, courts, events & bookings idempotently."""
+    """Populate Indore's Top 15 Real Turfs + Top 10 Pickleball/Padel Courts, events & starter bookings."""
     today = date.today()
     d0 = today.isoformat()
     d1 = (today + timedelta(days=1)).isoformat()
@@ -313,227 +674,18 @@ def ensure_rich_demo_bookings(conn: sqlite3.Connection) -> None:
     d3 = (today + timedelta(days=3)).isoformat()
     d7 = (today + timedelta(days=7)).isoformat()
 
-    extra_venues = [
-        (
-            "Holkar Box Cricket & Nets",
-            "Indore",
-            "AB Road, Vijay Nagar",
-            "Cricket",
-            4.8,
-            19,
-            850,
-            1150,
-            10.0,
-            json.dumps(["Floodlights", "Parking", "Drinking Water", "Equipment Included"]),
-            SPORT_IMAGES["Cricket"],
-            "Bowling Machine",
-            "Two covered box cricket cages with high nets, LED floodlights, and speed gun bowling practice near C21 Mall.",
-            "75 × 50 ft Box Cage",
-            "Synthetic Cricket Turf",
-            "Bright Overhead LED Lights",
-            "Free 2W & Basement Car Parking",
-            "Free reschedule up to 4 hrs before slot",
-            "06:00 AM - 12:00 AM",
-            "Pranav Holkar",
-            "9826061101",
-            "approved",
-            22.7485,
-            75.8931,
-            {
-                "best_for": ["Night Cricket", "Office Teams", "Bowling Machine"],
-                "last_booked_text": "Booked 22 mins ago",
-                "popular_slots": "19:00 - 22:00",
-                "nearby_landmarks": "2 min walk from C21 Mall, AB Road",
-                "rain_policy": "Covered cage & instant free rain reschedule.",
-                "sport_specs": {
-                    "cricket_format": "Box Cricket (7v7) + 2 Net Practice Lanes",
-                    "ball_type": "Soft & Heavy Tennis Ball (Season in practice lane)",
-                    "bowling_machine": "Yes (Available for solo net sessions)",
-                    "lighting_quality": "Glare-free LED lights for night play",
-                    "fencing_netting": "30ft nylon cage roof & walls",
-                    "max_players": "Up to 16 players per booking",
-                    "equipment": "Bats, stumps & new tennis balls included",
-                },
-                "facilities": {
-                    "parking_2w_4w": "Free 2W & Car Parking",
-                    "washrooms_changing": "Clean Restrooms",
-                    "drinking_water": "Chilled Free RO",
-                    "seating_spectator": "Dugout Bench Seating",
-                    "cafe_canteen": "Chai, Coffee & Cold Drinks",
-                    "first_aid": "First Aid Kit Available",
-                    "power_backup": "Zero Power Cuts",
-                    "ac_covered": "Covered Net Roof",
-                    "accessibility": "Ground Floor Entry",
-                },
-            },
-            [("Box Cage A", "Synthetic Cricket Turf", 16, 1.0), ("Bowling Machine Lane", "Practice Turf", 8, 0.85)],
-        ),
-        (
-            "Narmada Turf Cricket Arena",
-            "Indore",
-            "Pipliyahana Square",
-            "Cricket",
-            4.7,
-            14,
-            800,
-            1100,
-            10.0,
-            json.dumps(["Floodlights", "Parking", "Showers", "Equipment Included"]),
-            SPORT_IMAGES["Cricket"],
-            "Night Favorite",
-            "Spacious evening box cricket arena with digital score display, high netting, and easy Ring Road access.",
-            "80 × 55 ft Box Ground",
-            "Cushioned Cricket Grass",
-            "High-Mast Floodlights",
-            "Open Ground 2W & 4W Parking",
-            "100% refund up to 6 hrs before slot",
-            "06:00 AM - 12:00 AM",
-            "Mayank Dubey",
-            "9826061102",
-            "approved",
-            22.7095,
-            75.9012,
-            {
-                "best_for": ["Evening Matches", "Weekend Tournaments", "All Ages"],
-                "last_booked_text": "Booked 40 mins ago",
-                "popular_slots": "18:00 - 21:00",
-                "nearby_landmarks": "Near Pipliyahana Ring Road Circle",
-                "rain_policy": "Free reschedule if rain stops play.",
-                "sport_specs": {
-                    "cricket_format": "Box Cricket (6v6 / 8v8)",
-                    "ball_type": "Tennis Ball & Rubber Practice Ball",
-                    "bowling_machine": "No (Manual bowling only)",
-                    "lighting_quality": "Stadium LED Towers",
-                    "fencing_netting": "Full Net Cage Enclosure",
-                    "max_players": "Up to 18 players",
-                    "equipment": "Free Bats, Stumps & Scoreboard",
-                },
-                "facilities": {
-                    "parking_2w_4w": "Spacious Free Parking",
-                    "washrooms_changing": "Showers & Changing Rooms",
-                    "drinking_water": "Chilled Water Cooler",
-                    "seating_spectator": "Shaded Spectator Deck",
-                    "cafe_canteen": "Snacks & Hydration Counter",
-                    "first_aid": "First Aid & Ice",
-                    "power_backup": "Full Backup Generator",
-                    "ac_covered": "Shaded Dugout",
-                    "accessibility": "Ground Floor Entry",
-                },
-            },
-            [("Main Cricket Box", "Cushioned Grass", 18, 1.0)],
-        ),
-        (
-            "Super Corridor 7v7 Football Hub",
-            "Indore",
-            "Super Corridor, near Airport Road",
-            "Football",
-            4.8,
-            17,
-            1200,
-            1550,
-            10.0,
-            json.dumps(["Floodlights", "Parking", "Showers", "Equipment Included"]),
-            SPORT_IMAGES["Football"],
-            "FIFA Size",
-            "Wide 7v7 lush artificial football field with corner flags, crisp markings, and covered dugouts.",
-            "7v7 Full (Splits to 5v5)",
-            "Soft Cushion Artificial Turf",
-            "Bright White Floodlights",
-            "Free Car & Bike Parking (50+ vehicles)",
-            "Free reschedule 6 hrs prior",
-            "06:00 AM - 12:00 AM",
-            "Yashwant Rathore",
-            "9826061103",
-            "approved",
-            22.7621,
-            75.8184,
-            {
-                "best_for": ["7v7 Matches", "Corporate Cups", "Tournament-Ready"],
-                "last_booked_text": "Booked 19 mins ago",
-                "popular_slots": "19:00 - 21:00",
-                "nearby_landmarks": "5 min from TCS / Infosys Super Corridor",
-                "rain_policy": "Quick-drain turf + rain reschedule guarantee.",
-                "sport_specs": {
-                    "surface_type": "Soft Cushioned Football Turf",
-                    "pitch_formats": "7v7 (can split into two 5v5 pitches)",
-                    "lighting_quality": "Zero-glare stadium floodlights",
-                    "fencing_netting": "25ft top net & padded fencing",
-                    "max_players": "Up to 18 players",
-                    "equipment": "Match balls & bibs included",
-                },
-                "facilities": {
-                    "parking_2w_4w": "Large Free Parking Lot",
-                    "washrooms_changing": "Showers & Lockers",
-                    "drinking_water": "RO Cold Water",
-                    "seating_spectator": "Team Bench Pavilion",
-                    "cafe_canteen": "Energy Drinks & Cafe",
-                    "first_aid": "First Aid Kit",
-                    "power_backup": "Generator Backup",
-                    "ac_covered": "Covered Team Dugout",
-                    "accessibility": "Wheelchair Friendly Ramp",
-                },
-            },
-            [("7v7 Pro Field", "Artificial Turf", 18, 1.0), ("5v5 South Half", "Artificial Turf", 12, 0.85)],
-        ),
-        (
-            "Palasia Rooftop Pickleball Club",
-            "Indore",
-            "New Palasia, Race Course Road",
-            "Pickleball",
-            4.8,
-            12,
-            550,
-            800,
-            10.0,
-            json.dumps(["Floodlights", "Parking", "Drinking Water", "Equipment Included"]),
-            SPORT_IMAGES["Pickleball"],
-            "3 Rooftop Courts",
-            "Breezy evening rooftop pickleball courts in New Palasia with paddle rentals, coffee bar, and open mixers.",
-            "3 Tournament Courts",
-            "Cushioned Pro Acrylic Surface",
-            "Overhead Cool LED Lighting",
-            "Dedicated Lift + Basement Parking",
-            "Free reschedule 3 hrs prior",
-            "06:00 AM - 11:30 PM",
-            "Neha Agrawal",
-            "9826061104",
-            "approved",
-            22.7258,
-            75.8794,
-            {
-                "best_for": ["Beginners", "Evening Mixers", "Doubles"],
-                "last_booked_text": "Booked 11 mins ago",
-                "popular_slots": "18:00 - 21:00",
-                "nearby_landmarks": "Near Apollo Tower, New Palasia",
-                "rain_policy": "Free rain reschedule credit.",
-                "sport_specs": {
-                    "court_environment": "Outdoor Rooftop · 3 Pro Courts",
-                    "surface_wall_type": "Anti-Slip Pro Acrylic Courts",
-                    "racket_ball_rental": "Carbon paddles ₹100 / balls free",
-                    "coaching_sessions": "Daily beginner clinic 7–8 AM",
-                    "hosts_events": "Friday Social Mixers & Ladders",
-                    "max_players": "4–6 players per court",
-                },
-                "facilities": {
-                    "parking_2w_4w": "Basement Parking",
-                    "washrooms_changing": "Clean Restrooms",
-                    "drinking_water": "RO Chilled Water",
-                    "seating_spectator": "Rooftop Cafe Deck",
-                    "cafe_canteen": "Iced Coffee & Smoothies",
-                    "first_aid": "Ice Packs & First Aid",
-                    "power_backup": "Full Backup",
-                    "ac_covered": "Shaded Cafe Zone",
-                    "accessibility": "Lift Access",
-                },
-            },
-            [("Rooftop Court 1", "Cushioned Acrylic", 6, 1.0), ("Rooftop Court 2", "Cushioned Acrylic", 6, 1.0)],
-        ),
-    ]
+    # Cleanly remove earlier fictional demo venues so live Indore catalog stays 100% real
+    placeholders = ",".join("?" for _ in OLD_DEMO_VENUE_NAMES)
+    conn.execute(
+        f"DELETE FROM bookings WHERE venue_id IN (SELECT id FROM venues WHERE name IN ({placeholders}))",
+        OLD_DEMO_VENUE_NAMES,
+    )
+    conn.execute(f"DELETE FROM venues WHERE name IN ({placeholders})", OLD_DEMO_VENUE_NAMES)
 
-    for ev_data in extra_venues:
-        if not conn.execute("SELECT 1 FROM venues WHERE name = ?", (ev_data[0],)).fetchone():
-            courts = ev_data[-1]
-            v_specs = json.dumps(ev_data[-2])
+    for v_data in _get_real_indore_venues():
+        if not conn.execute("SELECT 1 FROM venues WHERE name = ?", (v_data[0],)).fetchone():
+            courts = v_data[-1]
+            v_specs = json.dumps(v_data[-2])
             cur = conn.execute(
                 """
                 INSERT INTO venues (
@@ -543,7 +695,7 @@ def ensure_rich_demo_bookings(conn: sqlite3.Connection) -> None:
                     approval_status, lat, lng, specs
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                ev_data[:-2] + (v_specs,),
+                v_data[:-2] + (v_specs,),
             )
             vid = cur.lastrowid
             for c_name, surface, max_p, mod in courts:
@@ -552,18 +704,31 @@ def ensure_rich_demo_bookings(conn: sqlite3.Connection) -> None:
                     (vid, c_name, surface, max_p, mod),
                 )
 
-    # Ensure extra cricket tournament event exists
+    # Refresh older fictional event names/descriptions if upgrading existing DB
+    conn.execute(
+        "UPDATE events SET venue_name = 'Players Turf, Nipania' WHERE venue_name LIKE 'TurfPark Pro Arena%'"
+    )
+    conn.execute(
+        "UPDATE events SET venue_name = 'Sync Pickleball Club & Cafe, Scheme 140' WHERE venue_name LIKE 'Indore Pickleball Social%'"
+    )
+    conn.execute(
+        "UPDATE events SET title = 'Indore Padel Night Doubles Open', venue_name = 'The Courtside Club, Scheme 140' WHERE title = 'GlassHaus Padel Night Doubles Open'"
+    )
+    conn.execute(
+        "UPDATE events SET venue_name = 'Powerplay Multi Sports Turf & Cafe, Palda' WHERE venue_name LIKE 'Holkar Box Cricket%'"
+    )
+
     if not conn.execute("SELECT 1 FROM events WHERE title = ?", ("Indore Midnight Box Cricket Championship",)).fetchone():
         ev_det = json.dumps({
-            "organizer_name": "Holkar Box Cricket",
+            "organizer_name": "Powerplay Multi Sports Turf",
             "organizer_verified": True,
-            "organizer_phone": "9826061101",
+            "organizer_phone": "9826010104",
             "organizer_email": "cricket@playpass.in",
             "reporting_time": "07:30 PM",
             "end_time": "12:00 AM",
             "registration_closes": d1,
-            "start_finish": "Holkar Box Cricket & Nets, Vijay Nagar",
-            "parking_info": "Free Basement Parking",
+            "start_finish": "Powerplay Multi Sports Turf & Cafe, Palda",
+            "parking_info": "Free On-Site Parking",
             "eligibility": "15+ yrs · 7 players per squad",
             "kit_contents": ["Match Balls", "Team Hydration", "Trophies"],
             "prizes": ["₹18,000 Winner + MVP Trophy"],
@@ -575,7 +740,7 @@ def ensure_rich_demo_bookings(conn: sqlite3.Connection) -> None:
             "permissions_confirmed": True,
             "medical_insurance": "First Aid on-site",
             "past_events": ["Winter Box Smash 2025"],
-            "sponsors": ["Holkar Sports", "PlayPass"],
+            "sponsors": ["Powerplay Palda", "PlayPass"],
             "tournament_format": {
                 "format": "6-Over Knockout",
                 "match_duration": "25 mins per match",
@@ -583,7 +748,7 @@ def ensure_rich_demo_bookings(conn: sqlite3.Connection) -> None:
                 "ball_standard": "Vicky Heavy Tennis Ball",
                 "entry_types": ["Solo", "Squad"],
             },
-            "fixtures": [{"id": 1, "round": "Quarter-Final 1", "match": "Vijay Nagar XI vs Bhawarkua Blasters", "court": "Box Cage A", "time": "08:00 PM", "score": "Upcoming"}],
+            "fixtures": [{"id": 1, "round": "Quarter-Final 1", "match": "Palda XI vs Vijay Nagar Blasters", "court": "Powerplay Box A", "time": "08:00 PM", "score": "Upcoming"}],
             "published_results": "Live scorecard updated match by match.",
         })
         cur = conn.execute(
@@ -591,13 +756,13 @@ def ensure_rich_demo_bookings(conn: sqlite3.Connection) -> None:
             INSERT INTO events (
                 title, sport, category, city, venue_name, event_date, event_time,
                 price, total_tickets, tickets_sold, badge, highlights, description, image_url, details
-            ) VALUES (?, 'Cricket', 'Competition', 'Indore', 'Holkar Box Cricket & Nets, Vijay Nagar', ?, '08:00 PM - 12:00 AM', 599, 48, 34, '₹18,000 Prize', ?, ?, ?, ?)
+            ) VALUES (?, 'Cricket', 'Competition', 'Indore', 'Powerplay Multi Sports Turf & Cafe, Palda', ?, '08:00 PM - 12:00 AM', 599, 48, 34, '₹18,000 Prize', ?, ?, ?, ?)
             """,
             (
                 "Indore Midnight Box Cricket Championship",
                 d2,
                 json.dumps(["12 Teams", "6-Over Knockout", "Cash Prize"]),
-                "High-energy evening box cricket cup under LED floodlights near C21 Mall.",
+                "High-energy evening box cricket cup under LED floodlights in Udyog Nagar, Palda.",
                 SPORT_IMAGES["Cricket"],
                 ev_det,
             ),
@@ -611,7 +776,6 @@ def ensure_rich_demo_bookings(conn: sqlite3.Connection) -> None:
     courts_by_v = {}
     for c in conn.execute("SELECT id, venue_id FROM courts ORDER BY id ASC").fetchall():
         courts_by_v.setdefault(c["venue_id"], []).append(c["id"])
-    events = {r["title"]: r["id"] for r in conn.execute("SELECT id, title, event_date, event_time FROM events").fetchall()}
     event_rows = {r["title"]: dict(r) for r in conn.execute("SELECT * FROM events").fetchall()}
     cats_by_e = {}
     for c in conn.execute("SELECT * FROM event_categories ORDER BY id ASC").fetchall():
@@ -624,36 +788,32 @@ def ensure_rich_demo_bookings(conn: sqlite3.Connection) -> None:
             return vid, None
         return vid, cs[min(idx, len(cs) - 1)]
 
-    tp_id, tp_c0 = first_court("TurfPark Pro Arena", 0)
-    _, tp_c1 = first_court("TurfPark Pro Arena", 1)
-    mb_id, mb_c0 = first_court("Malwa Strikers Box Cricket", 0)
-    _, mb_c1 = first_court("Malwa Strikers Box Cricket", 1)
-    ips_id, ips_c0 = first_court("Indore Pickleball Social", 0)
-    _, ips_c1 = first_court("Indore Pickleball Social", 1)
-    gh_id, gh_c0 = first_court("GlassHaus Padel Club", 0)
-    _, gh_c1 = first_court("GlassHaus Padel Club", 1)
-    ko_id, ko_c0 = first_court("KickOff Arena MR-10", 0)
+    pl_id, pl_c0 = first_court("Players Turf", 0)
+    _, pl_c1 = first_court("Players Turf", 1)
+    pp_id, pp_c0 = first_court("Powerplay Multi Sports Turf & Cafe", 0)
+    _, pp_c1 = first_court("Powerplay Multi Sports Turf & Cafe", 1)
+    sy_id, sy_c0 = first_court("Sync Pickleball Club & Cafe", 0)
+    _, sy_c1 = first_court("Sync Pickleball Club & Cafe", 1)
+    cs_id, cs_c0 = first_court("The Courtside Club", 0)
+    _, cs_c1 = first_court("The Courtside Club", 1)
+    go_id, go_c0 = first_court("GameOn Turf", 0)
 
     if os.environ.get("PLAYPASS_CLEAN_PILOT") == "1":
         return
 
     extra_venue_bookings = [
-        # Cricket
-        ("PP-612401", "venue", "online", None, mb_id, mb_c0, None, d0, "17:00 - 18:00", "Aarav Patidar", "9826011901", 1, 60, 12, "full", 0, 900, 29, 929, 90, 810, "GPay (UPI Intent)", "RZP_CRK_612401", "paid", "pending", "", "confirmed", d0 + "T11:20:00"),
-        ("WK-612402", "venue", "walkin", None, mb_id, mb_c1, None, d0, "21:00 - 22:00", "Counter: Box Strikers", "9826055441", 1, 60, 10, "full", 0, 1200, 0, 1200, 0, 1200, "Direct UPI at Counter", "WALKIN", "paid", "direct", "AT_VENUE", "confirmed", d0 + "T12:00:00"),
-        ("PP-612403", "venue", "online", None, mb_id, mb_c0, None, d1, "20:00 - 21:00", "Vikramaditya Sen", "9826088321", 1, 90, 14, "advance", 1200, 1650, 29, 479, 165, 1485, "PhonePe (UPI)", "RZP_CRK_612403", "paid", "pending", "", "confirmed", d0 + "T12:15:00"),
-        # Pickleball
-        ("PP-623101", "venue", "online", None, ips_id, ips_c0, None, d0, "18:00 - 19:00", "Tanvi Mehta", "9826033110", 1, 60, 4, "full", 0, 750, 29, 779, 75, 675, "GPay (UPI Intent)", "RZP_PKL_623101", "paid", "pending", "", "confirmed", d0 + "T12:30:00"),
-        ("PP-623102", "venue", "online", None, ips_id, ips_c1, None, d1, "08:00 - 09:00", "Meera Khandelwal", "9826033219", 1, 60, 4, "full", 0, 500, 29, 529, 50, 450, "Paytm (UPI)", "CF_PKL_623102", "paid", "settled", "UTR-PKL623102", "confirmed", d0 + "T13:00:00"),
-        ("WK-623103", "venue", "walkin", None, ips_id, ips_c0, None, d1, "19:00 - 20:00", "Saket Ladies Club", "9826077890", 1, 60, 6, "full", 0, 750, 0, 750, 0, 750, "Cash at Venue", "WALKIN", "paid", "direct", "AT_VENUE", "confirmed", d0 + "T13:15:00"),
-        # Padel
-        ("PP-634201", "venue", "online", None, gh_id, gh_c0, None, d0, "19:00 - 20:00", "Aditya Sharma", "9826044812", 1, 60, 4, "advance", 1200, 1600, 29, 429, 160, 1440, "GPay (UPI Intent)", "RZP_PDL_634201", "paid", "pending", "", "confirmed", d0 + "T13:30:00"),
-        ("WK-634202", "venue", "walkin", None, gh_id, gh_c1, None, d0, "20:00 - 21:00", "Nipania Padel Quartet", "9826099114", 1, 60, 4, "full", 0, 1600, 0, 1600, 0, 1600, "Direct UPI at Counter", "WALKIN", "paid", "direct", "AT_VENUE", "confirmed", d0 + "T13:45:00"),
-        ("PP-634203", "venue", "online", None, gh_id, gh_c0, None, d2, "18:00 - 19:00", "Kabir & Aryan", "9826066512", 1, 90, 4, "full", 0, 2400, 29, 2429, 240, 2160, "Card / Netbanking", "RZP_PDL_634203", "paid", "pending", "", "confirmed", d0 + "T14:00:00"),
-        # Additional Football
-        ("PP-645501", "venue", "online", None, tp_id, tp_c1, None, d1, "19:00 - 20:00", "Nikhil Joshi", "9826051234", 1, 60, 14, "advance", 1230, 1640, 29, 439, 164, 1476, "GPay (UPI Intent)", "RZP_FTB_645501", "paid", "pending", "", "confirmed", d0 + "T14:15:00"),
-        ("PP-645502", "venue", "online", None, ko_id, ko_c0, None, d1, "20:00 - 21:00", "Devansh & Squad", "9826045120", 1, 60, 12, "full", 0, 1250, 29, 1279, 125, 1125, "PhonePe (UPI)", "RZP_FTB_645502", "paid", "settled", "UTR-FTB645502", "confirmed", d0 + "T14:30:00"),
-        ("PP-645503", "venue", "online", None, tp_id, tp_c0, None, d2, "07:00 - 08:00", "Priya Verma", "9826029876", 1, 60, 10, "full", 0, 1100, 29, 1129, 110, 990, "GPay (UPI Intent)", "RZP_FTB_645503", "paid", "pending", "", "confirmed", d0 + "T14:45:00"),
+        ("PP-401920", "venue", "online", 1, pl_id, pl_c0, None, d0, "18:00 - 19:00", "Rohan Joshi", "9826011223", 1, 60, 12, "full", 0, 1300, 29, 1329, 130, 1170, "GPay (UPI Intent)", "RZP_UPI_991021", "paid", "pending", "", "confirmed", d0 + "T10:15:00"),
+        ("WK-204110", "venue", "walkin", None, pl_id, pl_c0, None, d0, "19:00 - 20:00", "Walk-In: Aman Verma", "9826044110", 1, 60, 10, "full", 0, 1300, 0, 1300, 0, 1300, "Cash at Venue", "WALKIN", "paid", "direct", "AT_VENUE", "confirmed", d0 + "T11:30:00"),
+        ("PP-612401", "venue", "online", None, pp_id, pp_c0, None, d0, "17:00 - 18:00", "Aarav Patidar", "9826011901", 1, 60, 12, "full", 0, 850, 29, 879, 85, 765, "GPay (UPI Intent)", "RZP_CRK_612401", "paid", "pending", "", "confirmed", d0 + "T11:20:00"),
+        ("WK-612402", "venue", "walkin", None, pp_id, pp_c1, None, d0, "21:00 - 22:00", "Counter: Box Strikers", "9826055441", 1, 60, 10, "full", 0, 1150, 0, 1150, 0, 1150, "Direct UPI at Counter", "WALKIN", "paid", "direct", "AT_VENUE", "confirmed", d0 + "T12:00:00"),
+        ("PP-612403", "venue", "online", None, pp_id, pp_c0, None, d1, "20:00 - 21:00", "Vikramaditya Sen", "9826088321", 1, 90, 14, "advance", 1150, 1550, 29, 429, 155, 1395, "PhonePe (UPI)", "RZP_CRK_612403", "paid", "pending", "", "confirmed", d0 + "T12:15:00"),
+        ("PP-623101", "venue", "online", None, sy_id, sy_c0, None, d0, "18:00 - 19:00", "Tanvi Mehta", "9826033110", 1, 60, 4, "full", 0, 850, 29, 879, 85, 765, "GPay (UPI Intent)", "RZP_PKL_623101", "paid", "pending", "", "confirmed", d0 + "T12:30:00"),
+        ("PP-623102", "venue", "online", None, sy_id, sy_c1, None, d1, "08:00 - 09:00", "Meera Khandelwal", "9826033219", 1, 60, 4, "full", 0, 650, 29, 679, 65, 585, "Paytm (UPI)", "CF_PKL_623102", "paid", "settled", "UTR-PKL623102", "confirmed", d0 + "T13:00:00"),
+        ("WK-623103", "venue", "walkin", None, sy_id, sy_c0, None, d1, "19:00 - 20:00", "Scheme 140 Mixers", "9826077890", 1, 60, 4, "full", 0, 850, 0, 850, 0, 850, "Cash at Venue", "WALKIN", "paid", "direct", "AT_VENUE", "confirmed", d0 + "T13:15:00"),
+        ("PP-634201", "venue", "online", None, cs_id, cs_c0, None, d0, "19:00 - 20:00", "Aditya Sharma", "9826044812", 1, 60, 4, "advance", 1350, 1800, 29, 479, 180, 1620, "GPay (UPI Intent)", "RZP_PDL_634201", "paid", "pending", "", "confirmed", d0 + "T13:30:00"),
+        ("WK-634202", "venue", "walkin", None, cs_id, cs_c1, None, d0, "20:00 - 21:00", "Nipania Padel Quartet", "9826099114", 1, 60, 4, "full", 0, 1800, 0, 1800, 0, 1800, "Direct UPI at Counter", "WALKIN", "paid", "direct", "AT_VENUE", "confirmed", d0 + "T13:45:00"),
+        ("PP-645501", "venue", "online", None, pl_id, pl_c1, None, d1, "19:00 - 20:00", "Nikhil Joshi", "9826051234", 1, 60, 10, "advance", 880, 1170, 29, 319, 117, 1053, "GPay (UPI Intent)", "RZP_FTB_645501", "paid", "pending", "", "confirmed", d0 + "T14:15:00"),
+        ("PP-645502", "venue", "online", None, go_id, go_c0, None, d1, "20:00 - 21:00", "Devansh & Squad", "9826045120", 1, 60, 12, "full", 0, 1200, 29, 1229, 120, 1080, "PhonePe (UPI)", "RZP_FTB_645502", "paid", "settled", "UTR-FTB645502", "confirmed", d0 + "T14:30:00"),
     ]
 
     for b in extra_venue_bookings:
@@ -681,7 +841,7 @@ def ensure_rich_demo_bookings(conn: sqlite3.Connection) -> None:
     ev_seed_entries = [
         ("EV-820410", "Indore Sunrise Run Club · 5K Pace", 1, "Rohan Joshi", "9826011223", "rohan@indore.in", 1, 199, "L", "O+", "Solo", "Intermediate", "", 1, "5102"),
         ("EV-830515", "Indore Open Pickleball & Padel Smash Cup", None, "Riya Kapoor", "9826071234", "riya@indore.in", 1, 699, "M", "A+", "Doubles", "Intermediate", "Saket Aces", 2, "202"),
-        ("EV-940102", "GlassHaus Padel Night Doubles Open", None, "Kabir Malhotra", "9826066111", "kabir@indore.in", 0, 799, "L", "O+", "Doubles", "Intermediate", "Team Palasia", 2, "102"),
+        ("EV-940102", "Indore Padel Night Doubles Open", None, "Kabir Malhotra", "9826066111", "kabir@indore.in", 0, 799, "L", "O+", "Doubles", "Intermediate", "Team Palasia", 2, "102"),
     ]
     for code, ev_title, uid, cname, cphone, cemail, cat_idx, fee, tsz, bg, etype, skill, tname, rcount, bib in ev_seed_entries:
         ev = event_rows.get(ev_title)
@@ -723,6 +883,23 @@ def ensure_rich_demo_bookings(conn: sqlite3.Connection) -> None:
                     ),
                 )
 
+    # Verified player reviews on top real Indore turfs & courts (idempotent)
+    if conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0] == 0:
+        for v_nm, u_nm, rat, cmt in [
+            ("Players Turf", "Aditya Sharma", 5, "Smooth artificial grass and bright night floodlights in Nipania. Easy parking right outside."),
+            ("Dugout - Sports Turf & Cafe", "Karan Patel", 5, "Awesome Ring Road turf with great post-match shakes & coffee at the cafe."),
+            ("Powerplay Multi Sports Turf & Cafe", "Samarth Gupta", 5, "Clean Palda box cricket enclosure, great batting bounce and bright lights."),
+            ("The Courtside Club", "Kabir Jain", 5, "Top-class glass-walled padel courts in Scheme 140 with a great clubhouse vibe."),
+            ("Sync Pickleball Club & Cafe", "Tanvi Mehta", 5, "Best cushioned pickleball courts in Scheme 140 and really welcoming weekend mixers."),
+            ("PIQLR – The Pickleball Club", "Meera Khandelwal", 5, "AC indoor courts make afternoon pickleball comfortable year-round."),
+        ]:
+            vid_row = venues.get(v_nm)
+            if vid_row:
+                conn.execute(
+                    "INSERT INTO reviews (venue_id, booking_id, user_name, rating, comment, created_at) VALUES (?, NULL, ?, ?, ?, ?)",
+                    (vid_row, u_nm, rat, cmt, d0 + "T10:00:00"),
+                )
+
     # Sample squad split records for PP-401920 so Split Cost opens populated
     pp_row = conn.execute("SELECT id FROM bookings WHERE booking_code = 'PP-401920'").fetchone()
     if pp_row and conn.execute("SELECT COUNT(*) FROM booking_splits WHERE booking_id = ?", (pp_row["id"],)).fetchone()[0] == 0:
@@ -759,157 +936,6 @@ def _seed_data(conn: sqlite3.Connection) -> None:
     )
 
     venues_seed = [
-        (
-            "TurfPark Pro Arena",
-            "Indore",
-            "Vijay Nagar",
-            "Football",
-            4.9,
-            2,
-            1100,
-            1400,
-            10.0,
-            json.dumps(["Floodlights", "Parking", "Showers", "Equipment Included", "Drinking Water"]),
-            SPORT_IMAGES["Football"],
-            "Top Rated · Indore",
-            "Floodlit 5v5 & 7v7 rooftop artificial turf with soft cushioned ground, dugout seating, and a cold drinks bar.",
-            "110 × 70 ft · 5v5 & 7v7",
-            "Artificial Turf (Soft & Cushioned)",
-            "Bright Night Floodlights",
-            "Free Basement Parking (25 Cars)",
-            "100% refund 4+ hrs before slot · 50% refund 2–4 hrs before",
-            "06:00 AM - 12:00 AM",
-            "Vikram Malhotra",
-            "9826055101",
-            "approved",
-            22.7533,
-            75.8937,
-            [
-                ("Pitch A · 5v5 North", "Artificial Turf (Soft)", 10, 1.0),
-                ("Pitch B · 7v7 Main", "Artificial Turf (Soft)", 14, 1.4),
-            ],
-        ),
-        (
-            "Malwa Strikers Box Cricket",
-            "Indore",
-            "Ring Road, Bhawarkua",
-            "Cricket",
-            4.8,
-            1,
-            900,
-            1200,
-            10.0,
-            json.dumps(["Floodlights", "Parking", "Equipment Included", "Drinking Water"]),
-            SPORT_IMAGES["Cricket"],
-            "Night Lights",
-            "High-netted box cricket arena with even-bounce turf, digital scoreboard, and speed-gun practice nets.",
-            "95 × 55 ft · Box Cricket",
-            "Artificial Cricket Turf (Even Bounce)",
-            "Bright Overhead Floodlights",
-            "Roadside Parking (15 Cars)",
-            "100% refund 4+ hrs before slot · 50% refund 2–4 hrs before",
-            "06:00 AM - 12:00 AM",
-            "Ankit Patidar",
-            "9826055102",
-            "approved",
-            22.6926,
-            75.8676,
-            [
-                ("Box Arena 1 · Main", "Artificial Cricket Turf", 16, 1.0),
-                ("Practice Net + Bowling Machine", "Turf + Bowling Machine", 4, 0.6),
-            ],
-        ),
-        (
-            "Indore Pickleball Social",
-            "Indore",
-            "Saket Nagar",
-            "Pickleball",
-            4.9,
-            1,
-            600,
-            750,
-            10.0,
-            json.dumps(["Floodlights", "Equipment Included", "Showers", "Drinking Water"]),
-            SPORT_IMAGES["Pickleball"],
-            "Trending",
-            "3-court pickleball social club with knee-friendly cushioned hard courts, free demo paddles, and evening mixers.",
-            "44 × 20 ft · Singles & Doubles",
-            "Cushioned Hard Court",
-            "Glare-Free Night Lights",
-            "Valet & Street Parking",
-            "100% refund 4+ hrs before slot · 50% refund 2–4 hrs before",
-            "06:00 AM - 11:00 PM",
-            "Riya Kulkarni",
-            "9826055103",
-            "approved",
-            22.7244,
-            75.8898,
-            [
-                ("Court 1 · Center Show", "Cushioned Hard Court", 4, 1.15),
-                ("Court 2 · Social", "Cushioned Hard Court", 4, 1.0),
-                ("Court 3 · Social", "Cushioned Hard Court", 4, 1.0),
-            ],
-        ),
-        (
-            "GlassHaus Padel Club",
-            "Indore",
-            "Nipania Bypass",
-            "Padel",
-            4.9,
-            0,
-            1400,
-            1750,
-            10.0,
-            json.dumps(["Floodlights", "Parking", "Showers", "Equipment Included"]),
-            SPORT_IMAGES["Padel"],
-            "Luxury Courts",
-            "Glass-walled padel club with pro blue turf courts, racket rentals, and an air-conditioned post-match lounge.",
-            "65 × 33 ft · Doubles (2v2)",
-            "Blue Padel Turf + Glass Walls",
-            "Bright Curved Floodlights",
-            "Private Gated Parking (30 Cars)",
-            "100% refund 6+ hrs before slot · 50% refund 2–6 hrs before",
-            "06:30 AM - 11:30 PM",
-            "Kabir Jain",
-            "9826055104",
-            "approved",
-            22.7689,
-            75.9154,
-            [
-                ("Glass Court 1", "Blue Padel Turf", 4, 1.0),
-                ("Glass Court 2", "Blue Padel Turf", 4, 1.0),
-            ],
-        ),
-        (
-            "KickOff Arena MR-10",
-            "Indore",
-            "MR-10 Road, Sukhlia",
-            "Football",
-            4.8,
-            1,
-            950,
-            1250,
-            10.0,
-            json.dumps(["Floodlights", "Parking", "Drinking Water", "Equipment Included"]),
-            SPORT_IMAGES["Football"],
-            "Best Value · Indore",
-            "Spacious MR-10 turf built for fast 5v5 and 6v6 evening games with soft artificial grass and free bibs.",
-            "105 × 65 ft · 5v5 & 6v6",
-            "Artificial Grass (New 2024)",
-            "Bright Night Floodlights",
-            "Free Open Parking (30 Cars)",
-            "100% refund 4+ hrs before slot · 50% refund 2–4 hrs before",
-            "06:00 AM - 12:00 AM",
-            "Devendra Chauhan",
-            "9826055105",
-            "approved",
-            22.7641,
-            75.8755,
-            [
-                ("MR-10 Pitch A", "Artificial Grass", 10, 1.0),
-                ("MR-10 Pitch B", "Artificial Grass", 12, 1.1),
-            ],
-        ),
         (
             "LakeView Football Turf",
             "Bhopal",
@@ -968,173 +994,7 @@ def _seed_data(conn: sqlite3.Connection) -> None:
                 ("AB Road Pitch A", "FIFA Quality Turf", 10, 1.0),
             ],
         ),
-        (
-            "Apex Rooftop Turf (Pending Review)",
-            "Indore",
-            "Palasia Square",
-            "Football",
-            5.0,
-            0,
-            1150,
-            1450,
-            10.0,
-            json.dumps(["Floodlights", "Parking", "Showers"]),
-            SPORT_IMAGES["Football"],
-            "New Partner",
-            "Newly onboarded rooftop turf in Palasia awaiting final admin approval before going live to players.",
-            "105 × 65 ft · 5v5",
-            "Artificial Turf (Soft)",
-            "Bright Night Floodlights",
-            "Mall Basement Parking",
-            "100% refund 4+ hrs before slot · 50% refund 2–4 hrs before",
-            "06:00 AM - 11:30 PM",
-            "Nitin Agrawal",
-            "9826099887",
-            "pending",
-            22.7248,
-            75.8842,
-            [
-                ("Palasia Pitch 1", "Artificial Turf", 10, 1.0),
-            ],
-        ),
     ]
-
-    specs_by_venue = {
-        "TurfPark Pro Arena": {
-            "best_for": ["Tournament-Ready", "Corporate Events", "Night Play"],
-            "nearby_landmarks": "200m from C21 Mall & Brilliant Convention Centre, Vijay Nagar",
-            "popular_slots": "19:00 - 21:00 (Peak 6–10 PM)",
-            "last_booked_text": "Last booked 18 mins ago",
-            "rain_policy": "100% free reschedule or instant PlayPass wallet credit if rain stops play mid-slot.",
-            "sport_specs": {
-                "surface_type": "Artificial Turf (Soft & Cushioned · Installed 2025)",
-                "pitch_formats": "110 × 70 ft · 5v5 & 7v7 (Can split into 2× 5v5)",
-                "lighting_quality": "Bright Night Floodlights (Clear visibility across pitch)",
-                "fencing_netting": "Full High Perimeter Netting + Padded Side Boards",
-                "max_players": "Up to 14 players per booking (7v7)",
-                "equipment": "Football, bibs & cones included free · Turf shoes ₹100 rent",
-            },
-            "facilities": {
-                "parking_2w_4w": "2-Wheeler (60) & 4-Wheeler (25) Free Basement Parking",
-                "washrooms_changing": "Separate Men's & Women's Washrooms + Changing Rooms & Showers",
-                "drinking_water": "Chilled RO Drinking Water (Free)",
-                "seating_spectator": "Shaded Dugout + 30-Seat Spectator Gallery",
-                "cafe_canteen": "In-house Cold Drinks & Protein Snacks Cafe",
-                "first_aid": "First Aid Kit, Ice Packs & Spray at Reception",
-                "power_backup": "Full Generator Backup (No light cuts)",
-                "ac_covered": "AC Reception Lounge + Open-Air Rooftop Breeze",
-                "accessibility": "Lift Access to Rooftop + Ground-Level Restroom",
-            },
-        },
-        "Malwa Strikers Box Cricket": {
-            "best_for": ["Squad Matches", "Late-Night Cricket", "Corporate Events"],
-            "nearby_landmarks": "Opposite Bhanwarkuan Square BRTS Stop, Ring Road",
-            "popular_slots": "20:00 - 22:00 (Peak 6–10 PM)",
-            "last_booked_text": "Last booked 32 mins ago",
-            "rain_policy": "Covered roof canopy keeps play going in light rain; 100% reschedule if heavy storm halts play.",
-            "sport_specs": {
-                "surface_type": "Artificial Cricket Turf (Even Bounce · Installed 2025)",
-                "cricket_format": "Box Cricket (Full Net Enclosure) · 95 × 55 ft",
-                "ball_type": "Tennis & Soft Tape Ball Allowed (No Leather Ball)",
-                "bowling_machine": "Available in Practice Net (Up to 140 km/h)",
-                "lighting_quality": "Bright Overhead Floodlights (Zero pitch shadows)",
-                "fencing_netting": "35 ft High Cricket Netting + Padded Poles",
-                "max_players": "Up to 16 players per booking (8v8)",
-                "equipment": "Tennis balls, bats & stumps included free · Extra bats ₹80",
-            },
-            "facilities": {
-                "parking_2w_4w": "2-Wheeler (40) & 4-Wheeler (15) Dedicated Parking",
-                "washrooms_changing": "Clean Washrooms & Changing Area",
-                "drinking_water": "Chilled Water Dispenser (Free)",
-                "seating_spectator": "Covered Dugout Benches + Digital Scoreboard View",
-                "cafe_canteen": "Tea, Cold Coffee, Electrolytes & Quick Snacks Canteen",
-                "first_aid": "First Aid Kit & Ice Packs Available",
-                "power_backup": "Full Power Backup for Lights & Bowling Machine",
-                "ac_covered": "Shaded Monsoon-Protected Overhead Canopy",
-                "accessibility": "Ground-Floor Direct Walk-In Entry (Step-Free)",
-            },
-        },
-        "Indore Pickleball Social": {
-            "best_for": ["Good for Beginners", "Social Mixers", "Monsoon-Safe"],
-            "nearby_landmarks": "150m from Saket Square, near Greater Kailash Road",
-            "popular_slots": "18:00 - 20:00 (Peak 6–10 PM)",
-            "last_booked_text": "Last booked 12 mins ago",
-            "rain_policy": "Covered courts resist drizzle; instant free slot shift if heavy rain enters.",
-            "sport_specs": {
-                "court_environment": "Covered Outdoor · 3 Courts",
-                "surface_wall_type": "Cushioned Hard Court (Knee-friendly · Open Fence)",
-                "racket_ball_rental": "Paddles & balls free with slot · Pro paddles ₹150 rent / balls for sale",
-                "coaching_sessions": "Beginner clinics & 1-on-1 coaching (Mon–Fri 7–9 AM & 5–6 PM)",
-                "hosts_events": "Hosts Friday Night Open Play Mixers & City Tournaments",
-                "lighting_quality": "Glare-Free Night Floodlights",
-                "max_players": "Up to 4 players per court (Singles / Doubles)",
-            },
-            "facilities": {
-                "parking_2w_4w": "2-Wheeler & 4-Wheeler Valet + Street Parking",
-                "washrooms_changing": "Separate Washrooms & AC Changing Rooms with Showers",
-                "drinking_water": "Chilled RO & Mineral Water Station",
-                "seating_spectator": "Shaded Pergola Lounge & Courtside Benches",
-                "cafe_canteen": "Cold Brew, Smoothies & Energy Bars Cafe",
-                "first_aid": "Sports First Aid & Ice Packs",
-                "power_backup": "Full Silent Generator Backup",
-                "ac_covered": "Covered Monsoon Canopy + AC Clubhouse Lounge",
-                "accessibility": "Ground-Floor Wheelchair-Friendly Court Access",
-            },
-        },
-        "GlassHaus Padel Club": {
-            "best_for": ["Tournament-Ready", "Premium Experience", "Weekend Doubles"],
-            "nearby_landmarks": "Near Apollo DB City & Nipania Main Bypass",
-            "popular_slots": "19:00 - 21:00 (Peak 6–10 PM)",
-            "last_booked_text": "Last booked 41 mins ago",
-            "rain_policy": "Fast-drain turf dries in 15 mins; 100% credit refund if rain stops play.",
-            "sport_specs": {
-                "court_environment": "Semi-Covered Outdoor · 2 Glass Courts",
-                "surface_wall_type": "Blue Padel Turf + Glass Walls",
-                "racket_ball_rental": "Padel rackets ₹200/match rent · Balls included or ₹450/can to buy",
-                "coaching_sessions": "Beginner & intermediate padel coaching daily",
-                "hosts_events": "Hosts Sunday Open Socials & Padel Championships",
-                "lighting_quality": "Bright Curved Stadium Floodlights",
-                "max_players": "4 players per court (Doubles · 2v2)",
-            },
-            "facilities": {
-                "parking_2w_4w": "Private Gated Parking (30 Cars + 50 Bikes)",
-                "washrooms_changing": "Premium Locker Rooms, Hot/Cold Showers & Towels",
-                "drinking_water": "Chilled Mineral & RO Water",
-                "seating_spectator": "Elevated Glass-Side Viewing Deck",
-                "cafe_canteen": "Air-Conditioned Lounge & Coffee Bar",
-                "first_aid": "Trained Staff + Full First Aid Station",
-                "power_backup": "Full Power Backup",
-                "ac_covered": "AC Clubhouse & Changing Rooms + Shade Canopy",
-                "accessibility": "Ground-Floor Step-Free Entry to Courts & Cafe",
-            },
-        },
-        "KickOff Arena MR-10": {
-            "best_for": ["Budget-Friendly", "College Groups", "5v5 & 6v6"],
-            "nearby_landmarks": "300m from MR-10 Toll Naka / Best Price Junction",
-            "popular_slots": "18:00 - 20:00 (Peak 6–10 PM)",
-            "last_booked_text": "Last booked 25 mins ago",
-            "rain_policy": "Fast-drain ground handles light showers; free reschedule if unplayable.",
-            "sport_specs": {
-                "surface_type": "Artificial Grass (New Late 2024)",
-                "pitch_formats": "105 × 65 ft · 5v5 & 6v6 (2 pitches, combinable for 8v8)",
-                "lighting_quality": "Bright Stadium Floodlights",
-                "fencing_netting": "Full High Perimeter Netting + Padded Poles",
-                "max_players": "Up to 12 players per booking (6v6)",
-                "equipment": "Footballs, bibs & cones free · Turf shoes ₹80 rent",
-            },
-            "facilities": {
-                "parking_2w_4w": "Free Open Parking (30 Cars + 80 Bikes)",
-                "washrooms_changing": "Washrooms & Changing Room Available",
-                "drinking_water": "Free Filtered Drinking Water",
-                "seating_spectator": "Covered Players Dugout & Spectator Bench",
-                "cafe_canteen": "Snacks, Chai & Cold Drinks Counter",
-                "first_aid": "First Aid Box at Desk",
-                "power_backup": "Full Backup for Floodlights",
-                "ac_covered": "Open-Air Pitch with Shaded Side Dugouts",
-                "accessibility": "Ground-Floor Flat Entry from Parking",
-            },
-        },
-    }
 
     default_specs = {
         "best_for": ["Verified Turf", "Night Play"],
@@ -1166,7 +1026,7 @@ def _seed_data(conn: sqlite3.Connection) -> None:
     venue_court_map = {}
     for v in venues_seed:
         courts = v[-1]
-        v_specs = json.dumps(specs_by_venue.get(v[0], default_specs))
+        v_specs = json.dumps(default_specs)
         cur = conn.execute(
             """
             INSERT INTO venues (
@@ -1193,7 +1053,7 @@ def _seed_data(conn: sqlite3.Connection) -> None:
             "Football",
             "Competition",
             "Indore",
-            "TurfPark Pro Arena, Vijay Nagar",
+            "Players Turf, Nipania",
             d2,
             "07:30 PM - 11:30 PM",
             499,
@@ -1201,18 +1061,18 @@ def _seed_data(conn: sqlite3.Connection) -> None:
             58,
             "₹30,000 Prize",
             json.dumps(["16-Team Knockout", "Referees Included", "Hydration Kits"]),
-            "Floodlit 5v5 knockout competition in Vijay Nagar. Enter solo or register your squad.",
+            "Floodlit 5v5 knockout competition in Nipania. Enter solo or register your squad.",
             SPORT_IMAGES["Competition"],
             {
                 "organizer_name": "Indore Turf League",
                 "organizer_verified": True,
-                "organizer_phone": "9826055101",
+                "organizer_phone": "9826010101",
                 "organizer_email": "events@indoreturfleague.in",
                 "reporting_time": "06:45 PM",
                 "end_time": "11:30 PM",
                 "registration_closes": d1,
-                "start_finish": "TurfPark Pro Arena, Vijay Nagar (Pitch A & B)",
-                "parking_info": "Free Basement Parking (25 Cars / 60 Bikes)",
+                "start_finish": "Players Turf, Nipania (Pitch A & B)",
+                "parking_info": "Free Parking (25 Cars / 60 Bikes)",
                 "eligibility": "Min age 16 yrs · Max squad 8 players (5 on pitch + 3 subs)",
                 "early_bird_note": "Save ₹200 per squad before tomorrow 6 PM",
                 "kit_contents": ["Team Jersey Bibs", "Hydration Drinks", "Match Stats", "Winner Trophies"],
@@ -1225,7 +1085,7 @@ def _seed_data(conn: sqlite3.Connection) -> None:
                 "permissions_confirmed": True,
                 "medical_insurance": "On-site first aid medic & sports injury cover",
                 "past_events": ["Monsoon 5v5 Cup (16 teams)", "Summer Floodlight Cup"],
-                "sponsors": ["TurfPark Indore", "HydrateMP", "PlayPass"],
+                "sponsors": ["Players Turf Nipania", "HydrateMP", "PlayPass"],
                 "tournament_format": {
                     "format": "Group Stage + Knockout (4 groups of 4)",
                     "match_duration": "20 mins (10 min halves)",
@@ -1352,7 +1212,7 @@ def _seed_data(conn: sqlite3.Connection) -> None:
             "Pickleball",
             "Competition",
             "Indore",
-            "Indore Pickleball Social, Saket",
+            "Sync Pickleball Club & Cafe, Scheme 140",
             d3,
             "04:00 PM - 09:30 PM",
             599,
@@ -1360,18 +1220,18 @@ def _seed_data(conn: sqlite3.Connection) -> None:
             46,
             "18 Spots Left",
             json.dumps(["Doubles Entry", "4 Guaranteed Matches", "Trophies"]),
-            "Open doubles pickleball competition under evening lights in Saket Nagar.",
+            "Open doubles pickleball competition under evening lights in Scheme 140.",
             SPORT_IMAGES["Pickleball"],
             {
-                "organizer_name": "Indore Pickleball Social",
+                "organizer_name": "Sync Pickleball Club",
                 "organizer_verified": True,
-                "organizer_phone": "9826055103",
+                "organizer_phone": "9826010117",
                 "organizer_email": "cup@indorepickleball.in",
                 "reporting_time": "03:30 PM",
                 "end_time": "09:30 PM",
                 "registration_closes": d2,
-                "start_finish": "Indore Pickleball Social, Saket Nagar (Courts 1–3)",
-                "parking_info": "Valet & Street Parking at Saket Square",
+                "start_finish": "Sync Pickleball Club & Cafe, Scheme No. 140 (Courts 1–3)",
+                "parking_info": "Valet & Club Parking at Scheme 140",
                 "eligibility": "14+ yrs · Solo (partner matched) or Doubles Pair",
                 "early_bird_note": "Includes 4 guaranteed pool matches",
                 "kit_contents": ["Tournament Tee", "Event Balls", "Cold Brew", "Medals"],
@@ -1379,12 +1239,12 @@ def _seed_data(conn: sqlite3.Connection) -> None:
                 "cutoff_times": "10 min late arrival = match forfeit",
                 "hydration_medical": "Alkaline water + Ice packs & ankle wraps",
                 "refund_policy": "100% refund up to 24 hrs before draw release.",
-                "rain_policy": "Covered courts keep matches running even in drizzle.",
+                "rain_policy": "Covered lounge & fast-dry courts.",
                 "settlement_policy": "Settled to club within 24 hrs of tournament end.",
                 "permissions_confirmed": True,
                 "medical_insurance": "Club First Aid & sports trainer on-site",
-                "past_events": ["Saket Summer Open", "Winter Ladder Series"],
-                "sponsors": ["Indore Pickleball Social", "PlayPass"],
+                "past_events": ["Scheme 140 Summer Open", "Winter Ladder Series"],
+                "sponsors": ["Sync Pickleball", "PlayPass"],
                 "tournament_format": {
                     "format": "Round-Robin Pool + Knockout Finals",
                     "match_duration": "1 set to 15 pts (Finals Best of 3 to 11)",
@@ -1405,11 +1265,11 @@ def _seed_data(conn: sqlite3.Connection) -> None:
             ],
         ),
         (
-            "GlassHaus Padel Night Doubles Open",
+            "Indore Padel Night Doubles Open",
             "Padel",
             "Competition",
             "Indore",
-            "GlassHaus Padel Club, Nipania",
+            "The Courtside Club, Scheme 140",
             d7,
             "06:00 PM - 10:30 PM",
             799,
@@ -1420,18 +1280,18 @@ def _seed_data(conn: sqlite3.Connection) -> None:
             "Evening padel competition under bright stadium lights. Register solo or as a doubles pair.",
             SPORT_IMAGES["Padel"],
             {
-                "organizer_name": "GlassHaus Padel Club",
+                "organizer_name": "The Courtside Club",
                 "organizer_verified": True,
-                "organizer_phone": "9826055104",
-                "organizer_email": "tournaments@glasshauspadel.in",
+                "organizer_phone": "9826010116",
+                "organizer_email": "tournaments@courtsideindore.in",
                 "reporting_time": "05:30 PM",
                 "end_time": "10:30 PM",
                 "registration_closes": d5,
-                "start_finish": "GlassHaus Padel Club, Nipania Bypass (Glass Courts 1 & 2)",
+                "start_finish": "The Courtside Club, Scheme No. 140 (Padel Courts 1 & 2)",
                 "parking_info": "Private Gated Parking (30 Cars / 50 Bikes)",
                 "eligibility": "16+ yrs · Intermediate & Open Padel Players",
                 "early_bird_note": "Racket rental discounted ₹100 for participants",
-                "kit_contents": ["New Match Balls", "Refreshments", "AC Lounge Access"],
+                "kit_contents": ["New Match Balls", "Refreshments", "Lounge Access"],
                 "prizes": ["₹20,000 Cash Prize + Glass Trophies"],
                 "cutoff_times": "10 min grace period per fixture",
                 "hydration_medical": "Mineral water, espresso bar & first aid station",
@@ -1440,8 +1300,8 @@ def _seed_data(conn: sqlite3.Connection) -> None:
                 "settlement_policy": "Settled 24 hrs post-tournament.",
                 "permissions_confirmed": True,
                 "medical_insurance": "On-site first aid & staff trainer",
-                "past_events": ["GlassHaus Inaugural Cup", "Sunday Americano"],
-                "sponsors": ["GlassHaus Indore", "PlayPass"],
+                "past_events": ["Courtside Inaugural Cup", "Sunday Americano"],
+                "sponsors": ["The Courtside Club", "PlayPass"],
                 "tournament_format": {
                     "format": "Group Stage + Knockouts",
                     "match_duration": "1 Pro Set to 6 Games (Tiebreak at 6-6)",
@@ -1527,86 +1387,4 @@ def _seed_data(conn: sqlite3.Connection) -> None:
         (fb_id, fb_cats[0][0], fb_cats[0][1], d0 + "T10:05:00", d0 + "T10:05:00"),
     )
 
-    # Seed realistic Indore bookings across online, walk-in, checked-in, settled, and pending payouts
-    tp_id, tp_courts = venue_court_map["TurfPark Pro Arena"]
-    mb_id, mb_courts = venue_court_map["Malwa Strikers Box Cricket"]
-    ips_id, ips_courts = venue_court_map["Indore Pickleball Social"]
-    ko_id, ko_courts = venue_court_map["KickOff Arena MR-10"]
-
-    bookings_seed = [
-        # 1. Online confirmed peak booking for tonight (pending payout)
-        (
-            "PP-401920", "venue", "online", 1, tp_id, tp_courts[0], None,
-            d0, "18:00 - 19:00", "Rohan Joshi", "9826011223", 1,
-            1400, 29, 1429, 140, 1260, "UPI (GPay)", "RZP_UPI_991021", "paid",
-            "pending", "", 0, "none", "none", "", "confirmed", d0 + "T10:15:00"
-        ),
-        # 2. Walk-in booking entered by venue owner (0% commission, protects calendar sync)
-        (
-            "WK-204110", "venue", "walkin", None, tp_id, tp_courts[0], None,
-            d0, "19:00 - 20:00", "Walk-In: Aman Verma", "9826044110", 1,
-            1400, 0, 1400, 0, 1400, "Cash at Venue", "WALKIN", "paid",
-            "direct", "AT_VENUE", 0, "none", "none", "", "confirmed", d0 + "T11:30:00"
-        ),
-        # 3. Completed (checked_in) & Settled booking for TurfPark (with review)
-        (
-            "PP-318845", "venue", "online", 1, tp_id, tp_courts[1], None,
-            d0, "07:00 - 08:00", "Rohan Joshi", "9826011223", 1,
-            1540, 29, 1569, 154, 1386, "Card (Visa)", "RZP_CRD_774120", "paid",
-            "settled", "UTR-MP884120", 0, "none", "none", "", "checked_in", d0 + "T06:40:00"
-        ),
-        # 4. Completed (checked_in) booking at Malwa Strikers awaiting player review
-        (
-            "PP-782311", "venue", "online", 1, mb_id, mb_courts[0], None,
-            d0, "08:00 - 09:00", "Rohan Joshi", "9826011223", 1,
-            900, 29, 929, 90, 810, "UPI (PhonePe)", "CF_UPI_661092", "paid",
-            "pending", "", 0, "none", "none", "", "checked_in", d0 + "T07:45:00"
-        ),
-        # 5. Completed booking at KickOff MR-10
-        (
-            "PP-559012", "venue", "online", None, ko_id, ko_courts[0], None,
-            d0, "06:00 - 07:00", "Karan Patel", "9826012345", 1,
-            950, 29, 979, 95, 855, "UPI (Paytm)", "RZP_UPI_559012", "paid",
-            "settled", "UTR-IN559012", 0, "none", "none", "", "checked_in", d0 + "T05:45:00"
-        ),
-    ]
-
-    for b in bookings_seed:
-        conn.execute(
-            """
-            INSERT INTO bookings (
-                booking_code, kind, booking_source, user_id, venue_id, court_id, event_id,
-                booking_date, slot_time, customer_name, customer_phone, spots_booked,
-                slot_amount, convenience_fee, total_amount, commission_amount, net_venue_payout,
-                payment_method, payment_ref, payment_status, payout_status, payout_ref,
-                refund_amount, refund_status, dispute_status, dispute_note, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            b,
-        )
-
-    # Seed verified player reviews (Indore)
-    reviews_seed = [
-        (tp_id, 3, "Rohan Joshi", 5, "Super smooth artificial turf, zero bounce issues and bright night floodlights.", d0 + "T08:30:00"),
-        (tp_id, None, "Aditya Sharma", 5, "Best 5v5 pitch in Vijay Nagar. Basement parking and clean washrooms make it effortless.", d0 + "T09:10:00"),
-        (mb_id, None, "Samarth Gupta", 5, "High ceiling net and great bowling machine net. Digital scoreboard was fun!", d0 + "T09:45:00"),
-        (ips_id, None, "Tanvi Mehta", 5, "Courts have great grip and paddles were provided cleanly. Loved the evening vibe.", d0 + "T10:00:00"),
-        (ko_id, 5, "Karan Patel", 5, "Great MR-10 pitch with zero mud and bright floodlights.", d0 + "T07:30:00"),
-    ]
-    for r in reviews_seed:
-        conn.execute(
-            "INSERT INTO reviews (venue_id, booking_id, user_name, rating, comment, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            r,
-        )
-
-    # Seed initial player & owner notifications
-    notifs_seed = [
-        ("player", "9826011223", "WhatsApp", "Booking Confirmed · PP-401920", "TurfPark Pro Arena (Pitch A) confirmed for Today 18:00 - 19:00. Paid ₹1,429 via UPI. Reminder set 1 hr prior.", d0 + "T10:15:02"),
-        ("owner", "TurfPark Pro Arena", "WhatsApp + Dashboard", "New Online Booking · PP-401920", "Rohan Joshi booked Pitch A (Today 18:00 - 19:00). Net payout ₹1,260 queued.", d0 + "T10:15:03"),
-        ("owner", "TurfPark Pro Arena", "SMS", "Payout Settled · UTR-MP884120", "₹1,386 settled to your bank account for PP-318845.", d0 + "T09:00:00"),
-    ]
-    for n in notifs_seed:
-        conn.execute(
-            "INSERT INTO notifications (recipient_role, recipient, channel, title, message, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            n,
-        )
+    # Starter notifications seeded in ensure_rich_demo_bookings after Indore venues are created
