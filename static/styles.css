@@ -861,7 +861,7 @@ textarea {
 }
 
 .swipe-hint {
-  display: inline-flex;
+  display: none;
   align-items: center;
   gap: 3px;
   font-size: 0.7rem;
@@ -901,12 +901,9 @@ textarea {
   gap: 8px;
   overflow-x: auto;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   max-width: 100%;
-  padding-right: 18px;
   scrollbar-width: thin;
-  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
-  mask-image: linear-gradient(to right, #000 88%, transparent 100%);
 }
 
 .date-cards-strip::-webkit-scrollbar,
@@ -3584,6 +3581,18 @@ html[data-theme="dark"] .leaflet-map-host .leaflet-control-attribution {
   .schedule-studio {
     padding: 10px 12px;
     gap: 8px;
+  }
+
+  .swipe-hint {
+    display: inline-flex;
+  }
+
+  .date-cards-strip,
+  .date-strip {
+    flex: 1 1 auto;
+    padding-right: 14px;
+    -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 88%, transparent 100%);
   }
 
   .date-card,
