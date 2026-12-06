@@ -2665,28 +2665,236 @@ input[type="checkbox"] {
 .map-view-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin-bottom: 20px;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.map-hud-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.map-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.map-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-tool-btn {
+  padding: 6px 12px;
+  font-size: 0.76rem;
+  min-height: 34px;
 }
 
 .map-canvas {
   position: relative;
-  height: 360px;
+  height: 440px;
   border-radius: var(--radius-lg);
   background: var(--surface);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-md);
   overflow: hidden;
 }
 
-.map-grid-bg {
+.leaflet-map-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.leaflet-map-host .leaflet-control-attribution {
+  font-size: 0.65rem;
+  background: rgba(255, 255, 255, 0.75);
+  color: #334155;
+}
+
+html[data-theme="dark"] .leaflet-map-host .leaflet-control-attribution {
+  background: rgba(15, 23, 42, 0.78);
+  color: #cbd5e1;
+}
+
+.pp-price-marker-wrap,
+.pp-user-marker-wrap {
+  background: transparent;
+  border: 0;
+}
+
+.map-zoom-stack {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.map-zoom-btn {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-zoom-btn + .map-zoom-btn {
+  border-top: 1px solid var(--border);
+}
+
+.map-zoom-btn:hover {
+  background: var(--surface-2);
+}
+
+.map-user-beacon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: #0f172a;
+  color: #fff;
+  border: 2px solid #38bdf8;
+  font-size: 0.7rem;
+  font-weight: 800;
+  box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.24), var(--shadow-md);
+}
+
+.map-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
+  white-space: nowrap;
+  transition: transform 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.map-pin:hover {
+  transform: translateY(-2px) scale(1.04);
+}
+
+.map-pin.active {
+  background: var(--emerald);
+  color: #fff;
+  border-color: #ffffff;
+  transform: scale(1.1);
+  box-shadow: 0 6px 16px rgba(5, 150, 105, 0.38);
+}
+
+.map-pin-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.map-pin.sport-football .map-pin-dot,
+.map-pin-dot.sport-football {
+  background: #10b981;
+}
+
+.map-pin.sport-cricket .map-pin-dot,
+.map-pin-dot.sport-cricket {
+  background: #3b82f6;
+}
+
+.map-pin.sport-pickleball .map-pin-dot,
+.map-pin-dot.sport-pickleball {
+  background: #f59e0b;
+}
+
+.map-pin.sport-padel .map-pin-dot,
+.map-pin-dot.sport-padel {
+  background: #f43f5e;
+}
+
+.map-pin.active .map-pin-dot {
+  background: #ffffff;
+}
+
+.map-corridor-svg {
   position: absolute;
   inset: 0;
-  background-image:
-    linear-gradient(to right, var(--border) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
-  background-size: 44px 44px;
+  width: 100%;
+  height: 100%;
+  background: var(--surface-2);
+}
+
+.map-corridor-svg .road-highway {
+  fill: none;
+  stroke: #fbbf24;
+  stroke-width: 6;
+  stroke-linecap: round;
   opacity: 0.55;
+}
+
+.map-corridor-svg .road-arterial,
+.map-corridor-svg .road-ring {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 4;
+  opacity: 0.65;
+}
+
+.map-corridor-svg .road-street {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 2.5;
+}
+
+.map-corridor-svg .road-label {
+  fill: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.map-fallback-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 3;
 }
 
 .map-user-dot {
@@ -2702,28 +2910,10 @@ input[type="checkbox"] {
   box-shadow: var(--shadow-md);
 }
 
-.map-pin {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  padding: 6px 11px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 0.76rem;
-  font-weight: 800;
-  cursor: pointer;
-  z-index: 3;
-  box-shadow: var(--shadow-md);
-  white-space: nowrap;
-}
-
-.map-pin.active {
-  background: var(--emerald);
-  color: #fff;
-  border-color: var(--emerald);
-  transform: translate(-50%, -50%) scale(1.08);
-  z-index: 4;
+.map-preview-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .map-preview-card {
@@ -2735,15 +2925,121 @@ input[type="checkbox"] {
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
-  flex-wrap: wrap;
 }
 
 .map-preview-card img {
-  width: 72px;
-  height: 54px;
+  width: 84px;
+  height: 62px;
   object-fit: cover;
   border-radius: 10px;
   flex-shrink: 0;
+}
+
+.map-preview-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.map-preview-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.map-counter {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 750;
+  color: var(--muted);
+}
+
+.map-preview-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-preview-meta {
+  font-size: 0.78rem;
+}
+
+.map-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.map-cycle-btns {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.map-nav-arrow {
+  width: 34px;
+  height: 34px;
+  font-size: 1.15rem;
+}
+
+.map-dir-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-decoration: none;
+}
+
+.map-rail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.map-rail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.map-rail-chip.active {
+  background: var(--emerald-soft);
+  border-color: var(--emerald);
+  color: var(--emerald-ink);
+}
+
+.map-rail-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-rail-price {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.map-rail-chip.active .map-rail-price {
+  color: var(--emerald-ink);
+  font-weight: 800;
 }
 
 .modal-gallery-bar {
@@ -3183,6 +3479,43 @@ input[type="checkbox"] {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+  }
+
+  .map-canvas {
+    height: 360px;
+  }
+
+  .map-hud-bar {
+    gap: 8px;
+  }
+
+  .map-legend {
+    gap: 6px;
+  }
+
+  .legend-chip {
+    padding: 3px 8px;
+    font-size: 0.71rem;
+  }
+
+  .map-preview-card {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .map-preview-card img {
+    width: 68px;
+    height: 54px;
+  }
+
+  .map-preview-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .map-preview-actions .btn-primary {
+    flex: 1 1 auto;
   }
 }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = "playpass-shell-v11";
+const CACHE_NAME = "playpass-shell-v12";
 const SHELL_ASSETS = [
   "/",
   "/static/styles.css",
@@ -23,6 +23,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) {
     if (event.request.method !== "GET") return;
     event.respondWith(

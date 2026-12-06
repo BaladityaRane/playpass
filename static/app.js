@@ -1001,6 +1001,163 @@ window.clearTimeFilterQuick = () => {
   loadAllData();
 };
 
+const mapState = {
+  instance: null,
+  tileLayer: null,
+  markersLayer: null,
+  userMarker: null,
+  markersById: {},
+  lastBoundsSig: "",
+  lastTheme: "",
+};
+
+function getFilteredDiscoverVenues() {
+  return state.venues.filter((v) => {
+    if (state.venueKind === "turfs") return v.sport === "Football" || v.sport === "Cricket";
+    if (state.venueKind === "courts") return v.sport === "Pickleball" || v.sport === "Padel";
+    return true;
+  });
+}
+
+function getMapTileConfig(theme) {
+  const isDark = theme === "dark";
+  return {
+    url: isDark
+      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+      : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    attribution: "&copy; OpenStreetMap &copy; CARTO",
+  };
+}
+
+function getSportColorClass(sport) {
+  const s = String(sport || "").toLowerCase();
+  if (s === "football") return "sport-football";
+  if (s === "cricket") return "sport-cricket";
+  if (s === "pickleball") return "sport-pickleball";
+  if (s === "padel") return "sport-padel";
+  return "sport-default";
+}
+
+function spreadCloseCoords(items) {
+  const placed = [];
+  return items.map((v) => {
+    let lat = Number(v.lat);
+    let lng = Number(v.lng);
+    let ring = 0;
+    while (placed.some((p) => Math.hypot(p.lat - lat, p.lng - lng) < 0.0012) && ring < 12) {
+      ring += 1;
+      const angle = ring * 1.15;
+      const radius = 0.00085 * Math.ceil(ring / 3);
+      lat = Number(v.lat) + Math.sin(angle) * radius;
+      lng = Number(v.lng) + Math.cos(angle) * radius;
+    }
+    placed.push({ lat, lng });
+    return { venue: v, lat, lng };
+  });
+}
+
+function createMapPinHtml(v, isSel) {
+  const price = v.next_available_price || v.price_per_hour;
+  return `<button type="button" class="map-pin ${getSportColorClass(v.sport)} ${isSel ? "active" : ""}" aria-label="${esc(v.name)} ₹${esc(price)}"><span class="map-pin-dot"></span><span>₹${esc(price)}</span></button>`;
+}
+
+function renderMapPreviewDeck(items, selectedVenue) {
+  const deck = document.getElementById("map-preview-deck");
+  if (!deck) return;
+  if (!selectedVenue) {
+    deck.innerHTML = "";
+    return;
+  }
+  const idx = items.findIndex((v) => v.id === selectedVenue.id);
+  const dirsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${selectedVenue.lat},${selectedVenue.lng}`)}`;
+  const railHtml = items
+    .map((v) => {
+      const isSel = v.id === selectedVenue.id;
+      return `
+        <button type="button" class="map-rail-chip ${isSel ? "active" : ""}" data-map-rail="${v.id}" onclick="selectMapVenue(${v.id})">
+          <span class="map-pin-dot ${getSportColorClass(v.sport)}"></span>
+          <span class="map-rail-name">${esc(v.name)}</span>
+          <span class="map-rail-price">₹${esc(v.next_available_price || v.price_per_hour)}</span>
+        </button>`;
+    })
+    .join("");
+
+  deck.innerHTML = `
+    <div class="map-preview-card">
+      <img src="${esc(selectedVenue.image_url)}" alt="${esc(selectedVenue.name)}" />
+      <div class="map-preview-info">
+        <div class="map-preview-top">
+          <span class="mini-chip">${esc(selectedVenue.sport)}</span>
+          <span class="mini-chip">★ ${esc(selectedVenue.rating)}</span>
+          <span class="mini-chip">${esc(selectedVenue.distance_km)} km · ~${esc(selectedVenue.travel_mins)} min</span>
+          <span class="map-counter">${idx + 1} / ${items.length}</span>
+        </div>
+        <strong class="map-preview-title">${esc(selectedVenue.name)}</strong>
+        <div class="muted sm map-preview-meta">${esc(selectedVenue.area)} · ${
+    selectedVenue.next_available_slot
+      ? `Next open: ${esc(selectedVenue.next_available_slot)}`
+      : `${selectedVenue.available_slots_count} slots open`
+  } · ₹${esc(selectedVenue.price_per_hour)}/hr</div>
+      </div>
+      <div class="map-preview-actions">
+        <div class="map-cycle-btns">
+          <button type="button" class="icon-btn map-nav-arrow" onclick="cycleMapVenue(-1)" title="Previous venue" aria-label="Previous venue">‹</button>
+          <button type="button" class="icon-btn map-nav-arrow" onclick="cycleMapVenue(1)" title="Next venue" aria-label="Next venue">›</button>
+        </div>
+        <a href="${dirsUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline map-dir-btn" title="Open directions in Google Maps">
+          <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+          <span>Directions</span>
+        </a>
+        <button type="button" class="btn btn-primary" onclick="openVenueModal(${selectedVenue.id})">${esc(t("book_cta"))}</button>
+      </div>
+    </div>
+    <div class="map-rail" id="map-rail">${railHtml}</div>
+  `;
+  const rail = deck.querySelector("#map-rail");
+  const activeChip = deck.querySelector(".map-rail-chip.active");
+  if (rail && activeChip) {
+    rail.scrollTo({
+      left: Math.max(0, activeChip.offsetLeft - rail.clientWidth / 2 + activeChip.clientWidth / 2),
+      behavior: "smooth",
+    });
+  }
+}
+
+function renderFallbackSvgMap(canvasHost, items, selectedVenue) {
+  const lats = items.map((v) => v.lat).concat([state.userCoords.lat]);
+  const lngs = items.map((v) => v.lng).concat([state.userCoords.lng]);
+  const minLat = Math.min(...lats) - 0.012;
+  const maxLat = Math.max(...lats) + 0.012;
+  const minLng = Math.min(...lngs) - 0.012;
+  const maxLng = Math.max(...lngs) + 0.012;
+  const toPct = (lat, lng) => ({
+    left: Math.max(8, Math.min(92, ((lng - minLng) / Math.max(0.001, maxLng - minLng)) * 100)).toFixed(1),
+    top: Math.max(12, Math.min(88, (1 - (lat - minLat) / Math.max(0.001, maxLat - minLat)) * 100)).toFixed(1),
+  });
+  const userPos = toPct(state.userCoords.lat, state.userCoords.lng);
+  const pinsHtml = spreadCloseCoords(items)
+    .map(({ venue: v, lat, lng }) => {
+      const p = toPct(lat, lng);
+      const isSel = v.id === selectedVenue?.id;
+      return `<div class="map-fallback-pin" style="left:${p.left}%;top:${p.top}%" onclick="selectMapVenue(${v.id})">${createMapPinHtml(v, isSel)}</div>`;
+    })
+    .join("");
+  canvasHost.innerHTML = `
+    <svg class="map-corridor-svg" viewBox="0 0 800 420" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M110,410 L290,260 L470,130 L640,15" class="road-highway"/>
+      <path d="M620,410 C670,290 695,180 685,15" class="road-arterial"/>
+      <path d="M180,350 C250,150 510,95 620,260 C520,360 280,375 180,350 Z" class="road-ring"/>
+      <path d="M50,210 L760,185" class="road-street"/>
+      <text x="485" y="105" class="road-label">AB Road · Vijay Nagar</text>
+      <text x="610" y="210" class="road-label">Bypass Road</text>
+      <text x="345" y="230" class="road-label">Palasia · Saket</text>
+      <text x="165" y="340" class="road-label">Rajendra Nagar · Rau</text>
+    </svg>
+    <div class="map-user-dot" style="left:${userPos.left}%;top:${userPos.top}%" title="Your Selected Area">You</div>
+    ${pinsHtml}
+  `;
+}
+
 function renderDiscoverMap(items) {
   const mapEl = document.getElementById("discover-map");
   if (!mapEl) return;
@@ -1010,62 +1167,186 @@ function renderDiscoverMap(items) {
   }
   mapEl.classList.remove("hidden");
 
-  const lats = items.map((v) => v.lat).concat([state.userCoords.lat]);
-  const lngs = items.map((v) => v.lng).concat([state.userCoords.lng]);
-  const minLat = Math.min(...lats) - 0.012;
-  const maxLat = Math.max(...lats) + 0.012;
-  const minLng = Math.min(...lngs) - 0.012;
-  const maxLng = Math.max(...lngs) + 0.012;
-
-  const toPct = (lat, lng) => ({
-    left: Math.max(8, Math.min(92, ((lng - minLng) / Math.max(0.001, maxLng - minLng)) * 100)).toFixed(1),
-    top: Math.max(10, Math.min(88, (1 - (lat - minLat) / Math.max(0.001, maxLat - minLat)) * 100)).toFixed(1),
-  });
-
-  const userPos = toPct(state.userCoords.lat, state.userCoords.lng);
   const selectedVenue = items.find((v) => v.id === state.selectedMapVenueId) || items[0];
   state.selectedMapVenueId = selectedVenue?.id || null;
 
-  const pinsHtml = items
-    .map((v) => {
-      const p = toPct(v.lat, v.lng);
-      const isSel = v.id === selectedVenue?.id;
-      return `
-        <button type="button" class="map-pin ${isSel ? "active" : ""}" style="left:${p.left}%;top:${p.top}%"
-          onclick="selectMapVenue(${v.id})">
-          <span>${SPORT_ICONS[v.sport] || "🏟️"} ₹${v.next_available_price || v.price_per_hour}</span>
-        </button>`;
-    })
-    .join("");
+  if (!document.getElementById("map-stage-wrap")) {
+    mapEl.innerHTML = `
+      <div class="map-hud-bar">
+        <div class="map-legend">
+          <span class="legend-chip"><i class="map-pin-dot sport-football"></i>Football</span>
+          <span class="legend-chip"><i class="map-pin-dot sport-cricket"></i>Cricket</span>
+          <span class="legend-chip"><i class="map-pin-dot sport-pickleball"></i>Pickleball</span>
+          <span class="legend-chip"><i class="map-pin-dot sport-padel"></i>Padel</span>
+        </div>
+        <div class="map-hud-actions">
+          <button type="button" class="btn btn-outline map-tool-btn" onclick="fitMapBounds()">Fit All</button>
+          <button type="button" class="btn btn-outline map-tool-btn" onclick="centerMapOnUser()">Near Me</button>
+        </div>
+      </div>
+      <div class="map-canvas" id="map-stage-wrap">
+        <div id="leaflet-map-host" class="leaflet-map-host"></div>
+        <div class="map-zoom-stack" id="map-zoom-stack">
+          <button type="button" class="map-zoom-btn" onclick="zoomMap(1)" title="Zoom in" aria-label="Zoom in">+</button>
+          <button type="button" class="map-zoom-btn" onclick="zoomMap(-1)" title="Zoom out" aria-label="Zoom out">−</button>
+        </div>
+      </div>
+      <div id="map-preview-deck" class="map-preview-deck"></div>
+    `;
+  }
 
-  mapEl.innerHTML = `
-    <div class="map-canvas">
-      <div class="map-grid-bg"></div>
-      <div class="map-user-dot" style="left:${userPos.left}%;top:${userPos.top}%" title="Your Location">📍 You</div>
-      ${pinsHtml}
-    </div>
-    ${
-      selectedVenue
-        ? `<div class="map-preview-card">
-            <img src="${esc(selectedVenue.image_url)}" alt="${esc(selectedVenue.name)}" />
-            <div style="flex:1;min-width:0">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                <strong>${esc(selectedVenue.name)}</strong>
-                <span class="mini-chip">★ ${esc(selectedVenue.rating)}</span>
-                <span class="mini-chip">${esc(selectedVenue.distance_km)} km (~${esc(selectedVenue.travel_mins)} min)</span>
-              </div>
-              <div class="muted sm">${esc(selectedVenue.area)} · ${selectedVenue.next_available_slot ? `Next open: ${esc(selectedVenue.next_available_slot)}` : `${selectedVenue.available_slots_count} slots open`}</div>
-            </div>
-            <button type="button" class="btn btn-primary" onclick="openVenueModal(${selectedVenue.id})">${esc(t("book_cta"))}</button>
-          </div>`
-        : ""
-    }
-  `;
+  const host = document.getElementById("leaflet-map-host");
+  const zoomStack = document.getElementById("map-zoom-stack");
+
+  if (typeof window.L === "undefined") {
+    if (zoomStack) zoomStack.classList.add("hidden");
+    renderFallbackSvgMap(host, items, selectedVenue);
+    renderMapPreviewDeck(items, selectedVenue);
+    return;
+  }
+
+  if (zoomStack) zoomStack.classList.remove("hidden");
+  const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+
+  if (!mapState.instance) {
+    mapState.instance = window.L.map(host, {
+      zoomControl: false,
+      attributionControl: true,
+    }).setView([state.userCoords.lat, state.userCoords.lng], 12);
+    const tileCfg = getMapTileConfig(theme);
+    mapState.tileLayer = window.L.tileLayer(tileCfg.url, {
+      attribution: tileCfg.attribution,
+      maxZoom: 19,
+    }).addTo(mapState.instance);
+    mapState.markersLayer = window.L.layerGroup().addTo(mapState.instance);
+    mapState.lastTheme = theme;
+  } else if (mapState.lastTheme !== theme && mapState.tileLayer) {
+    mapState.tileLayer.setUrl(getMapTileConfig(theme).url);
+    mapState.lastTheme = theme;
+  }
+
+  mapState.markersLayer.clearLayers();
+  mapState.markersById = {};
+
+  if (mapState.userMarker) {
+    mapState.markersLayer.removeLayer(mapState.userMarker);
+  }
+  const userIcon = window.L.divIcon({
+    className: "pp-user-marker-wrap",
+    html: `<div class="map-user-beacon" title="Your Location"><span>You</span></div>`,
+    iconSize: [40, 24],
+    iconAnchor: [20, 12],
+  });
+  mapState.userMarker = window.L.marker([state.userCoords.lat, state.userCoords.lng], {
+    icon: userIcon,
+    zIndexOffset: 200,
+    interactive: false,
+  }).addTo(mapState.markersLayer);
+
+  const placed = spreadCloseCoords(items);
+  const boundsPts = [[state.userCoords.lat, state.userCoords.lng]];
+  placed.forEach(({ venue: v, lat, lng }) => {
+    boundsPts.push([lat, lng]);
+    const isSel = v.id === selectedVenue?.id;
+    const icon = window.L.divIcon({
+      className: "pp-price-marker-wrap",
+      html: createMapPinHtml(v, isSel),
+      iconSize: [74, 30],
+      iconAnchor: [37, 15],
+    });
+    const marker = window.L.marker([lat, lng], {
+      icon,
+      zIndexOffset: isSel ? 600 : 100,
+    }).addTo(mapState.markersLayer);
+    marker.on("click", () => selectMapVenue(v.id));
+    mapState.markersById[v.id] = { marker, venue: v, lat, lng };
+  });
+
+  const boundsSig = items.map((v) => v.id).join(",") + `@${state.userCoords.lat.toFixed(3)},${state.userCoords.lng.toFixed(3)}`;
+  if (boundsSig !== mapState.lastBoundsSig && boundsPts.length) {
+    mapState.lastBoundsSig = boundsSig;
+    mapState.instance.fitBounds(boundsPts, { padding: [36, 36], maxZoom: 14 });
+  }
+
+  setTimeout(() => {
+    if (mapState.instance) mapState.instance.invalidateSize();
+  }, 70);
+
+  renderMapPreviewDeck(items, selectedVenue);
 }
 
 window.selectMapVenue = (venueId) => {
+  const items = getFilteredDiscoverVenues();
+  const venue = items.find((v) => v.id === venueId);
+  if (!venue) return;
   state.selectedMapVenueId = venueId;
-  renderDiscoverMap(state.venues);
+
+  if (mapState.instance && Object.keys(mapState.markersById).length) {
+    Object.values(mapState.markersById).forEach(({ marker, venue: v }) => {
+      const isSel = v.id === venueId;
+      marker.setZIndexOffset(isSel ? 600 : 100);
+      marker.setIcon(
+        window.L.divIcon({
+          className: "pp-price-marker-wrap",
+          html: createMapPinHtml(v, isSel),
+          iconSize: [74, 30],
+          iconAnchor: [37, 15],
+        })
+      );
+    });
+    const entry = mapState.markersById[venueId];
+    if (entry) {
+      mapState.instance.panTo([entry.lat, entry.lng], { animate: true });
+    }
+    renderMapPreviewDeck(items, venue);
+    return;
+  }
+  renderDiscoverMap(items);
+};
+
+window.cycleMapVenue = (delta) => {
+  const items = getFilteredDiscoverVenues();
+  if (!items.length) return;
+  const curIdx = Math.max(
+    0,
+    items.findIndex((v) => v.id === state.selectedMapVenueId)
+  );
+  const nextIdx = (curIdx + delta + items.length) % items.length;
+  selectMapVenue(items[nextIdx].id);
+};
+
+window.fitMapBounds = () => {
+  const items = getFilteredDiscoverVenues();
+  if (!mapState.instance || !items.length) return;
+  const pts = items.map((v) => [v.lat, v.lng]).concat([[state.userCoords.lat, state.userCoords.lng]]);
+  mapState.instance.fitBounds(pts, { padding: [36, 36], maxZoom: 14 });
+};
+
+window.zoomMap = (delta) => {
+  if (!mapState.instance) return;
+  if (delta > 0) mapState.instance.zoomIn();
+  else mapState.instance.zoomOut();
+};
+
+window.centerMapOnUser = () => {
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        state.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        const sel = document.getElementById("user-area-select");
+        if (sel) sel.value = "gps";
+        showToast("Centered map on your live GPS location.");
+        mapState.lastBoundsSig = "";
+        loadAllData();
+      },
+      () => {
+        if (mapState.instance) mapState.instance.setView([state.userCoords.lat, state.userCoords.lng], 14, { animate: true });
+        showToast("Showing distances from selected Indore area.");
+      }
+    );
+    return;
+  }
+  if (mapState.instance) mapState.instance.setView([state.userCoords.lat, state.userCoords.lng], 14, { animate: true });
 };
 
 /* RENDER DISCOVER */
@@ -1124,11 +1405,7 @@ function renderDiscover() {
 
   const items =
     state.tab === "venues"
-      ? state.venues.filter((v) => {
-          if (state.venueKind === "turfs") return v.sport === "Football" || v.sport === "Cricket";
-          if (state.venueKind === "courts") return v.sport === "Pickleball" || v.sport === "Padel";
-          return true;
-        })
+      ? getFilteredDiscoverVenues()
       : state.events.filter((e) => {
           if (state.eventCategory === "All") return true;
           if (state.eventCategory === "Football") return e.sport === "Football";
@@ -3271,6 +3548,10 @@ function applyTheme(theme) {
   }
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", mode === "dark" ? "#0b1120" : "#f8fafc");
+  if (mapState.instance && mapState.tileLayer && mapState.lastTheme !== mode) {
+    mapState.tileLayer.setUrl(getMapTileConfig(mode).url);
+    mapState.lastTheme = mode;
+  }
 }
 
 /* LISTENERS */
@@ -3378,6 +3659,9 @@ function initEventListeners() {
     const pop = document.getElementById("global-calendar-popover");
     if (pop && !pop.classList.contains("hidden") && state.calAnchorEl && state.calAnchorEl.isConnected) {
       positionCalendarPopover(pop, state.calAnchorEl);
+    }
+    if (mapState.instance && state.viewMode === "map") {
+      mapState.instance.invalidateSize();
     }
   });
 
