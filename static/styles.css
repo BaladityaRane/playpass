@@ -2732,6 +2732,10 @@ input[type="checkbox"] {
   color: #334155;
 }
 
+html[data-theme="dark"] .leaflet-map-host .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+}
+
 html[data-theme="dark"] .leaflet-map-host .leaflet-control-attribution {
   background: rgba(15, 23, 42, 0.78);
   color: #cbd5e1;

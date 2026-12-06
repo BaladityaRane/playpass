@@ -1019,13 +1019,11 @@ function getFilteredDiscoverVenues() {
   });
 }
 
-function getMapTileConfig(theme) {
-  const isDark = theme === "dark";
+function getMapTileConfig() {
   return {
-    url: isDark
-      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-      : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    attribution: "&copy; OpenStreetMap &copy; CARTO",
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    fallbackUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    attribution: "&copy; OpenStreetMap contributors",
   };
 }
 
@@ -1213,15 +1211,19 @@ function renderDiscoverMap(items) {
       zoomControl: false,
       attributionControl: true,
     }).setView([state.userCoords.lat, state.userCoords.lng], 12);
-    const tileCfg = getMapTileConfig(theme);
+    const tileCfg = getMapTileConfig();
+    let switchedFallback = false;
     mapState.tileLayer = window.L.tileLayer(tileCfg.url, {
       attribution: tileCfg.attribution,
       maxZoom: 19,
     }).addTo(mapState.instance);
+    mapState.tileLayer.on("tileerror", () => {
+      if (!switchedFallback) {
+        switchedFallback = true;
+        mapState.tileLayer.setUrl(tileCfg.fallbackUrl);
+      }
+    });
     mapState.markersLayer = window.L.layerGroup().addTo(mapState.instance);
-    mapState.lastTheme = theme;
-  } else if (mapState.lastTheme !== theme && mapState.tileLayer) {
-    mapState.tileLayer.setUrl(getMapTileConfig(theme).url);
     mapState.lastTheme = theme;
   }
 
@@ -3548,10 +3550,6 @@ function applyTheme(theme) {
   }
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", mode === "dark" ? "#0b1120" : "#f8fafc");
-  if (mapState.instance && mapState.tileLayer && mapState.lastTheme !== mode) {
-    mapState.tileLayer.setUrl(getMapTileConfig(mode).url);
-    mapState.lastTheme = mode;
-  }
 }
 
 /* LISTENERS */
