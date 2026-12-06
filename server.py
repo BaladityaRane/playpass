@@ -849,6 +849,19 @@ class PlayPassHandler(BaseHTTPRequestHandler):
 
         required_facilities = [f.strip() for f in facility.split(",") if f.strip() and f.strip() != "All"]
 
+        def venue_matches_facility(req_f, item_row, am_list):
+            key = req_f.lower()
+            if key == "floodlights":
+                return "Floodlights" in am_list or "floodlight" in (item_row.get("lighting_spec") or "").lower()
+            if key in ("rental gear", "equipment included"):
+                return "Rental Gear" in am_list or "Equipment Included" in am_list
+            if key in ("changing rooms", "showers"):
+                return "Changing Rooms" in am_list or "Showers" in am_list
+            if key == "cafe":
+                name_low = (item_row.get("name") or "").lower()
+                return "Cafe" in am_list or "cafe" in name_low or "club" in name_low
+            return req_f in am_list
+
         result = []
         for r in rows:
             item = dict(r)
@@ -856,7 +869,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 continue
 
             amenities = json.loads(item["amenities"] or "[]")
-            if any(req_f not in amenities for req_f in required_facilities):
+            if any(not venue_matches_facility(req_f, item, amenities) for req_f in required_facilities):
                 continue
 
             close_min = parse_close_hour(item.get("open_hours", "")) * 60

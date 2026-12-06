@@ -572,12 +572,55 @@ textarea {
 .spotlight-badge {
   padding: 5px 11px;
   border-radius: var(--radius-pill);
-  background: rgba(15, 23, 42, 0.68);
+  background: rgba(15, 23, 42, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.24);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 750;
   letter-spacing: 0.04em;
   color: #fff;
+}
+
+.spotlight-event-card .spotlight-badge {
+  background: rgba(234, 88, 12, 0.88);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.spotlight-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.spot-switch-btn {
+  border: 0;
+  background: transparent;
+  color: rgba(241, 245, 249, 0.85);
+  font-size: 0.72rem;
+  font-weight: 750;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.spot-switch-btn.active,
+.spot-switch-btn:hover {
+  background: var(--emerald);
+  color: #fff;
+}
+
+.spotlight-event-card .spot-switch-btn:hover {
+  background: #ea580c;
+}
+
+.spot-counter {
+  font-size: 0.72rem;
+  font-weight: 750;
+  color: rgba(241, 245, 249, 0.92);
+  padding: 0 4px;
 }
 
 .spotlight-bottom h3 {
@@ -3438,10 +3481,31 @@ html[data-theme="dark"] .leaflet-map-host .leaflet-control-attribution {
 
 @media (max-width: 768px) {
   .city-select-wrap,
-  .hero-spotlight,
   .live-pill,
   .hero-metrics {
     display: none;
+  }
+
+  .hero-spotlight {
+    display: flex;
+  }
+
+  .spotlight-card,
+  .spotlight-scrim {
+    min-height: 196px;
+  }
+
+  .spotlight-scrim {
+    padding: 14px;
+  }
+
+  .spotlight-bottom h3 {
+    font-size: 1.12rem;
+  }
+
+  .spotlight-meta {
+    font-size: 0.76rem;
+    margin-bottom: 8px;
   }
 
   .hero-sub {

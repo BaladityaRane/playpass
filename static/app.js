@@ -53,8 +53,8 @@ const I18N = {
     mob_events: "Events",
     mob_profile: "Profile",
     hero_pill: "LIVE IN INDORE · BHOPAL & DEWAS COMING SOON",
-    hero_title: "Book Indore Turfs, Courts & Events in 30s",
-    hero_sub: "Live 30-min turf & court slots · ₹0 Direct UPI to owners · Instant QR entry passes",
+    hero_title: "Book Indore Turfs, Courts, Events & Tournaments",
+    hero_sub: "Live 30-min turf & court slots · Join marathons, run clubs & cups · Direct UPI & instant QR passes",
     city_indore_live: "Indore (Live)",
     city_bhopal_soon: "Bhopal (Coming Soon)",
     city_dewas_soon: "Dewas (Coming Soon)",
@@ -90,8 +90,11 @@ const I18N = {
     time_evening: "Evening",
     time_tonight: "Late Night",
     budget_label: "BUDGET",
+    budget_any: "Any",
     amenities_label: "AMENITIES",
+    fac_cafe: "Cafe",
     fac_lights: "Floodlights",
+    fac_changing: "Changing Rooms",
     fac_parking: "Parking",
     fac_showers: "Washrooms",
     fac_gear: "Rental Gear",
@@ -127,6 +130,11 @@ const I18N = {
     today: "Today",
     tomorrow: "Tom",
     featured_turf: "FEATURED TURF",
+    featured_turfs_courts: "FEATURED TURFS & COURTS",
+    featured_event: "FEATURED EVENT & CUP",
+    spot_turf: "Turf",
+    spot_court: "Court",
+    view_enter_cta: "View & Enter",
     slots_open_word: "slots open",
     off_peak_word: "off-peak",
     peak_word: "peak",
@@ -237,8 +245,8 @@ const I18N = {
     mob_events: "इवेंट्स",
     mob_profile: "प्रोफ़ाइल",
     hero_pill: "इंदौर में लाइव · भोपाल और देवास जल्द आ रहे हैं",
-    hero_title: "इंदौर के टर्फ, कोर्ट और इवेंट्स 30 सेकंड में बुक करें",
-    hero_sub: "लाइव 30-मिनट स्लॉट · ओनर को ₹0 सीधा UPI · तुरंत QR एंट्री पास",
+    hero_title: "इंदौर के टर्फ, कोर्ट, इवेंट्स और टूर्नामेंट बुक करें",
+    hero_sub: "लाइव 30-मिनट टर्फ/कोर्ट स्लॉट · मैराथन, रन क्लब और कप एंट्री · सीधा UPI और तुरंत QR पास",
     city_indore_live: "इंदौर (लाइव)",
     city_bhopal_soon: "भोपाल (जल्द आ रहा है)",
     city_dewas_soon: "देवास (जल्द आ रहा है)",
@@ -274,8 +282,11 @@ const I18N = {
     time_evening: "शाम",
     time_tonight: "देर रात",
     budget_label: "बजट",
+    budget_any: "कोई भी",
     amenities_label: "सुविधाएं",
+    fac_cafe: "कैफ़े",
     fac_lights: "फ्लडलाइट्स",
+    fac_changing: "चेंजिंग रूम",
     fac_parking: "पार्किंग",
     fac_showers: "वॉशरूम",
     fac_gear: "रेंटल गियर",
@@ -311,6 +322,11 @@ const I18N = {
     today: "आज",
     tomorrow: "कल",
     featured_turf: "प्रमुख टर्फ",
+    featured_turfs_courts: "प्रमुख टर्फ और कोर्ट",
+    featured_event: "प्रमुख इवेंट और टूर्नामेंट",
+    spot_turf: "टर्फ",
+    spot_court: "कोर्ट",
+    view_enter_cta: "देखें और जुड़ें",
     slots_open_word: "स्लॉट खाली",
     off_peak_word: "ऑफ-पीक",
     peak_word: "पीक",
@@ -442,6 +458,8 @@ const state = {
   city: "Indore",
   sport: "All",
   venueKind: "all",
+  spotlightVenueKind: "turf",
+  spotlightEventIdx: 0,
   displayLimit: 8,
   eventCategory: "All",
   filterDate: "",
@@ -492,8 +510,10 @@ function applyLang(lang) {
 
   renderAuthChip();
   renderDiscoverDateStrip();
-  if (state.venues.length) renderHeroSpotlight();
-  if (state.venues.length || state.events.length) renderDiscover();
+  if (state.venues.length || state.events.length) {
+    renderHeroSpotlight();
+    renderDiscover();
+  }
   if (state.view === "passes") renderPasses();
 }
 
@@ -1339,25 +1359,89 @@ function updateCounts() {
   document.getElementById("notifs-count").textContent = state.notifications.length;
 }
 
+window.setSpotlightVenueKind = (kind) => {
+  state.spotlightVenueKind = kind === "court" ? "court" : "turf";
+  renderHeroSpotlight();
+};
+
+window.cycleSpotlightEvent = (delta) => {
+  if (!state.events.length) return;
+  const len = state.events.length;
+  state.spotlightEventIdx = (((state.spotlightEventIdx || 0) + delta) % len + len) % len;
+  renderHeroSpotlight();
+};
+
 function renderHeroSpotlight() {
   const el = document.getElementById("hero-spotlight");
   if (!el) return;
-  const v = state.venues[0];
+
+  if (state.tab === "events") {
+    if (!state.events.length) {
+      el.innerHTML = "";
+      return;
+    }
+    const idx = ((state.spotlightEventIdx || 0) % state.events.length + state.events.length) % state.events.length;
+    const ev = state.events[idx];
+    const soldOut = ev.tickets_left <= 0;
+    el.innerHTML = `
+      <div class="spotlight-card spotlight-event-card" onclick="openEventModal(${ev.id})" style="cursor:pointer">
+        <img src="${esc(ev.image_url)}" alt="${esc(ev.title)}" />
+        <div class="spotlight-scrim">
+          <div class="spotlight-top">
+            <span class="spotlight-badge">${esc(t("featured_event"))} · ${esc((ev.city || "Indore").toUpperCase())}</span>
+            <div class="spotlight-switcher" onclick="event.stopPropagation()">
+              ${
+                state.events.length > 1
+                  ? `<button type="button" class="spot-switch-btn" onclick="cycleSpotlightEvent(-1)" aria-label="Previous event">‹</button>
+                     <span class="spot-counter">${idx + 1}/${state.events.length}</span>
+                     <button type="button" class="spot-switch-btn" onclick="cycleSpotlightEvent(1)" aria-label="Next event">›</button>`
+                  : `<span class="rating-pill">${esc(ev.category)} · ${esc(ev.sport)}</span>`
+              }
+            </div>
+          </div>
+          <div class="spotlight-bottom">
+            <h3>${esc(ev.title)}</h3>
+            <div class="spotlight-meta">${esc(ev.venue_name)} · ${esc(formatHumanDate(ev.event_date))} · ${soldOut ? esc(t("sold_out")) : `${ev.tickets_left} ${esc(t("spots_left"))}`}</div>
+            <div class="spotlight-actions">
+              <div><strong>₹${esc(ev.price)}</strong> <span style="color:#cbd5e1;font-size:0.78rem">${esc(t("entry_pass_unit"))}</span></div>
+              <button type="button" class="btn btn-coral" onclick="event.stopPropagation();openEventModal(${ev.id})">${esc(soldOut ? t("sold_out") : t("view_enter_cta"))}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const featuredTurf = state.venues.find((x) => x.sport === "Football" || x.sport === "Cricket");
+  const featuredCourt = state.venues.find((x) => x.sport === "Pickleball" || x.sport === "Padel");
+  const preferCourt = state.spotlightVenueKind === "court" && featuredCourt;
+  const v = preferCourt ? featuredCourt : featuredTurf || featuredCourt || state.venues[0];
   if (!v) {
     el.innerHTML = "";
     return;
   }
+  const hasBoth = Boolean(featuredTurf && featuredCourt);
+  const switcherHtml = hasBoth
+    ? `
+      <div class="spotlight-switcher" onclick="event.stopPropagation()">
+        <button type="button" class="spot-switch-btn ${!preferCourt ? "active" : ""}" onclick="setSpotlightVenueKind('turf')">${esc(t("spot_turf"))}</button>
+        <button type="button" class="spot-switch-btn ${preferCourt ? "active" : ""}" onclick="setSpotlightVenueKind('court')">${esc(t("spot_court"))}</button>
+      </div>
+    `
+    : `<span class="rating-pill">★ ${esc(v.rating)} (${esc(v.reviews_count)})</span>`;
+
   el.innerHTML = `
     <div class="spotlight-card" onclick="openVenueModal(${v.id})" style="cursor:pointer">
       <img src="${esc(v.image_url)}" alt="${esc(v.name)}" />
       <div class="spotlight-scrim">
         <div class="spotlight-top">
-          <span class="spotlight-badge">${esc(t("featured_turf"))} · ${esc(v.city.toUpperCase())}</span>
-          <span class="rating-pill">★ ${esc(v.rating)} (${esc(v.reviews_count)})</span>
+          <span class="spotlight-badge">${esc(t("featured_turfs_courts"))} · ${esc(v.city.toUpperCase())}</span>
+          ${switcherHtml}
         </div>
         <div class="spotlight-bottom">
           <h3>${esc(v.name)}</h3>
-          <div class="spotlight-meta">${esc(v.area)} · ${esc(v.turf_size)} · ${esc(v.available_slots_count)} ${esc(t("slots_open_word"))}</div>
+          <div class="spotlight-meta">${esc(v.sport)} · ${esc(v.area)} · ${esc(v.turf_size)} · ${esc(v.available_slots_count)} ${esc(t("slots_open_word"))}</div>
           <div class="spotlight-actions">
             <div><strong>₹${esc(v.price_per_hour)}</strong> <span style="color:#cbd5e1;font-size:0.78rem">${esc(t("off_peak_word"))} · ₹${esc(v.peak_price_per_hour)} ${esc(t("peak_word"))}</span></div>
             <button type="button" class="btn btn-primary" onclick="event.stopPropagation();openVenueModal(${v.id})">${esc(t("view_book_cta"))}</button>
@@ -1427,6 +1511,7 @@ function setDiscoverTab(tab) {
   document.querySelectorAll(".m-nav-btn[data-mob-tab]").forEach((b) => {
     b.classList.toggle("active", state.view === "discover" && b.dataset.mobTab === tab);
   });
+  renderHeroSpotlight();
   renderDiscover();
 }
 
@@ -1919,8 +2004,16 @@ function renderDiscover() {
   }
 }
 
+function formatAmenityLabel(a) {
+  if (a === "Equipment Included" || a === "Rental Gear") return t("fac_gear");
+  if (a === "Showers" || a === "Changing Rooms") return t("fac_changing");
+  if (a === "Floodlights") return t("fac_lights");
+  if (a === "Cafe") return t("fac_cafe");
+  return a;
+}
+
 function renderVenueCard(v) {
-  const amenitiesHtml = (v.amenities || []).slice(0, 2).map((a) => `<span class="mini-chip">${esc(a)}</span>`).join("");
+  const amenitiesHtml = (v.amenities || []).slice(0, 2).map((a) => `<span class="mini-chip">${esc(formatAmenityLabel(a))}</span>`).join("");
   const openCount = Number(v.available_slots_count || 0);
   const availTagClass = openCount > 3 ? "tag-emerald" : "tag-coral";
   const availText =
@@ -4936,6 +5029,11 @@ function initEventListeners() {
     if (!pill) return;
     state.sport = pill.dataset.sport || "All";
     state.venueKind = pill.dataset.kind || "all";
+    if (state.venueKind === "courts" || state.sport === "Pickleball" || state.sport === "Padel") {
+      state.spotlightVenueKind = "court";
+    } else if (state.venueKind === "turfs" || state.sport === "Football" || state.sport === "Cricket") {
+      state.spotlightVenueKind = "turf";
+    }
     state.displayLimit = 8;
     document.querySelectorAll("#sport-pills .pill").forEach((p) => p.classList.toggle("active", p === pill));
     if (state.sport === "Running" && state.tab !== "events") setDiscoverTab("events");
