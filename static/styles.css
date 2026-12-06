@@ -1116,48 +1116,64 @@ textarea {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: 10px 14px;
+  padding: 10px 14px;
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
 }
 
-.sort-pills {
+.sort-bar-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.sort-bar-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
-.sort-pill {
-  border: 1px solid var(--border);
+.view-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.view-seg-btn {
+  border: 0;
+  background: transparent;
   color: var(--muted);
-  padding: 6px 11px;
+  padding: 5px 12px;
   border-radius: var(--radius-pill);
   font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
 }
 
-.sort-pill.active {
+.view-seg-btn.active {
   background: var(--ink);
   color: var(--bg);
-  border-color: var(--ink);
 }
 
 .area-distance-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
+  padding: 6px 11px;
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   border: 1px solid var(--border);
   font-size: 0.78rem;
   font-weight: 700;
+  color: var(--muted);
   max-width: 100%;
 }
 
@@ -1166,14 +1182,22 @@ textarea {
   background: transparent;
   outline: none;
   font-weight: 700;
+  font-size: 0.78rem;
   color: var(--ink);
-  max-width: 185px;
+  max-width: 170px;
+  cursor: pointer;
 }
 
 .results-summary {
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: var(--ink-2);
+}
+
+.icon-xs {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
 }
 
 /* =========================================================
@@ -1181,8 +1205,8 @@ textarea {
    ========================================================= */
 .cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 16px;
 }
 
 .card {
@@ -1195,18 +1219,19 @@ textarea {
   flex-direction: column;
   min-width: 0;
   max-width: 100%;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
 
 .card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   box-shadow: var(--shadow-md);
   border-color: var(--border-strong);
 }
 
 .card-media {
   position: relative;
-  height: 196px;
+  height: 172px;
   overflow: hidden;
   background: #0f172a;
 }
@@ -1220,15 +1245,15 @@ textarea {
 .card-media-overlay {
   position: absolute;
   inset: 0;
-  padding: 12px 14px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   background: linear-gradient(
     180deg,
-    rgba(15, 23, 42, 0.30) 0%,
-    rgba(15, 23, 42, 0.04) 45%,
-    rgba(15, 23, 42, 0.85) 100%
+    rgba(15, 23, 42, 0.34) 0%,
+    rgba(15, 23, 42, 0.05) 45%,
+    rgba(15, 23, 42, 0.86) 100%
   );
 }
 
@@ -1237,6 +1262,13 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.card-banner-tags {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
 }
 
 .card-media-bottom {
@@ -1249,20 +1281,29 @@ textarea {
 
 .card-media-bottom .card-title {
   margin: 0;
-  font-size: 1.12rem;
+  font-size: 1.04rem;
   font-weight: 800;
   letter-spacing: -0.015em;
   color: #ffffff;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-  overflow-wrap: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .card-media-bottom .card-loc {
-  font-size: 0.79rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
   font-weight: 600;
   color: rgba(241, 245, 249, 0.92);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
-  overflow-wrap: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .tag {
@@ -1299,12 +1340,49 @@ textarea {
 }
 
 .card-body {
-  padding: 16px 18px 18px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   flex: 1;
   min-width: 0;
+}
+
+.card-spec-line {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-avail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.next-slot-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 750;
+  color: var(--emerald-ink);
+  background: var(--emerald-soft);
+  border: 1px solid var(--emerald-border);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.card-avail-row .chip-row {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  overflow: hidden;
 }
 
 .card-desc {
@@ -1403,27 +1481,60 @@ textarea {
 
 .card-footer {
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+.price-block {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .price-block strong {
-  display: block;
-  font-size: 1.15rem;
+  font-size: 1.08rem;
   font-weight: 850;
+  font-variant-numeric: tabular-nums;
   color: var(--ink);
   line-height: 1.15;
 }
 
 .price-block span {
-  font-size: 0.73rem;
+  font-size: 0.74rem;
   color: var(--muted);
   font-weight: 600;
+}
+
+.load-more-bar {
+  margin-top: 18px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.load-more-meta {
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.load-more-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .progress-wrap {
@@ -2527,8 +2638,12 @@ input[type="checkbox"] {
 
 .view-toggle-group {
   display: inline-flex;
-  gap: 4px;
-  margin-left: 4px;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  gap: 2px;
 }
 
 .next-slot-badge {
@@ -2816,10 +2931,15 @@ input[type="checkbox"] {
   .m-nav-btn {
     border: 0;
     background: transparent;
-    min-height: 46px;
-    padding: 6px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 50px;
+    padding: 5px 2px;
     border-radius: 10px;
-    font-size: 0.71rem;
+    font-size: 0.69rem;
     font-weight: 700;
     color: var(--muted);
     cursor: pointer;
@@ -2827,6 +2947,12 @@ input[type="checkbox"] {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .m-nav-ico {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
   }
 
   .m-nav-btn.active {
@@ -2840,31 +2966,106 @@ input[type="checkbox"] {
 }
 
 @media (max-width: 768px) {
-  .city-select-wrap {
+  .city-select-wrap,
+  .hero-spotlight,
+  .hero-sub,
+  .live-pill,
+  .hero-metrics,
+  .subtabs {
     display: none;
   }
 
+  .hero {
+    padding: 12px 0 8px;
+  }
+
+  .hero-copy {
+    gap: 8px;
+  }
+
+  .hero h1 {
+    font-size: 1.24rem;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  .search-bar {
+    height: 42px;
+    padding: 0 12px;
+  }
+
+  .discover-toolbar {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .toolbar-top {
+    gap: 6px;
+  }
+
+  .city-quick-pills {
+    gap: 6px;
+  }
+
+  .qcity {
+    padding: 5px 10px;
+    font-size: 0.74rem;
+    min-height: 32px;
+  }
+
+  .sport-pills,
+  .event-cat-pills {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sport-pills .pill,
+  .event-cat-pills .cat-pill {
+    padding: 6px 11px;
+    font-size: 0.75rem;
+    min-height: 34px;
+    white-space: nowrap;
+  }
+
+  .schedule-studio {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .date-card,
+  .date-pill {
+    min-width: 50px;
+    height: 46px;
+    padding: 4px 6px;
+  }
+
+  .custom-date-btn {
+    min-width: 48px;
+    height: 46px;
+    padding: 4px 6px;
+  }
+
   .btn,
-  .pill,
   .fchip,
-  .sort-pill,
   .slot-btn,
   .pay-tab,
   .seg-btn {
-    min-height: 44px;
+    min-height: 40px;
   }
 
   .mobile-filters-trigger {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 52px;
+    gap: 5px;
+    height: 46px;
+    min-height: 46px;
     padding: 0 10px;
     border-radius: var(--radius-md);
     border: 1px solid var(--border-strong);
     background: var(--surface-2);
     color: var(--ink);
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     font-weight: 750;
     cursor: pointer;
     flex-shrink: 0;
@@ -2930,8 +3131,58 @@ input[type="checkbox"] {
 
   #time-filter-block .seg-btn {
     padding: 8px 6px;
-    min-height: 42px;
+    min-height: 40px;
     white-space: nowrap;
+  }
+
+  .sort-bar {
+    padding: 10px 12px;
+    gap: 8px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sort-bar-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .area-distance-pill {
+    width: 100%;
+    padding: 6px 8px;
+    font-size: 0.73rem;
+    border-radius: var(--radius-sm);
+  }
+
+  .area-distance-pill select {
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+    font-size: 0.73rem;
+  }
+
+  .card-media {
+    height: 148px;
+  }
+
+  .card-body {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  .load-more-bar {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    gap: 10px;
+  }
+
+  .load-more-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 }
 
@@ -2941,9 +3192,9 @@ input[type="checkbox"] {
   }
 
   .topbar-inner {
-    min-height: 56px;
-    padding-top: 8px;
-    padding-bottom: 8px;
+    min-height: 54px;
+    padding-top: 6px;
+    padding-bottom: 6px;
     gap: 8px;
   }
 
@@ -2990,67 +3241,6 @@ input[type="checkbox"] {
     padding: 0 10px;
     font-size: 0.75rem;
     max-width: 112px;
-  }
-
-  .hero {
-    padding: 18px 0 14px;
-  }
-
-  .hero h1 {
-    font-size: 1.55rem;
-    line-height: 1.15;
-  }
-
-  .hero-sub {
-    font-size: 0.88rem;
-  }
-
-  .spotlight-card,
-  .spotlight-scrim {
-    min-height: 248px;
-  }
-
-  .schedule-studio {
-    padding: 14px;
-    gap: 12px;
-  }
-
-  .date-card,
-  .date-pill {
-    min-width: 56px;
-    height: 52px;
-    padding: 5px 8px;
-  }
-
-  .custom-date-btn {
-    min-width: 52px;
-    height: 52px;
-    padding: 5px 8px;
-  }
-
-  .sport-pills,
-  .event-cat-pills,
-  .sort-pills {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .sport-pills .pill,
-  .event-cat-pills .cat-pill,
-  .sort-pills .sort-pill {
-    padding: 7px 11px;
-    font-size: 0.77rem;
-    min-height: 38px;
-    white-space: nowrap;
-  }
-
-  .view-toggle-group {
-    margin-left: auto;
-  }
-
-  .sort-bar {
-    padding: 10px 12px;
-    gap: 10px;
   }
 
   .booking-options-grid,

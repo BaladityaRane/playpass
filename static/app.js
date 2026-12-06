@@ -19,19 +19,19 @@ const I18N = {
     nav_bookings: "My Bookings",
     nav_owner: "Owner Panel",
     nav_admin: "Admin",
-    tab_venues: "🏟️ Turfs & Courts",
-    tab_events: "🏆 Events (Runs & Cups)",
-    mob_discover: "🏟️ Discover",
-    mob_bookings: "🎫 Bookings",
-    mob_events: "🏆 Events",
-    mob_profile: "👤 Profile",
+    tab_venues: "Turfs & Courts",
+    tab_events: "Events & Cups",
+    mob_discover: "Discover",
+    mob_bookings: "Bookings",
+    mob_events: "Events",
+    mob_profile: "Profile",
     hero_pill: "LIVE IN INDORE · BHOPAL & DEWAS COMING SOON",
     hero_title: "Pick a sport, lock your turf slot, pay & play in under 4 taps.",
     hero_sub: "Live venue availability synced with counter reservations, transparent pricing before checkout, instant UPI (GPay, PhonePe, Paytm), and WhatsApp QR passes.",
     select_date: "SELECT PLAY DATE",
-    time_window: "WHEN DO YOU WANT TO PLAY?",
+    time_window: "TIME WINDOW",
     month: "Month",
-    book_cta: "Book Slot",
+    book_cta: "Book",
     reserved_venue: "Reserved by venue",
     available: "Available",
     booked: "Booked",
@@ -42,19 +42,19 @@ const I18N = {
     nav_bookings: "मेरी बुकिंग",
     nav_owner: "ओनर पैनल",
     nav_admin: "एडमिन",
-    tab_venues: "🏟️ टर्फ और कोर्ट",
-    tab_events: "🏆 इवेंट्स और टूर्नामेंट",
-    mob_discover: "🏟️ खोजें",
-    mob_bookings: "🎫 बुकिंग",
-    mob_events: "🏆 इवेंट्स",
-    mob_profile: "👤 प्रोफ़ाइल",
+    tab_venues: "टर्फ और कोर्ट",
+    tab_events: "इवेंट्स और कप",
+    mob_discover: "खोजें",
+    mob_bookings: "बुकिंग",
+    mob_events: "इवेंट्स",
+    mob_profile: "प्रोफ़ाइल",
     hero_pill: "इंदौर में लाइव · भोपाल और देवास जल्द आ रहे हैं",
     hero_title: "खेल चुनें, टर्फ स्लॉट बुक करें और 4 टैप में खेलें।",
     hero_sub: "काउंटर बुकिंग से लाइव सिंक, चेकआउट से पहले साफ कीमत, तुरंत UPI (GPay, PhonePe, Paytm) और WhatsApp QR पास।",
     select_date: "खेलने की तारीख चुनें",
-    time_window: "कब खेलना है?",
+    time_window: "समय चुनें",
     month: "महीना",
-    book_cta: "स्लॉट बुक करें",
+    book_cta: "बुक करें",
     reserved_venue: "वेन्यू द्वारा आरक्षित",
     available: "उपलब्ध",
     booked: "बुक है",
@@ -94,6 +94,8 @@ const state = {
   selectedMapVenueId: null,
   city: "Indore",
   sport: "All",
+  venueKind: "all",
+  displayLimit: 8,
   eventCategory: "All",
   filterDate: "",
   filterTime: "All",
@@ -967,6 +969,7 @@ function switchView(viewName) {
 
 function setCityFilter(city) {
   state.city = city;
+  state.displayLimit = 8;
   document.getElementById("city-filter").value = city;
   document.querySelectorAll(".qcity").forEach((b) => b.classList.toggle("active", b.dataset.city === city));
   loadAllData();
@@ -974,6 +977,7 @@ function setCityFilter(city) {
 
 function setDiscoverTab(tab) {
   state.tab = tab;
+  state.displayLimit = 8;
   document.querySelectorAll(".subtab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
   document.getElementById("sport-pills").classList.toggle("hidden", tab !== "venues");
   document.getElementById("event-cat-pills").classList.toggle("hidden", tab !== "events");
@@ -1065,20 +1069,36 @@ window.selectMapVenue = (venueId) => {
 };
 
 /* RENDER DISCOVER */
+window.showMoreDiscover = () => {
+  state.displayLimit += 8;
+  renderDiscover();
+};
+
+window.showAllDiscover = () => {
+  state.displayLimit = 999;
+  renderDiscover();
+};
+
 function renderDiscover() {
   const grid = document.getElementById("discover-grid");
   const mapEl = document.getElementById("discover-map");
+  const loadMoreEl = document.getElementById("discover-load-more");
   const empty = document.getElementById("discover-empty");
   const summaryEl = document.getElementById("results-summary");
   const resetBtn = document.getElementById("btn-reset-filters");
   grid.innerHTML = "";
   if (mapEl) mapEl.classList.add("hidden");
+  if (loadMoreEl) {
+    loadMoreEl.innerHTML = "";
+    loadMoreEl.classList.add("hidden");
+  }
 
   const hasCustomFilters =
     state.filterTime !== "All" ||
     Boolean(state.filterPrice) ||
     state.filterFacilities.length > 0 ||
     state.sport !== "All" ||
+    state.venueKind !== "all" ||
     Boolean(state.q.trim()) ||
     state.filterDate !== todayIso(0);
   if (resetBtn) resetBtn.classList.toggle("hidden", !hasCustomFilters);
@@ -1104,7 +1124,11 @@ function renderDiscover() {
 
   const items =
     state.tab === "venues"
-      ? state.venues
+      ? state.venues.filter((v) => {
+          if (state.venueKind === "turfs") return v.sport === "Football" || v.sport === "Cricket";
+          if (state.venueKind === "courts") return v.sport === "Pickleball" || v.sport === "Padel";
+          return true;
+        })
       : state.events.filter((e) => {
           if (state.eventCategory === "All") return true;
           if (state.eventCategory === "Football") return e.sport === "Football";
@@ -1114,9 +1138,10 @@ function renderDiscover() {
 
   if (summaryEl) {
     const dLbl = formatDateLabel(state.filterDate || todayIso(0));
+    const noun = state.venueKind === "turfs" ? "turf" : state.venueKind === "courts" ? "court" : "venue";
     summaryEl.textContent =
       state.tab === "venues"
-        ? `${items.length} turf${items.length === 1 ? "" : "s"} in Indore · ${dLbl.top} ${dLbl.sub}`
+        ? `${items.length} ${noun}${items.length === 1 ? "" : "s"} in Indore · ${dLbl.top} ${dLbl.sub}`
         : `${items.length} event${items.length === 1 ? "" : "s"} in Indore`;
   }
 
@@ -1127,7 +1152,7 @@ function renderDiscover() {
         ? "No slots open tonight for these filters."
         : state.filterTime === "now"
         ? "No slots open right now for this sport or area."
-        : "No turfs or events matched your filters.";
+        : "No turfs or courts matched your filters.";
     empty.innerHTML = `
       <h3>${esc(msg)}</h3>
       <p>Try tomorrow morning/evening, clear the time window, or widen your budget.</p>
@@ -1146,65 +1171,71 @@ function renderDiscover() {
     renderDiscoverMap(items);
     return;
   }
+
+  const visibleItems = items.slice(0, state.displayLimit);
   grid.classList.remove("hidden");
-  grid.innerHTML = state.tab === "venues" ? items.map(renderVenueCard).join("") : items.map(renderEventCard).join("");
+  grid.innerHTML =
+    state.tab === "venues" ? visibleItems.map(renderVenueCard).join("") : visibleItems.map(renderEventCard).join("");
+
+  if (loadMoreEl && items.length > visibleItems.length) {
+    const remaining = items.length - visibleItems.length;
+    const nextBatch = Math.min(8, remaining);
+    loadMoreEl.classList.remove("hidden");
+    loadMoreEl.innerHTML = `
+      <div class="load-more-meta">Showing ${visibleItems.length} of ${items.length}</div>
+      <div class="load-more-actions">
+        <button type="button" class="btn btn-outline" onclick="showMoreDiscover()">Show ${nextBatch} More</button>
+        <button type="button" class="btn btn-ghost" onclick="showAllDiscover()">Show All (${items.length})</button>
+      </div>
+    `;
+  }
 }
 
 function renderVenueCard(v) {
-  const sp = v.specs || {};
-  const bestForHtml = (sp.best_for || [])
-    .slice(0, 3)
-    .map((b) => `<span class="best-for-tag">${esc(b)}</span>`)
-    .join("");
-  const amenitiesHtml = (v.amenities || []).slice(0, 3).map((a) => `<span class="mini-chip">${esc(a)}</span>`).join("");
+  const amenitiesHtml = (v.amenities || []).slice(0, 2).map((a) => `<span class="mini-chip">${esc(a)}</span>`).join("");
   const openCount = Number(v.available_slots_count || 0);
   const availTagClass = openCount > 3 ? "tag-emerald" : "tag-coral";
   const availText =
-    openCount === 0 ? "Sold out today" : openCount <= 3 ? `Only ${openCount} left` : `${openCount} slots open`;
-  const nextSlotBadge = v.next_available_slot
-    ? `<span class="next-slot-badge">⚡ Next open: ${esc(v.next_available_slot)}</span>`
-    : `<span class="next-slot-badge muted">Check tomorrow</span>`;
+    openCount === 0 ? "Full today" : openCount <= 3 ? `${openCount} left` : `${openCount} open`;
+  const nextSlotText = v.next_available_slot ? `Next ${esc(v.next_available_slot)}` : "Check tomorrow";
 
   return `
-    <article class="card">
+    <article class="card" onclick="openVenueModal(${v.id})">
       <div class="card-media">
         <img src="${esc(v.image_url)}" alt="${esc(v.name)}" loading="lazy" />
         <div class="card-media-overlay">
           <div class="card-banner-top">
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <div class="card-banner-tags">
               <span class="tag">${esc(v.sport)}</span>
               <span class="tag ${availTagClass}">${availText}</span>
             </div>
-            <span class="rating-pill">★ ${esc(v.rating)} (${esc(v.reviews_count)})</span>
+            <span class="rating-pill">★ ${esc(v.rating)}</span>
           </div>
           <div class="card-media-bottom">
             <h3 class="card-title">${esc(v.name)}</h3>
-            <div class="card-loc">📍 ${esc(v.area)} · ${esc(v.distance_km)} km (~${esc(v.travel_mins)} min)</div>
+            <div class="card-loc">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+              </svg>
+              <span>${esc(v.area)} · ${esc(v.distance_km)} km · ~${esc(v.travel_mins)} min</span>
+            </div>
           </div>
         </div>
       </div>
 
       <div class="card-body">
-        ${bestForHtml ? `<div class="best-for-row">${bestForHtml}</div>` : ""}
+        <div class="card-spec-line">${esc(v.turf_size)} · ${esc(v.surface_spec)}</div>
 
-        <div class="social-proof-strip">
-          ${nextSlotBadge}
-          <span>🔥 ${esc(sp.last_booked_text || "Popular")}</span>
+        <div class="card-avail-row">
+          <span class="next-slot-pill">${nextSlotText}</span>
+          <div class="chip-row">${amenitiesHtml}</div>
         </div>
 
-        <div class="turf-spec-strip">
-          <div class="spec-cell"><span>Size &amp; Format</span><strong>${esc(v.turf_size)}</strong></div>
-          <div class="spec-cell"><span>Turf / Court</span><strong>${esc(v.surface_spec)}</strong></div>
-        </div>
-
-        <div class="muted sm" style="font-size:0.78rem">🧭 ${esc(sp.nearby_landmarks || v.area)}</div>
-
-        <div class="chip-row">${amenitiesHtml}</div>
         <div class="card-footer">
           <div class="price-block">
-            <strong>₹${esc(v.price_per_hour)}</strong> <span>/ hr (Peak ₹${esc(v.peak_price_per_hour)})</span>
+            <strong>₹${esc(v.price_per_hour)}</strong><span>/hr · Peak ₹${esc(v.peak_price_per_hour)}</span>
           </div>
-          <button class="btn btn-primary" onclick="openVenueModal(${v.id})">${esc(t("book_cta"))}</button>
+          <button type="button" class="btn btn-primary" onclick="event.stopPropagation();openVenueModal(${v.id})">${esc(t("book_cta"))}</button>
         </div>
       </div>
     </article>
@@ -3232,7 +3263,10 @@ function applyTheme(theme) {
   } catch (e) {}
   const btn = document.getElementById("btn-theme");
   if (btn) {
-    btn.textContent = mode === "dark" ? "☀️" : "🌙";
+    btn.innerHTML =
+      mode === "dark"
+        ? `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`
+        : `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
     btn.title = mode === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme";
   }
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -3355,6 +3389,7 @@ function initEventListeners() {
     const btn = e.target.closest(".seg-btn");
     if (!btn) return;
     state.filterTime = btn.dataset.time;
+    state.displayLimit = 8;
     document.querySelectorAll("#time-pills .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
     loadAllData();
   });
@@ -3363,6 +3398,7 @@ function initEventListeners() {
     const btn = e.target.closest(".fchip");
     if (!btn) return;
     state.filterPrice = btn.dataset.price;
+    state.displayLimit = 8;
     document.querySelectorAll("#price-pills .fchip").forEach((b) => b.classList.toggle("active", b === btn));
     loadAllData();
   });
@@ -3378,14 +3414,13 @@ function initEventListeners() {
       state.filterFacilities.push(fac);
       btn.classList.add("active");
     }
+    state.displayLimit = 8;
     loadAllData();
   });
 
-  document.getElementById("sort-pills").addEventListener("click", (e) => {
-    const btn = e.target.closest(".sort-pill");
-    if (!btn) return;
-    state.sortBy = btn.dataset.sort;
-    document.querySelectorAll("#sort-pills .sort-pill").forEach((b) => b.classList.toggle("active", b === btn));
+  document.getElementById("sort-select")?.addEventListener("change", (e) => {
+    state.sortBy = e.target.value;
+    state.displayLimit = 8;
     loadAllData();
   });
 
@@ -3420,6 +3455,8 @@ function initEventListeners() {
     state.filterPrice = "";
     state.filterFacilities = [];
     state.sport = "All";
+    state.venueKind = "all";
+    state.displayLimit = 8;
     state.sortBy = "recommended";
     state.q = "";
     document.getElementById("search-input").value = "";
@@ -3427,8 +3464,11 @@ function initEventListeners() {
     document.querySelectorAll("#time-pills .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.time === "All"));
     document.querySelectorAll("#price-pills .fchip").forEach((b) => b.classList.toggle("active", b.dataset.price === ""));
     document.querySelectorAll("#facility-pills .fchip").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll("#sport-pills .pill").forEach((b) => b.classList.toggle("active", b.dataset.sport === "All"));
-    document.querySelectorAll("#sort-pills .sort-pill").forEach((b) => b.classList.toggle("active", b.dataset.sort === "recommended"));
+    document.querySelectorAll("#sport-pills .pill").forEach((b) =>
+      b.classList.toggle("active", b.dataset.sport === "All" && (b.dataset.kind || "all") === "all")
+    );
+    const sortSel = document.getElementById("sort-select");
+    if (sortSel) sortSel.value = "recommended";
     renderDiscoverDateStrip();
     loadAllData();
   });
@@ -3436,9 +3476,10 @@ function initEventListeners() {
   document.getElementById("sport-pills").addEventListener("click", (e) => {
     const pill = e.target.closest(".pill");
     if (!pill) return;
-    state.sport = pill.dataset.sport;
-    document.querySelectorAll(".pill").forEach((p) => p.classList.remove("active"));
-    pill.classList.add("active");
+    state.sport = pill.dataset.sport || "All";
+    state.venueKind = pill.dataset.kind || "all";
+    state.displayLimit = 8;
+    document.querySelectorAll("#sport-pills .pill").forEach((p) => p.classList.toggle("active", p === pill));
     if (state.sport === "Running" && state.tab !== "events") setDiscoverTab("events");
     loadAllData();
   });
@@ -3454,6 +3495,7 @@ function initEventListeners() {
     const pill = e.target.closest(".cat-pill");
     if (!pill) return;
     state.eventCategory = pill.dataset.cat;
+    state.displayLimit = 8;
     document.querySelectorAll(".cat-pill").forEach((p) => p.classList.remove("active"));
     pill.classList.add("active");
     renderDiscover();
@@ -3464,6 +3506,7 @@ function initEventListeners() {
   let searchTimer;
   searchInput.addEventListener("input", () => {
     state.q = searchInput.value;
+    state.displayLimit = 8;
     clearBtn.style.display = state.q ? "inline-flex" : "none";
     clearTimeout(searchTimer);
     searchTimer = setTimeout(loadAllData, 180);
@@ -3471,6 +3514,7 @@ function initEventListeners() {
   clearBtn.addEventListener("click", () => {
     searchInput.value = "";
     state.q = "";
+    state.displayLimit = 8;
     clearBtn.style.display = "none";
     loadAllData();
   });
