@@ -40,6 +40,7 @@ const SPORT_ICONS = {
 
 const I18N = {
   en: {
+    brand_tag: "TURFS · COURTS · EVENTS",
     nav_discover: "Discover",
     nav_bookings: "My Bookings",
     nav_owner: "Owner Panel",
@@ -52,18 +53,178 @@ const I18N = {
     mob_events: "Events",
     mob_profile: "Profile",
     hero_pill: "LIVE IN INDORE · BHOPAL & DEWAS COMING SOON",
-    hero_title: "Pick a sport, lock your turf slot, pay & play in under 4 taps.",
-    hero_sub: "Live venue availability synced with counter reservations, transparent pricing before checkout, instant UPI (GPay, PhonePe, Paytm), and WhatsApp QR passes.",
+    hero_title: "Book Indore Turfs, Courts & Events in 30s",
+    hero_sub: "Live 30-min turf & court slots · ₹0 Direct UPI to owners · Instant QR entry passes",
+    city_indore_live: "Indore (Live)",
+    city_bhopal_soon: "Bhopal (Coming Soon)",
+    city_dewas_soon: "Dewas (Coming Soon)",
+    search_placeholder: "Search turfs, courts, Vijay Nagar, football, marathon...",
+    clear: "Clear",
+    verified_turfs: "Verified Turfs & Courts",
+    runs_cups: "Runs & Cups",
+    qcity_indore: "Indore · Live",
+    qcity_bhopal: "Bhopal · Soon",
+    qcity_dewas: "Dewas · Soon",
+    sport_all: "All Sports",
+    sport_turfs: "Turfs",
+    sport_courts: "Courts",
+    sport_football: "Football",
+    sport_cricket: "Box Cricket",
+    sport_pickleball: "Pickleball",
+    sport_padel: "Padel",
+    ev_all: "All Events",
+    ev_marathon: "Marathons",
+    ev_runclub: "Run Clubs",
+    ev_football: "Football Cups",
+    ev_racket: "Pickleball & Padel",
+    swipe_hint: "Swipe →",
+    filters_btn: "Filters",
+    filter_sheet_title: "Filters",
+    apply: "Apply",
     select_date: "SELECT PLAY DATE",
     time_window: "TIME WINDOW",
     month: "Month",
+    time_any: "Any Time",
+    time_now: "Next 2 Hrs",
+    time_morning: "Morning",
+    time_evening: "Evening",
+    time_tonight: "Late Night",
+    budget_label: "BUDGET",
+    amenities_label: "AMENITIES",
+    fac_lights: "Floodlights",
+    fac_parking: "Parking",
+    fac_showers: "Washrooms",
+    fac_gear: "Rental Gear",
+    reset_filters: "Reset",
+    area_label: "Area",
+    use_gps: "Use GPS",
+    sort_label: "Sort",
+    sort_rec: "Recommended",
+    sort_dist: "Nearest First",
+    sort_rating: "Top Rated",
+    sort_low: "Price: Low-High",
+    sort_high: "Price: High-Low",
+    sort_slots: "Most Open Slots",
+    view_list: "List",
+    view_map: "Map",
+    empty_discover_title: "No turfs or events matched",
+    empty_discover_sub: "Try clearing filters or selecting All Areas.",
+    bookings_kicker: "YOUR TICKETS & SLOTS",
+    book_another: "+ Book Another",
+    passes_empty_title: "No active bookings or passes yet",
+    passes_empty_sub: "Pick a turf, court, or event in Discover to lock your slot and get an instant QR pass.",
+    footer_brand: "PlayPass India · Direct UPI, Zero Commission Platform",
+    footer_sub: "Built for local Indore turf owners, sports clubs & athletes.",
+    footer_list_turf: "+ List Your Turf",
+    footer_host_event: "+ Host an Event",
+    footer_owner_login: "Turf Owner Login →",
+    footer_org_login: "Event Organizer Login →",
     book_cta: "Book",
     reserved_venue: "Reserved by venue",
     available: "Available",
     booked: "Booked",
     held: "Held (checkout)",
+    today: "Today",
+    tomorrow: "Tom",
+    featured_turf: "FEATURED TURF",
+    slots_open_word: "slots open",
+    off_peak_word: "off-peak",
+    peak_word: "peak",
+    view_book_cta: "View & Book",
+    hr_peak: "/hr · Peak",
+    next_slot_prefix: "Next",
+    check_tomorrow: "Check tomorrow",
+    full_today: "Full today",
+    left_suffix: "left",
+    open_suffix: "open",
+    coming_soon_word: "COMING SOON",
+    launching_soon_prefix: "Launching PlayPass in",
+    launching_soon_end: "soon!",
+    launching_soon_desc_1: "We are currently live in",
+    launching_soon_desc_2: "and onboarding Football, Cricket, Pickleball, and Padel turfs next in",
+    explore_live_indore: "Explore Live Indore Turfs",
+    own_turf_cta: "List Your Turf",
+    no_slots_tonight: "No slots open tonight for these filters.",
+    no_slots_now: "No slots open right now for this sport or area.",
+    no_turfs_matched: "No turfs or courts matched your filters.",
+    no_events_matched: "No events matched your category filter.",
+    try_empty_sub: "Try tomorrow morning/evening, clear the time window, or widen your budget.",
+    try_tomorrow: "Try Tomorrow",
+    show_any_time: "Show Any Time",
+    showing_of: "Showing",
+    of_word: "of",
+    show_more_prefix: "Show",
+    show_more_suffix: "More",
+    show_all: "Show All",
+    noun_turf: "turf",
+    noun_turfs: "turfs",
+    noun_court: "court",
+    noun_courts: "courts",
+    noun_venue: "venue",
+    noun_venues: "venues",
+    noun_event: "event",
+    noun_events: "events",
+    in_indore: "in Indore",
+    date_label: "Date",
+    time_label: "Time",
+    sold_out: "Sold Out",
+    spots_left: "spots left",
+    filled_label: "filled",
+    entry_pass_unit: "/ entry pass",
+    book_entry: "Book Entry",
+    map_next_open: "Next open:",
+    map_directions: "Directions",
+    map_fit_all: "Fit All",
+    map_near_me: "Near Me",
+    map_you: "You",
+    sign_in: "Sign In",
+    logout_word: "Logout",
+    role_admin: " · Admin",
+    role_owner: " · Owner",
+    role_organizer: " · Organizer",
+    signed_out_toast: "Signed out.",
+    profile_kicker: "PROFILE & PREFERENCES",
+    guest_player: "Guest Player",
+    guest_sub: "Browse freely anytime — verify your phone only at checkout.",
+    mobile_word: "Mobile",
+    role_word: "Role",
+    sign_out_switch: "Sign Out / Switch Account",
+    theme_word: "Theme",
+    language_word: "Language",
+    theme_dark: "Dark",
+    theme_light: "Light",
+    partner_portals: "Partner & Management Portals:",
+    for_owners_orgs: "For Turf Owners & Event Organizers:",
+    owner_dash_btn: "Owner Dashboard",
+    admin_console_btn: "Admin Console",
+    my_bookings_empty_line: "Your booked turf passes & event tickets will appear here.",
+    status_awaiting_owner: "awaiting turf confirm",
+    status_confirmed: "confirmed",
+    status_checked_in: "checked in",
+    status_cancelled: "cancelled",
+    paid_word: "Paid",
+    due_at_venue: "Due at venue",
+    pay_at_venue: "Pay at venue",
+    refund_word: "Refund",
+    dispute_word: "Dispute",
+    rated_word: "Rated",
+    rate_venue: "★ Rate Venue",
+    send_to_owner: "💬 Send to Owner",
+    rebook_next_week: "↻ Same Slot Next Week",
+    split_btn: "👥 Split",
+    team_share: "💬 Team Share",
+    receipt_btn: "🧾 Receipt",
+    support_btn: "Support",
+    cancel_btn: "Cancel",
+    completed_word: "Completed",
+    cancelled_word: "Cancelled",
+    players_word: "players",
+    min_word: "min",
+    team_word: "Team",
+    bib_id_word: "Bib/ID",
   },
   hi: {
+    brand_tag: "टर्फ · कोर्ट · इवेंट्स",
     nav_discover: "खोजें",
     nav_bookings: "मेरी बुकिंग",
     nav_owner: "ओनर पैनल",
@@ -76,16 +237,175 @@ const I18N = {
     mob_events: "इवेंट्स",
     mob_profile: "प्रोफ़ाइल",
     hero_pill: "इंदौर में लाइव · भोपाल और देवास जल्द आ रहे हैं",
-    hero_title: "खेल चुनें, टर्फ स्लॉट बुक करें और 4 टैप में खेलें।",
-    hero_sub: "काउंटर बुकिंग से लाइव सिंक, चेकआउट से पहले साफ कीमत, तुरंत UPI (GPay, PhonePe, Paytm) और WhatsApp QR पास।",
+    hero_title: "इंदौर के टर्फ, कोर्ट और इवेंट्स 30 सेकंड में बुक करें",
+    hero_sub: "लाइव 30-मिनट स्लॉट · ओनर को ₹0 सीधा UPI · तुरंत QR एंट्री पास",
+    city_indore_live: "इंदौर (लाइव)",
+    city_bhopal_soon: "भोपाल (जल्द आ रहा है)",
+    city_dewas_soon: "देवास (जल्द आ रहा है)",
+    search_placeholder: "टर्फ, कोर्ट, विजय नगर, फ़ुटबॉल, मैराथन खोजें...",
+    clear: "साफ़ करें",
+    verified_turfs: "सत्यापित टर्फ और कोर्ट",
+    runs_cups: "रन और टूर्नामेंट",
+    qcity_indore: "इंदौर · लाइव",
+    qcity_bhopal: "भोपाल · जल्द",
+    qcity_dewas: "देवास · जल्द",
+    sport_all: "सभी खेल",
+    sport_turfs: "टर्फ",
+    sport_courts: "कोर्ट",
+    sport_football: "फ़ुटबॉल",
+    sport_cricket: "बॉक्स क्रिकेट",
+    sport_pickleball: "पिकलबॉल",
+    sport_padel: "पैडल",
+    ev_all: "सभी इवेंट्स",
+    ev_marathon: "मैराथन",
+    ev_runclub: "रन क्लब्स",
+    ev_football: "फ़ुटबॉल कप",
+    ev_racket: "पिकलबॉल और पैडल",
+    swipe_hint: "स्वाइप →",
+    filters_btn: "फ़िल्टर",
+    filter_sheet_title: "फ़िल्टर",
+    apply: "लागू करें",
     select_date: "खेलने की तारीख चुनें",
     time_window: "समय चुनें",
     month: "महीना",
+    time_any: "कोई भी समय",
+    time_now: "अगले 2 घंटे",
+    time_morning: "सुबह",
+    time_evening: "शाम",
+    time_tonight: "देर रात",
+    budget_label: "बजट",
+    amenities_label: "सुविधाएं",
+    fac_lights: "फ्लडलाइट्स",
+    fac_parking: "पार्किंग",
+    fac_showers: "वॉशरूम",
+    fac_gear: "रेंटल गियर",
+    reset_filters: "रीसेट",
+    area_label: "इलाका",
+    use_gps: "GPS उपयोग करें",
+    sort_label: "क्रम",
+    sort_rec: "सुझावित",
+    sort_dist: "सबसे नज़दीक",
+    sort_rating: "शीर्ष रेटेड",
+    sort_low: "कीमत: कम से ज़्यादा",
+    sort_high: "कीमत: ज़्यादा से कम",
+    sort_slots: "सबसे ज़्यादा खाली स्लॉट",
+    view_list: "लिस्ट",
+    view_map: "मैप",
+    empty_discover_title: "कोई टर्फ या इवेंट नहीं मिला",
+    empty_discover_sub: "फ़िल्टर साफ़ करें या सभी इलाके चुनें।",
+    bookings_kicker: "आपके टिकट और स्लॉट",
+    book_another: "+ और बुक करें",
+    passes_empty_title: "अभी कोई सक्रिय बुकिंग या पास नहीं है",
+    passes_empty_sub: "स्लॉट लॉक करने और तुरंत QR पास पाने के लिए खोजें से कोई टर्फ, कोर्ट या इवेंट चुनें।",
+    footer_brand: "PlayPass इंडिया · सीधा UPI, ज़ीरो कमीशन प्लेटफ़ॉर्म",
+    footer_sub: "इंदौर के टर्फ मालिकों, स्पोर्ट्स क्लब और खिलाड़ियों के लिए बनाया गया।",
+    footer_list_turf: "+ अपना टर्फ लिस्ट करें",
+    footer_host_event: "+ इवेंट होस्ट करें",
+    footer_owner_login: "टर्फ ओनर लॉगिन →",
+    footer_org_login: "इवेंट ऑर्गनाइज़र लॉगिन →",
     book_cta: "बुक करें",
     reserved_venue: "वेन्यू द्वारा आरक्षित",
     available: "उपलब्ध",
     booked: "बुक है",
     held: "होल्ड पर",
+    today: "आज",
+    tomorrow: "कल",
+    featured_turf: "प्रमुख टर्फ",
+    slots_open_word: "स्लॉट खाली",
+    off_peak_word: "ऑफ-पीक",
+    peak_word: "पीक",
+    view_book_cta: "देखें और बुक करें",
+    hr_peak: "/घंटा · पीक",
+    next_slot_prefix: "अगला",
+    check_tomorrow: "कल देखें",
+    full_today: "आज फुल है",
+    left_suffix: "बाकी",
+    open_suffix: "खाली",
+    coming_soon_word: "जल्द आ रहा है",
+    launching_soon_prefix: "PlayPass जल्द ही शुरू हो रहा है:",
+    launching_soon_end: "",
+    launching_soon_desc_1: "हम अभी लाइव हैं:",
+    launching_soon_desc_2: "और जल्द ही फ़ुटबॉल, क्रिकेट, पिकलबॉल और पैडल टर्फ जोड़ रहे हैं:",
+    explore_live_indore: "लाइव इंदौर टर्फ देखें",
+    own_turf_cta: "अपना टर्फ लिस्ट करें",
+    no_slots_tonight: "इन फ़िल्टर के लिए आज रात कोई स्लॉट खाली नहीं है।",
+    no_slots_now: "इस खेल या इलाके के लिए अभी कोई स्लॉट खाली नहीं है।",
+    no_turfs_matched: "आपके फ़िल्टर से कोई टर्फ या कोर्ट मेल नहीं खाया।",
+    no_events_matched: "इस श्रेणी में कोई इवेंट नहीं मिला।",
+    try_empty_sub: "कल सुबह/शाम आज़माएं, समय फ़िल्टर हटाएं या बजट बढ़ाएं।",
+    try_tomorrow: "कल का समय देखें",
+    show_any_time: "कोई भी समय दिखाएं",
+    showing_of: "दिखा रहे हैं",
+    of_word: "में से",
+    show_more_prefix: "और देखें",
+    show_more_suffix: "",
+    show_all: "सभी देखें",
+    noun_turf: "टर्फ",
+    noun_turfs: "टर्फ",
+    noun_court: "कोर्ट",
+    noun_courts: "कोर्ट",
+    noun_venue: "वेन्यू",
+    noun_venues: "वेन्यू",
+    noun_event: "इवेंट",
+    noun_events: "इवेंट्स",
+    in_indore: "इंदौर में",
+    date_label: "तारीख",
+    time_label: "समय",
+    sold_out: "बिक चुके",
+    spots_left: "स्थान शेष",
+    filled_label: "भरे",
+    entry_pass_unit: "/ एंट्री पास",
+    book_entry: "एंट्री बुक करें",
+    map_next_open: "अगला खाली:",
+    map_directions: "रास्ता देखें",
+    map_fit_all: "सभी दिखाएं",
+    map_near_me: "मेरे पास",
+    map_you: "आप",
+    sign_in: "साइन इन",
+    logout_word: "लॉगआउट",
+    role_admin: " · एडमिन",
+    role_owner: " · ओनर",
+    role_organizer: " · ऑर्गनाइज़र",
+    signed_out_toast: "साइन आउट हो गया।",
+    profile_kicker: "प्रोफ़ाइल और प्राथमिकताएं",
+    guest_player: "गेस्ट खिलाड़ी",
+    guest_sub: "बेझिझक ब्राउज़ करें — केवल बुकिंग के समय फोन सत्यापित करें।",
+    mobile_word: "मोबाइल",
+    role_word: "भूमिका",
+    sign_out_switch: "साइन आउट / खाता बदलें",
+    theme_word: "थीम",
+    language_word: "भाषा",
+    theme_dark: "डार्क",
+    theme_light: "लाइट",
+    partner_portals: "पार्टनर और मैनेजमेंट पोर्टल:",
+    for_owners_orgs: "टर्फ मालिकों और इवेंट ऑर्गनाइज़र्स के लिए:",
+    owner_dash_btn: "ओनर डैशबोर्ड",
+    admin_console_btn: "एडमिन कंसोल",
+    my_bookings_empty_line: "आपके बुक किए गए टर्फ पास और इवेंट टिकट यहां दिखेंगे।",
+    status_awaiting_owner: "ओनर की पुष्टि बाकी",
+    status_confirmed: "पक्का (Confirmed)",
+    status_checked_in: "चेक-इन पूरा",
+    status_cancelled: "रद्द (Cancelled)",
+    paid_word: "भुगतान हुआ",
+    due_at_venue: "वेन्यू पर देय",
+    pay_at_venue: "वेन्यू पर भुगतान",
+    refund_word: "रिफंड",
+    dispute_word: "सहायता",
+    rated_word: "रेटिंग",
+    rate_venue: "★ वेन्यू रेट करें",
+    send_to_owner: "💬 ओनर को भेजें",
+    rebook_next_week: "↻ अगले हफ्ते यही स्लॉट",
+    split_btn: "👥 खर्च बांटें",
+    team_share: "💬 टीम शेयर",
+    receipt_btn: "🧾 रसीद",
+    support_btn: "सहायता",
+    cancel_btn: "रद्द करें",
+    completed_word: "पूर्ण",
+    cancelled_word: "रद्द",
+    players_word: "खिलाड़ी",
+    min_word: "मिनट",
+    team_word: "टीम",
+    bib_id_word: "बिब/ID",
   },
 };
 
@@ -155,6 +475,7 @@ function t(key) {
 
 function applyLang(lang) {
   state.lang = lang === "hi" ? "hi" : "en";
+  document.documentElement.lang = state.lang;
   try {
     localStorage.setItem("playpass_lang", state.lang);
   } catch (e) {}
@@ -162,8 +483,18 @@ function applyLang(lang) {
     const k = el.getAttribute("data-i18n");
     if (k && t(k)) el.textContent = t(k);
   });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    const k = el.getAttribute("data-i18n-placeholder");
+    if (k && t(k)) el.setAttribute("placeholder", t(k));
+  });
   const btn = document.getElementById("btn-lang");
   if (btn) btn.textContent = state.lang === "hi" ? "हिं" : "EN";
+
+  renderAuthChip();
+  renderDiscoverDateStrip();
+  if (state.venues.length) renderHeroSpotlight();
+  if (state.venues.length || state.events.length) renderDiscover();
+  if (state.view === "passes") renderPasses();
 }
 
 function esc(val) {
@@ -186,20 +517,22 @@ function todayIso(offsetDays = 0) {
 
 function formatDateLabel(iso) {
   const dt = new Date(`${iso}T00:00:00`);
+  const loc = state.lang === "hi" ? "hi-IN" : "en-IN";
   const dayNum = String(dt.getDate()).padStart(2, "0");
-  const mon = dt.toLocaleDateString(undefined, { month: "short" }).toUpperCase();
-  let top = dt.toLocaleDateString(undefined, { weekday: "short" }).toUpperCase();
-  if (iso === todayIso(0)) top = "Today";
-  else if (iso === todayIso(1)) top = "Tom";
+  const mon = dt.toLocaleDateString(loc, { month: "short" }).toUpperCase();
+  let top = dt.toLocaleDateString(loc, { weekday: "short" }).toUpperCase();
+  if (iso === todayIso(0)) top = t("today");
+  else if (iso === todayIso(1)) top = t("tomorrow");
   return { top, dayNum, mon, sub: `${dayNum} ${mon}` };
 }
 
 function formatHumanDate(iso) {
   if (!iso) return "";
   const dt = new Date(`${iso}T00:00:00`);
-  const wd = dt.toLocaleDateString(undefined, { weekday: "short" });
+  const loc = state.lang === "hi" ? "hi-IN" : "en-IN";
+  const wd = dt.toLocaleDateString(loc, { weekday: "short" });
   const day = dt.getDate();
-  const mon = dt.toLocaleDateString(undefined, { month: "short" });
+  const mon = dt.toLocaleDateString(loc, { month: "short" });
   return `${wd}, ${day} ${mon}`;
 }
 
@@ -612,18 +945,19 @@ function renderRoleNavigation() {
 
 function renderAuthChip() {
   const btn = document.getElementById("btn-auth");
+  if (!btn) return;
   if (state.user) {
     const roleTag =
       state.user.role === "admin"
-        ? " · Admin"
+        ? t("role_admin")
         : state.user.role === "owner"
-        ? " · Owner"
+        ? t("role_owner")
         : state.user.role === "organizer"
-        ? " · Organizer"
+        ? t("role_organizer")
         : "";
-    btn.textContent = `${state.user.name.split(" ")[0]}${roleTag} (Logout)`;
+    btn.textContent = `${state.user.name.split(" ")[0]}${roleTag} (${t("logout_word")})`;
   } else {
-    btn.textContent = "Sign In";
+    btn.textContent = t("sign_in");
   }
   renderRoleNavigation();
 }
@@ -1007,25 +1341,26 @@ function updateCounts() {
 
 function renderHeroSpotlight() {
   const el = document.getElementById("hero-spotlight");
+  if (!el) return;
   const v = state.venues[0];
   if (!v) {
     el.innerHTML = "";
     return;
   }
   el.innerHTML = `
-    <div class="spotlight-card">
+    <div class="spotlight-card" onclick="openVenueModal(${v.id})" style="cursor:pointer">
       <img src="${esc(v.image_url)}" alt="${esc(v.name)}" />
       <div class="spotlight-scrim">
         <div class="spotlight-top">
-          <span class="spotlight-badge">FEATURED TURF · ${esc(v.city.toUpperCase())}</span>
+          <span class="spotlight-badge">${esc(t("featured_turf"))} · ${esc(v.city.toUpperCase())}</span>
           <span class="rating-pill">★ ${esc(v.rating)} (${esc(v.reviews_count)})</span>
         </div>
         <div class="spotlight-bottom">
           <h3>${esc(v.name)}</h3>
-          <div class="spotlight-meta">${esc(v.area)} · ${esc(v.turf_size)} · ${esc(v.available_slots_count)} slots open</div>
+          <div class="spotlight-meta">${esc(v.area)} · ${esc(v.turf_size)} · ${esc(v.available_slots_count)} ${esc(t("slots_open_word"))}</div>
           <div class="spotlight-actions">
-            <div><strong>₹${esc(v.price_per_hour)}</strong> <span style="color:#cbd5e1;font-size:0.78rem">off-peak · ₹${esc(v.peak_price_per_hour)} peak</span></div>
-            <button type="button" class="btn btn-primary" onclick="openVenueModal(${v.id})">View &amp; Book</button>
+            <div><strong>₹${esc(v.price_per_hour)}</strong> <span style="color:#cbd5e1;font-size:0.78rem">${esc(t("off_peak_word"))} · ₹${esc(v.peak_price_per_hour)} ${esc(t("peak_word"))}</span></div>
+            <button type="button" class="btn btn-primary" onclick="event.stopPropagation();openVenueModal(${v.id})">${esc(t("view_book_cta"))}</button>
           </div>
         </div>
       </div>
@@ -1199,8 +1534,8 @@ function renderMapPreviewDeck(items, selectedVenue) {
         <strong class="map-preview-title">${esc(selectedVenue.name)}</strong>
         <div class="muted sm map-preview-meta">${esc(selectedVenue.area)} · ${
     selectedVenue.next_available_slot
-      ? `Next open: ${esc(selectedVenue.next_available_slot)}`
-      : `${selectedVenue.available_slots_count} slots open`
+      ? `${esc(t("map_next_open"))} ${esc(selectedVenue.next_available_slot)}`
+      : `${selectedVenue.available_slots_count} ${esc(t("slots_open_word"))}`
   } · ₹${esc(selectedVenue.price_per_hour)}/hr</div>
       </div>
       <div class="map-preview-actions">
@@ -1208,9 +1543,9 @@ function renderMapPreviewDeck(items, selectedVenue) {
           <button type="button" class="icon-btn map-nav-arrow" onclick="cycleMapVenue(-1)" title="Previous venue" aria-label="Previous venue">‹</button>
           <button type="button" class="icon-btn map-nav-arrow" onclick="cycleMapVenue(1)" title="Next venue" aria-label="Next venue">›</button>
         </div>
-        <a href="${dirsUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline map-dir-btn" title="Open directions in Google Maps">
+        <a href="${dirsUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline map-dir-btn" title="${esc(t("map_directions"))}">
           <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-          <span>Directions</span>
+          <span>${esc(t("map_directions"))}</span>
         </a>
         <button type="button" class="btn btn-primary" onclick="openVenueModal(${selectedVenue.id})">${esc(t("book_cta"))}</button>
       </div>
@@ -1257,7 +1592,7 @@ function renderFallbackSvgMap(canvasHost, items, selectedVenue) {
       <text x="345" y="230" class="road-label">Palasia · Saket</text>
       <text x="165" y="340" class="road-label">Rajendra Nagar · Rau</text>
     </svg>
-    <div class="map-user-dot" style="left:${userPos.left}%;top:${userPos.top}%" title="Your Selected Area">You</div>
+    <div class="map-user-dot" style="left:${userPos.left}%;top:${userPos.top}%" title="${esc(t("area_label"))}">${esc(t("map_you"))}</div>
     ${pinsHtml}
   `;
 }
@@ -1278,14 +1613,14 @@ function renderDiscoverMap(items) {
     mapEl.innerHTML = `
       <div class="map-hud-bar">
         <div class="map-legend">
-          <span class="legend-chip"><i class="map-pin-dot sport-football"></i>Football</span>
-          <span class="legend-chip"><i class="map-pin-dot sport-cricket"></i>Cricket</span>
-          <span class="legend-chip"><i class="map-pin-dot sport-pickleball"></i>Pickleball</span>
-          <span class="legend-chip"><i class="map-pin-dot sport-padel"></i>Padel</span>
+          <span class="legend-chip"><i class="map-pin-dot sport-football"></i><span data-i18n="sport_football">${esc(t("sport_football"))}</span></span>
+          <span class="legend-chip"><i class="map-pin-dot sport-cricket"></i><span data-i18n="sport_cricket">${esc(t("sport_cricket"))}</span></span>
+          <span class="legend-chip"><i class="map-pin-dot sport-pickleball"></i><span data-i18n="sport_pickleball">${esc(t("sport_pickleball"))}</span></span>
+          <span class="legend-chip"><i class="map-pin-dot sport-padel"></i><span data-i18n="sport_padel">${esc(t("sport_padel"))}</span></span>
         </div>
         <div class="map-hud-actions">
-          <button type="button" class="btn btn-outline map-tool-btn" onclick="fitMapBounds()">Fit All</button>
-          <button type="button" class="btn btn-outline map-tool-btn" onclick="centerMapOnUser()">Near Me</button>
+          <button type="button" class="btn btn-outline map-tool-btn" onclick="fitMapBounds()" data-i18n="map_fit_all">${esc(t("map_fit_all"))}</button>
+          <button type="button" class="btn btn-outline map-tool-btn" onclick="centerMapOnUser()" data-i18n="map_near_me">${esc(t("map_near_me"))}</button>
         </div>
       </div>
       <div class="map-canvas" id="map-stage-wrap">
@@ -1493,19 +1828,19 @@ function renderDiscover() {
   if (resetBtn) resetBtn.classList.toggle("hidden", !hasCustomFilters);
 
   if (state.city === "Bhopal" || state.city === "Dewas") {
-    if (summaryEl) summaryEl.textContent = `${state.city} · Coming Soon`;
+    if (summaryEl) summaryEl.textContent = `${state.city} · ${t("coming_soon_word")}`;
     empty.classList.remove("hidden");
     empty.innerHTML = `
       <div class="live-pill" style="margin-bottom:10px;background:rgba(244,63,94,0.12);color:#e11d48;border-color:rgba(244,63,94,0.3)">
-        COMING SOON · ${esc(state.city.toUpperCase())}
+        ${esc(t("coming_soon_word"))} · ${esc(state.city.toUpperCase())}
       </div>
-      <h3 style="margin:0 0 8px">Launching PlayPass in ${esc(state.city)} soon!</h3>
+      <h3 style="margin:0 0 8px">${esc(t("launching_soon_prefix"))} ${esc(state.city)} ${esc(t("launching_soon_end"))}</h3>
       <p class="muted" style="max-width:520px;margin:0 auto 18px">
-        We are currently live in <strong>Indore</strong> and onboarding Football, Cricket, Pickleball, and Padel turfs in ${esc(state.city)} next.
+        ${esc(t("launching_soon_desc_1"))} <strong>Indore</strong> ${esc(t("launching_soon_desc_2"))} ${esc(state.city)}.
       </p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-        <button type="button" class="btn btn-primary" onclick="setCityFilter('Indore')">Explore Live Indore Turfs</button>
-        <button type="button" class="btn btn-outline" onclick="openListTurfModal()">Own a Turf in ${esc(state.city)}? List Your Turf</button>
+        <button type="button" class="btn btn-primary" onclick="setCityFilter('Indore')">${esc(t("explore_live_indore"))}</button>
+        <button type="button" class="btn btn-outline" onclick="openListTurfModal()">${esc(t("own_turf_cta"))} (${esc(state.city)})</button>
       </div>
     `;
     return;
@@ -1523,28 +1858,36 @@ function renderDiscover() {
 
   if (summaryEl) {
     const dLbl = formatDateLabel(state.filterDate || todayIso(0));
-    const noun = state.venueKind === "turfs" ? "turf" : state.venueKind === "courts" ? "court" : "venue";
+    const noun =
+      state.venueKind === "turfs"
+        ? items.length === 1 ? t("noun_turf") : t("noun_turfs")
+        : state.venueKind === "courts"
+        ? items.length === 1 ? t("noun_court") : t("noun_courts")
+        : items.length === 1 ? t("noun_venue") : t("noun_venues");
+    const evNoun = items.length === 1 ? t("noun_event") : t("noun_events");
     summaryEl.textContent =
       state.tab === "venues"
-        ? `${items.length} ${noun}${items.length === 1 ? "" : "s"} in Indore · ${dLbl.top} ${dLbl.sub}`
-        : `${items.length} event${items.length === 1 ? "" : "s"} in Indore`;
+        ? `${items.length} ${noun} ${t("in_indore")} · ${dLbl.top} ${dLbl.sub}`
+        : `${items.length} ${evNoun} ${t("in_indore")}`;
   }
 
   if (!items.length) {
     empty.classList.remove("hidden");
     const msg =
-      state.filterTime === "tonight"
-        ? "No slots open tonight for these filters."
+      state.tab === "events"
+        ? t("no_events_matched")
+        : state.filterTime === "tonight"
+        ? t("no_slots_tonight")
         : state.filterTime === "now"
-        ? "No slots open right now for this sport or area."
-        : "No turfs or courts matched your filters.";
+        ? t("no_slots_now")
+        : t("no_turfs_matched");
     empty.innerHTML = `
       <h3>${esc(msg)}</h3>
-      <p>Try tomorrow morning/evening, clear the time window, or widen your budget.</p>
+      <p>${esc(t("try_empty_sub"))}</p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px">
-        <button type="button" class="btn btn-primary" onclick="tryTomorrowQuick()">Try Tomorrow</button>
-        ${state.filterTime !== "All" ? `<button type="button" class="btn btn-outline" onclick="clearTimeFilterQuick()">Show Any Time</button>` : ""}
-        <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-reset-filters').click()">Reset Filters</button>
+        <button type="button" class="btn btn-primary" onclick="tryTomorrowQuick()">${esc(t("try_tomorrow"))}</button>
+        ${state.filterTime !== "All" ? `<button type="button" class="btn btn-outline" onclick="clearTimeFilterQuick()">${esc(t("show_any_time"))}</button>` : ""}
+        <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-reset-filters').click()">${esc(t("reset_filters"))}</button>
       </div>
     `;
     return;
@@ -1567,10 +1910,10 @@ function renderDiscover() {
     const nextBatch = Math.min(8, remaining);
     loadMoreEl.classList.remove("hidden");
     loadMoreEl.innerHTML = `
-      <div class="load-more-meta">Showing ${visibleItems.length} of ${items.length}</div>
+      <div class="load-more-meta">${esc(t("showing_of"))} ${visibleItems.length} ${esc(t("of_word"))} ${items.length}</div>
       <div class="load-more-actions">
-        <button type="button" class="btn btn-outline" onclick="showMoreDiscover()">Show ${nextBatch} More</button>
-        <button type="button" class="btn btn-ghost" onclick="showAllDiscover()">Show All (${items.length})</button>
+        <button type="button" class="btn btn-outline" onclick="showMoreDiscover()">${esc(t("show_more_prefix"))} ${nextBatch} ${esc(t("show_more_suffix"))}</button>
+        <button type="button" class="btn btn-ghost" onclick="showAllDiscover()">${esc(t("show_all"))} (${items.length})</button>
       </div>
     `;
   }
@@ -1581,8 +1924,14 @@ function renderVenueCard(v) {
   const openCount = Number(v.available_slots_count || 0);
   const availTagClass = openCount > 3 ? "tag-emerald" : "tag-coral";
   const availText =
-    openCount === 0 ? "Full today" : openCount <= 3 ? `${openCount} left` : `${openCount} open`;
-  const nextSlotText = v.next_available_slot ? `Next ${esc(v.next_available_slot)}` : "Check tomorrow";
+    openCount === 0
+      ? t("full_today")
+      : openCount <= 3
+      ? `${openCount} ${t("left_suffix")}`
+      : `${openCount} ${t("open_suffix")}`;
+  const nextSlotText = v.next_available_slot
+    ? `${t("next_slot_prefix")} ${esc(v.next_available_slot)}`
+    : t("check_tomorrow");
 
   return `
     <article class="card" onclick="openVenueModal(${v.id})">
@@ -1592,7 +1941,7 @@ function renderVenueCard(v) {
           <div class="card-banner-top">
             <div class="card-banner-tags">
               <span class="tag">${esc(v.sport)}</span>
-              <span class="tag ${availTagClass}">${availText}</span>
+              <span class="tag ${availTagClass}">${esc(availText)}</span>
             </div>
             <span class="rating-pill">★ ${esc(v.rating)}</span>
           </div>
@@ -1602,7 +1951,7 @@ function renderVenueCard(v) {
               <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
               </svg>
-              <span>${esc(v.area)} · ${esc(v.distance_km)} km · ~${esc(v.travel_mins)} min</span>
+              <span>${esc(v.area)} · ${esc(v.distance_km)} km · ~${esc(v.travel_mins)} ${esc(t("min_word"))}</span>
             </div>
           </div>
         </div>
@@ -1612,13 +1961,13 @@ function renderVenueCard(v) {
         <div class="card-spec-line">${esc(v.turf_size)} · ${esc(v.surface_spec)}</div>
 
         <div class="card-avail-row">
-          <span class="next-slot-pill">${nextSlotText}</span>
+          <span class="next-slot-pill">${esc(nextSlotText)}</span>
           <div class="chip-row">${amenitiesHtml}</div>
         </div>
 
         <div class="card-footer">
           <div class="price-block">
-            <strong>₹${esc(v.price_per_hour)}</strong><span>/hr · Peak ₹${esc(v.peak_price_per_hour)}</span>
+            <strong>₹${esc(v.price_per_hour)}</strong><span>${esc(t("hr_peak"))} ₹${esc(v.peak_price_per_hour)}</span>
           </div>
           <button type="button" class="btn btn-primary" onclick="event.stopPropagation();openVenueModal(${v.id})">${esc(t("book_cta"))}</button>
         </div>
@@ -1628,39 +1977,43 @@ function renderVenueCard(v) {
 }
 
 function renderEventCard(e) {
-  const pct = Math.min(100, Math.round((e.tickets_sold / e.total_tickets) * 100));
+  const pct = Math.min(100, Math.round((e.tickets_sold / Math.max(1, e.total_tickets)) * 100));
   const soldOut = e.tickets_left <= 0;
-  const highlightsHtml = (e.highlights || []).slice(0, 3).map((h) => `<span class="mini-chip">${esc(h)}</span>`).join("");
+  const highlightsHtml = (e.highlights || []).slice(0, 2).map((h) => `<span class="mini-chip">${esc(h)}</span>`).join("");
   const spotsTagClass = e.tickets_left <= 10 ? "tag-coral" : "tag-emerald";
+  const spotsLabel = soldOut ? t("sold_out") : `${e.tickets_left} ${t("spots_left")}`;
   return `
-    <article class="card">
+    <article class="card" onclick="openEventModal(${e.id})">
       <div class="card-media">
         <img src="${esc(e.image_url)}" alt="${esc(e.title)}" loading="lazy" />
         <div class="card-media-overlay">
           <div class="card-banner-top">
-            <span class="tag">${esc(e.category)} · ${esc(e.sport)}</span>
-            <span class="tag ${spotsTagClass}">${soldOut ? "Sold Out" : `${e.tickets_left} spots left`}</span>
+            <div class="card-banner-tags">
+              <span class="tag">${esc(e.category)} · ${esc(e.sport)}</span>
+              <span class="tag ${spotsTagClass}">${esc(spotsLabel)}</span>
+            </div>
           </div>
           <div class="card-media-bottom">
             <h3 class="card-title">${esc(e.title)}</h3>
-            <div class="card-loc">📍 ${esc(e.venue_name)} · ${esc(e.city)}</div>
+            <div class="card-loc">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+              </svg>
+              <span>${esc(e.venue_name)} · ${esc(e.city)}</span>
+            </div>
           </div>
         </div>
       </div>
       <div class="card-body">
-        <div class="turf-spec-strip">
-          <div class="spec-cell"><span>Date</span><strong>${esc(formatHumanDate(e.event_date))}</strong></div>
-          <div class="spec-cell"><span>Time</span><strong>${esc(e.event_time)}</strong></div>
+        <div class="card-spec-line">${esc(formatHumanDate(e.event_date))} · ${esc(e.event_time)}</div>
+        <div class="card-avail-row">
+          <span class="next-slot-pill">${e.tickets_sold} / ${e.total_tickets} ${esc(t("filled_label"))} (${pct}%)</span>
+          <div class="chip-row">${highlightsHtml}</div>
         </div>
-        <p class="card-desc">${esc(e.description)}</p>
-        <div class="chip-row">${highlightsHtml}</div>
-        <div class="progress-wrap">
-          <div class="progress-head"><span>${e.tickets_left} spots left</span><span>${e.tickets_sold} / ${e.total_tickets} filled</span></div>
-          <div class="progress-bar"><div class="progress-fill coral" style="width:${pct}%"></div></div>
-        </div>
+        <div class="progress-bar"><div class="progress-fill coral" style="width:${pct}%"></div></div>
         <div class="card-footer">
-          <div class="price-block"><strong>₹${esc(e.price)}</strong> <span>/ entry pass</span></div>
-          <button class="btn btn-coral" ${soldOut ? "disabled" : ""} onclick="openEventModal(${e.id})">${soldOut ? "Sold Out" : "Book Entry"}</button>
+          <div class="price-block"><strong>₹${esc(e.price)}</strong> <span>${esc(t("entry_pass_unit"))}</span></div>
+          <button type="button" class="btn btn-coral" ${soldOut ? "disabled" : ""} onclick="event.stopPropagation();openEventModal(${e.id})">${esc(soldOut ? t("sold_out") : t("book_entry"))}</button>
         </div>
       </div>
     </article>
@@ -2712,37 +3065,38 @@ window.openReceiptModal = (bookingId) => {
 };
 
 window.openProfileSheet = () => {
-  const curTheme = document.documentElement.getAttribute("data-theme") === "dark" ? "Dark" : "Light";
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  const curTheme = isDark ? t("theme_dark") : t("theme_light");
   const hasPortal = canAccessOwner() || canAccessOrganizer() || canAccessAdmin();
   const partnerBlock = hasPortal
     ? `
         <hr style="border:0;border-top:1px solid var(--border);margin:6px 0" />
-        <div class="muted sm">Partner &amp; Management Portals:</div>
+        <div class="muted sm">${esc(t("partner_portals"))}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${canAccessOwner() ? `<button type="button" class="btn btn-dark" onclick="closeModal(); switchView('owner')">Owner Dashboard</button>` : ""}
-          ${canAccessOrganizer() ? `<button type="button" class="btn btn-dark" onclick="closeModal(); switchView('organizer')">Organizer Studio</button>` : ""}
-          ${canAccessAdmin() ? `<button type="button" class="btn btn-outline" onclick="closeModal(); switchView('admin')">Admin Console</button>` : ""}
+          ${canAccessOwner() ? `<button type="button" class="btn btn-dark" onclick="closeModal(); switchView('owner')">${esc(t("owner_dash_btn"))}</button>` : ""}
+          ${canAccessOrganizer() ? `<button type="button" class="btn btn-dark" onclick="closeModal(); switchView('organizer')">${esc(t("nav_organizer"))}</button>` : ""}
+          ${canAccessAdmin() ? `<button type="button" class="btn btn-outline" onclick="closeModal(); switchView('admin')">${esc(t("admin_console_btn"))}</button>` : ""}
         </div>`
     : `
         <hr style="border:0;border-top:1px solid var(--border);margin:6px 0" />
-        <div class="muted sm">For Turf Owners &amp; Event Organizers:</div>
+        <div class="muted sm">${esc(t("for_owners_orgs"))}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn btn-outline" onclick="closeModal(); openListTurfModal()">+ List Your Turf</button>
-          <button type="button" class="btn btn-outline" onclick="closeModal(); openHostEventModal()">+ Host an Event</button>
-          <button type="button" class="btn btn-dark" onclick="closeModal(); openPartnerLoginModal('owner')">Turf Owner Login →</button>
-          <button type="button" class="btn btn-dark" onclick="closeModal(); openPartnerLoginModal('organizer')">Organizer Login →</button>
+          <button type="button" class="btn btn-outline" onclick="closeModal(); openListTurfModal()">${esc(t("footer_list_turf"))}</button>
+          <button type="button" class="btn btn-outline" onclick="closeModal(); openHostEventModal()">${esc(t("footer_host_event"))}</button>
+          <button type="button" class="btn btn-dark" onclick="closeModal(); openPartnerLoginModal('owner')">${esc(t("footer_owner_login"))}</button>
+          <button type="button" class="btn btn-dark" onclick="closeModal(); openPartnerLoginModal('organizer')">${esc(t("footer_org_login"))}</button>
         </div>`;
 
   showModal(`
     <div class="modal-content" style="padding-top:26px">
-      <div class="section-kicker">PROFILE &amp; PREFERENCES</div>
-      <h2 style="margin:0 0 8px">${state.user ? esc(state.user.name) : "Guest Player"}</h2>
-      <p class="muted sm" style="margin:0 0 14px">${state.user ? `Mobile: ${esc(state.user.phone)} · Role: ${esc((state.user.role || "player").toUpperCase())}` : "Browse freely anytime — verify your phone only at checkout."}</p>
+      <div class="section-kicker">${esc(t("profile_kicker"))}</div>
+      <h2 style="margin:0 0 8px">${state.user ? esc(state.user.name) : esc(t("guest_player"))}</h2>
+      <p class="muted sm" style="margin:0 0 14px">${state.user ? `${esc(t("mobile_word"))}: ${esc(state.user.phone)} · ${esc(t("role_word"))}: ${esc((state.user.role || "player").toUpperCase())}` : esc(t("guest_sub"))}</p>
       <div class="split-box">
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn btn-primary" onclick="closeModal(); openAuthModal()">${state.user ? "Sign Out / Switch Account" : "Sign In"}</button>
-          <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-theme').click()">Theme: ${curTheme}</button>
-          <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-lang').click()">Language: ${state.lang === "hi" ? "हिंदी" : "English"}</button>
+          <button type="button" class="btn btn-primary" onclick="closeModal(); openAuthModal()">${esc(state.user ? t("sign_out_switch") : t("sign_in"))}</button>
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-theme').click()">${esc(t("theme_word"))}: ${esc(curTheme)}</button>
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-lang').click(); closeModal(); openProfileSheet();">${esc(t("language_word"))}: ${state.lang === "hi" ? "हिंदी" : "English"}</button>
         </div>
         ${partnerBlock}
       </div>
@@ -3382,11 +3736,16 @@ function renderPasses() {
   const list = document.getElementById("passes-list");
   const empty = document.getElementById("passes-empty");
   const visibleBookings = getVisibleMyBookings();
+  const isHi = state.lang === "hi";
   document.getElementById("my-bookings-subtitle").textContent = state.user
-    ? `Showing ${visibleBookings.length} booking${visibleBookings.length === 1 ? "" : "s"} for ${state.user.name} (${state.user.phone}).`
+    ? isHi
+      ? `${state.user.name} (${state.user.phone}) के लिए ${visibleBookings.length} बुकिंग दिख रही हैं।`
+      : `Showing ${visibleBookings.length} booking${visibleBookings.length === 1 ? "" : "s"} for ${state.user.name} (${state.user.phone}).`
     : visibleBookings.length
-    ? `Showing ${visibleBookings.length} booking${visibleBookings.length === 1 ? "" : "s"} from this device. Sign in to sync across devices.`
-    : `Your booked turf passes & event tickets will appear here.`;
+    ? isHi
+      ? `इस डिवाइस पर ${visibleBookings.length} बुकिंग दिख रही हैं। सिंक करने के लिए साइन इन करें।`
+      : `Showing ${visibleBookings.length} booking${visibleBookings.length === 1 ? "" : "s"} from this device. Sign in to sync across devices.`
+    : t("my_bookings_empty_line");
 
   if (!visibleBookings.length) {
     list.innerHTML = "";
@@ -3402,15 +3761,24 @@ function renderPasses() {
       const reviewSection =
         b.kind === "venue" && b.status === "checked_in"
           ? b.user_rating
-            ? `<span class="mini-chip">★ Rated ${b.user_rating}/5</span>`
-            : `<button class="btn btn-primary" onclick="openReviewModal(${b.id}, '${esc(title)}')">★ Rate Venue</button>`
+            ? `<span class="mini-chip">★ ${esc(t("rated_word"))} ${b.user_rating}/5</span>`
+            : `<button class="btn btn-primary" onclick="openReviewModal(${b.id}, '${esc(title)}')">${esc(t("rate_venue"))}</button>`
           : "";
 
-      const statusText = b.status === "pending_owner" ? "awaiting turf confirm" : b.status.replace("_", " ");
+      const statusText =
+        b.status === "pending_owner"
+          ? t("status_awaiting_owner")
+          : b.status === "confirmed"
+          ? t("status_confirmed")
+          : b.status === "checked_in"
+          ? t("status_checked_in")
+          : b.status === "cancelled"
+          ? t("status_cancelled")
+          : b.status.replace("_", " ");
       const ownerWaLink = (b.owner_phone || b.organizer_phone) ? buildOwnerWhatsAppUrl(b) : "";
       const paidSummary = b.total_amount > 0
-        ? `Paid <strong>₹${b.total_amount}</strong>${b.amount_due_at_venue > 0 ? ` · Due at venue: <strong>₹${b.amount_due_at_venue}</strong>` : ""}`
-        : `Pay at venue: <strong>₹${b.amount_due_at_venue || b.slot_amount}</strong>`;
+        ? `${esc(t("paid_word"))} <strong>₹${b.total_amount}</strong>${b.amount_due_at_venue > 0 ? ` · ${esc(t("due_at_venue"))}: <strong>₹${b.amount_due_at_venue}</strong>` : ""}`
+        : `${esc(t("pay_at_venue"))}: <strong>₹${b.amount_due_at_venue || b.slot_amount}</strong>`;
 
       return `
         <article class="pass-card">
@@ -3425,28 +3793,28 @@ function renderPasses() {
           <div class="pass-body">
             <div class="qr-box">${renderQrSvg(b.booking_code, 100)}</div>
             <div class="pass-details">
-              <p><strong>${esc(b.customer_name)}</strong>${b.bib_number ? ` · <span class="mini-chip">Bib/ID: ${esc(b.bib_number)}</span>` : ""}</p>
+              <p><strong>${esc(b.customer_name)}</strong>${b.bib_number ? ` · <span class="mini-chip">${esc(t("bib_id_word"))}: ${esc(b.bib_number)}</span>` : ""}</p>
               <p>${esc(sub)}${b.category_name ? ` · ${esc(b.category_name)}` : ""}${b.tshirt_size && b.kind === "event" ? ` · Tee: ${esc(b.tshirt_size)}` : ""}</p>
-              ${b.team_name ? `<p>Team: <strong>${esc(b.team_name)}</strong> (${esc(b.reg_approval || "approved")})</p>` : ""}
-              <p>📅 <strong>${esc(formatHumanDate(b.booking_date))}</strong> · ⏰ <strong>${esc(b.slot_time)}</strong>${b.kind === "venue" ? ` (${b.duration_mins || 60} min · ${b.players_count || 10} players)` : ""}</p>
-              <p>${paidSummary}${b.refund_amount > 0 ? ` · Refund ₹${b.refund_amount} (${esc(b.refund_status)})` : ""}</p>
-              ${b.dispute_status !== "none" ? `<p><span class="pass-status status-${esc(b.dispute_status)}">Dispute: ${esc(b.dispute_status)}</span></p>` : ""}
+              ${b.team_name ? `<p>${esc(t("team_word"))}: <strong>${esc(b.team_name)}</strong> (${esc(b.reg_approval || "approved")})</p>` : ""}
+              <p>📅 <strong>${esc(formatHumanDate(b.booking_date))}</strong> · ⏰ <strong>${esc(b.slot_time)}</strong>${b.kind === "venue" ? ` (${b.duration_mins || 60} ${esc(t("min_word"))} · ${b.players_count || 10} ${esc(t("players_word"))})` : ""}</p>
+              <p>${paidSummary}${b.refund_amount > 0 ? ` · ${esc(t("refund_word"))} ₹${b.refund_amount} (${esc(b.refund_status)})` : ""}</p>
+              ${b.dispute_status !== "none" ? `<p><span class="pass-status status-${esc(b.dispute_status)}">${esc(t("dispute_word"))}: ${esc(b.dispute_status)}</span></p>` : ""}
             </div>
           </div>
           <div class="pass-actions">
             <div style="display:flex;gap:7px;flex-wrap:wrap">
-              ${b.status === "pending_owner" && ownerWaLink ? `<a class="btn btn-primary" href="${ownerWaLink}" target="_blank" rel="noopener">💬 Send to Owner</a>` : ""}
-              ${b.kind === "venue" ? `<button class="btn ${b.status === "pending_owner" ? "btn-outline" : "btn-primary"}" onclick="rebookNextWeek(${b.id})">↻ Same Slot Next Week</button>` : ""}
-              ${b.kind === "venue" ? `<button class="btn btn-outline" onclick="openSplitModal(${b.id})">👥 Split</button>` : ""}
-              <button class="btn btn-outline" onclick="shareBookingWhatsApp(${b.id})">💬 Team Share</button>
-              <button class="btn btn-outline" onclick="openReceiptModal(${b.id})">🧾 Receipt</button>
+              ${b.status === "pending_owner" && ownerWaLink ? `<a class="btn btn-primary" href="${ownerWaLink}" target="_blank" rel="noopener">${esc(t("send_to_owner"))}</a>` : ""}
+              ${b.kind === "venue" ? `<button class="btn ${b.status === "pending_owner" ? "btn-outline" : "btn-primary"}" onclick="rebookNextWeek(${b.id})">${esc(t("rebook_next_week"))}</button>` : ""}
+              ${b.kind === "venue" ? `<button class="btn btn-outline" onclick="openSplitModal(${b.id})">${esc(t("split_btn"))}</button>` : ""}
+              <button class="btn btn-outline" onclick="shareBookingWhatsApp(${b.id})">${esc(t("team_share"))}</button>
+              <button class="btn btn-outline" onclick="openReceiptModal(${b.id})">${esc(t("receipt_btn"))}</button>
               ${reviewSection}
-              ${b.dispute_status === "none" ? `<button class="btn btn-outline" onclick="openDisputeModal(${b.id})">Support</button>` : ""}
+              ${b.dispute_status === "none" ? `<button class="btn btn-outline" onclick="openDisputeModal(${b.id})">${esc(t("support_btn"))}</button>` : ""}
             </div>
             ${
               b.status === "confirmed" || b.status === "pending_owner"
-                ? `<button class="btn btn-danger-outline" onclick="cancelPass(${b.id})">Cancel</button>`
-                : `<span class="sm muted">${b.status === "checked_in" ? "Completed" : "Cancelled"}</span>`
+                ? `<button class="btn btn-danger-outline" onclick="cancelPass(${b.id})">${esc(t("cancel_btn"))}</button>`
+                : `<span class="sm muted">${esc(b.status === "checked_in" ? t("completed_word") : t("cancelled_word"))}</span>`
             }
           </div>
         </article>
@@ -4370,7 +4738,6 @@ function initEventListeners() {
   document.getElementById("btn-lang")?.addEventListener("click", () => {
     const next = state.lang === "hi" ? "en" : "hi";
     applyLang(next);
-    renderDiscover();
     showToast(next === "hi" ? "भाषा हिंदी में बदल गई" : "Language switched to English");
   });
   applyLang(state.lang);
