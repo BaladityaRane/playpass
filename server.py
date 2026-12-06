@@ -1828,13 +1828,15 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         customer_name = (data.get("customer_name") or "").strip()
         customer_phone = re.sub(r"\D", "", str(data.get("customer_phone") or ""))[-10:]
         payment_method = (data.get("payment_method") or "Cash at Venue").strip()
+        duration_hours = 2 if int(data.get("duration_hours") or 1) == 2 else 1
+        repeat_weeks = max(1, min(4, int(data.get("repeat_weeks") or 1)))
 
         if not customer_name:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Enter walk-in / phone customer name.")
             return
 
         court = conn.execute(
-            "SELECT c.*, v.id AS venue_id, v.name AS venue_name, v.price_per_hour, v.peak_price_per_hour FROM courts c JOIN venues v ON v.id = c.venue_id WHERE c.id = ?",
+            "SELECT c.*, v.id AS venue_id, v.name AS venue_name, v.price_per_hour, v.peak_price_per_hour, v.open_hours FROM courts c JOIN venues v ON v.id = c.venue_id WHERE c.id = ?",
             (court_id,),
         ).fetchone()
         if not court:
@@ -1844,44 +1846,102 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.FORBIDDEN, "You can only lock walk-in slots on your own venue.")
             return
 
+        slots_needed = [slot_time]
+        if duration_hours == 2:
+            nxt = next_hourly_slot(slot_time)
+            if not nxt or slot_hours(nxt)[1] > parse_close_hour(court["open_hours"]):
+                self._send_error_json(HTTPStatus.CONFLICT, "2-hour booking extends past closing hours.")
+                return
+            slots_needed.append(nxt)
+
+        try:
+            base_date = datetime.strptime(booking_date, "%Y-%m-%d").date()
+        except ValueError:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Invalid booking date format.")
+            return
+
+        target_dates = [(base_date + timedelta(days=7 * w)).isoformat() for w in range(repeat_weeks)]
+
         conn.execute("BEGIN IMMEDIATE")
         try:
-            conflict = conn.execute(
-                "SELECT 1 FROM bookings WHERE court_id = ? AND booking_date = ? AND slot_time = ? AND kind = 'venue' AND status != 'cancelled'",
-                (court_id, booking_date, slot_time),
-            ).fetchone()
-            blocked = conn.execute(
-                "SELECT 1 FROM blocked_slots WHERE court_id = ? AND booking_date = ? AND (slot_time = ? OR slot_time = 'ALL_DAY')",
-                (court_id, booking_date, slot_time),
-            ).fetchone()
-            if conflict or blocked:
-                conn.execute("ROLLBACK")
-                self._send_error_json(HTTPStatus.CONFLICT, "Slot already has a booking or maintenance block.")
-                return
+            purge_expired_holds(conn)
+            for d_str in target_dates:
+                existing_rows = conn.execute(
+                    "SELECT court_id, slot_time, duration_mins FROM bookings WHERE court_id = ? AND booking_date = ? AND kind = 'venue' AND status != 'cancelled'",
+                    (court_id, d_str),
+                ).fetchall()
+                booked_map = expand_booked_slots(existing_rows)
+                blocked_rows = conn.execute(
+                    "SELECT slot_time FROM blocked_slots WHERE court_id = ? AND booking_date = ?",
+                    (court_id, d_str),
+                ).fetchall()
+                blocked_set = {r["slot_time"] for r in blocked_rows}
 
-            slot_amount = compute_slot_price(
-                court["price_per_hour"], court["peak_price_per_hour"], court["price_modifier"], slot_time
+                for s_time in slots_needed:
+                    if "ALL_DAY" in blocked_set or s_time in blocked_set or (court_id, s_time) in booked_map:
+                        conn.execute("ROLLBACK")
+                        self._send_error_json(
+                            HTTPStatus.CONFLICT,
+                            f"Clash prevented: {s_time} on {d_str} already has a booking or maintenance block.",
+                        )
+                        return
+                    active_hold = conn.execute(
+                        "SELECT expires_at FROM slot_holds WHERE court_id = ? AND booking_date = ? AND slot_time = ?",
+                        (court_id, d_str, s_time),
+                    ).fetchone()
+                    if active_hold:
+                        conn.execute("ROLLBACK")
+                        self._send_error_json(
+                            HTTPStatus.CONFLICT,
+                            f"Clash prevented: an online player is currently paying for {s_time} on {d_str} (hold expires {active_hold['expires_at'][-8:]}).",
+                        )
+                        return
+
+            slot_amount = sum(
+                compute_slot_price(
+                    court["price_per_hour"], court["peak_price_per_hour"], court["price_modifier"], s_time
+                )
+                for s_time in slots_needed
             )
-            code = generate_code(conn, "WK")
+            duration_mins = duration_hours * 60
             now_iso = datetime.now().isoformat(timespec="seconds")
-            cur = conn.execute(
-                """
-                INSERT INTO bookings (
-                    booking_code, kind, booking_source, venue_id, court_id, booking_date, slot_time,
-                    customer_name, customer_phone, spots_booked, slot_amount, convenience_fee, total_amount,
-                    commission_amount, net_venue_payout, payment_method, payment_ref, payment_status,
-                    payout_status, payout_ref, status, created_at
-                ) VALUES (?, 'venue', 'walkin', ?, ?, ?, ?, ?, ?, 1, ?, 0, ?, 0, ?, ?, 'WALKIN', 'paid', 'direct', 'AT_VENUE', 'confirmed', ?)
-                """,
-                (
-                    code, court["venue_id"], court_id, booking_date, slot_time,
-                    f"Walk-In: {customer_name}", customer_phone, slot_amount, slot_amount,
-                    slot_amount, payment_method, now_iso,
-                ),
-            )
+            created_ids = []
+            for d_str in target_dates:
+                code = generate_code(conn, "WK")
+                cur = conn.execute(
+                    """
+                    INSERT INTO bookings (
+                        booking_code, kind, booking_source, venue_id, court_id, booking_date, slot_time,
+                        customer_name, customer_phone, spots_booked, duration_mins, slot_amount, convenience_fee, total_amount,
+                        commission_amount, net_venue_payout, payment_method, payment_ref, payment_status,
+                        payout_status, payout_ref, status, created_at
+                    ) VALUES (?, 'venue', 'walkin', ?, ?, ?, ?, ?, ?, 1, ?, ?, 0, ?, 0, ?, ?, 'WALKIN', 'paid', 'direct', 'AT_VENUE', 'confirmed', ?)
+                    """,
+                    (
+                        code, court["venue_id"], court_id, d_str, slot_time,
+                        f"Walk-In: {customer_name}", customer_phone, duration_mins, slot_amount, slot_amount,
+                        slot_amount, payment_method, now_iso,
+                    ),
+                )
+                created_ids.append(cur.lastrowid)
+
             conn.execute("COMMIT")
-            booking = conn.execute("SELECT * FROM bookings WHERE id = ?", (cur.lastrowid,)).fetchone()
-            self._send_json(HTTPStatus.CREATED, {"booking": dict(booking)})
+            placeholders = ",".join("?" for _ in created_ids)
+            created_rows = [
+                dict(r)
+                for r in conn.execute(
+                    f"SELECT * FROM bookings WHERE id IN ({placeholders}) ORDER BY id ASC",
+                    created_ids,
+                ).fetchall()
+            ]
+            self._send_json(
+                HTTPStatus.CREATED,
+                {
+                    "booking": created_rows[0],
+                    "bookings": created_rows,
+                    "created_count": len(created_rows),
+                },
+            )
         except Exception as exc:
             conn.execute("ROLLBACK")
             self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
@@ -1917,13 +1977,18 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         user = self._require_role(conn, ("owner", "admin"))
         if not user:
             return
-        code = (data.get("booking_code") or "").strip().upper()
+        raw_code = (data.get("booking_code") or "").strip().upper()
+        match = re.search(r"\b([A-Z]{2}-\d{4,8})\b", raw_code)
+        code = match.group(1) if match else raw_code
         if not code:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Enter a booking pass code (e.g. PP-401920).")
             return
         b = conn.execute("SELECT * FROM bookings WHERE booking_code = ?", (code,)).fetchone()
         if not b:
             self._send_error_json(HTTPStatus.NOT_FOUND, f"No pass found with code {code}.")
+            return
+        if b["venue_id"] and not self._owner_owns_venue(conn, user, b["venue_id"]):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "You can only check in passes for your own venue.")
             return
         if b["status"] == "cancelled":
             self._send_error_json(HTTPStatus.BAD_REQUEST, f"Pass {code} was cancelled.")

@@ -1568,6 +1568,7 @@ function showModal(html) {
 }
 
 function closeModal() {
+  stopQrCamera();
   document.getElementById("modal-backdrop").classList.add("hidden");
   closeCalendarPopover();
   if (state.holdTimerId) {
@@ -3168,6 +3169,63 @@ async function loadOwnerOverview() {
   pricingSel.innerHTML = ov.venues.map((v) => `<option value="${v.id}">${esc(v.name)} (${esc(v.city)})</option>`).join("");
   syncPricingInputs();
 
+  const cleanPhone = (p) => String(p || "").replace(/\D/g, "").slice(-10);
+  const regularsMap = new Map();
+  ov.bookings.forEach((b) => {
+    const ph = cleanPhone(b.customer_phone);
+    const nm = String(b.customer_name || "").replace(/^Walk-In:\s*/i, "").trim();
+    if (ph.length === 10 && nm && nm !== "Counter Guest" && nm !== "Phone / Walk-In" && !regularsMap.has(ph)) {
+      regularsMap.set(ph, nm);
+    }
+  });
+  state.ownerRegulars = regularsMap;
+  const regListEl = document.getElementById("owner-regulars-list");
+  if (regListEl) {
+    regListEl.innerHTML = Array.from(regularsMap.entries())
+      .map(([ph, nm]) => `<option value="${esc(ph)}">${esc(nm)}</option>`)
+      .join("");
+  }
+
+  const todayStr = todayIso(0);
+  const todayArrivals = ov.bookings
+    .filter((b) => b.booking_date === todayStr && b.status !== "cancelled")
+    .sort((a, b) => {
+      if (a.status === "checked_in" && b.status !== "checked_in") return 1;
+      if (b.status === "checked_in" && a.status !== "checked_in") return -1;
+      return String(a.slot_time || "").localeCompare(String(b.slot_time || ""));
+    });
+
+  const arrivalsEl = document.getElementById("checkin-arrivals-list");
+  if (arrivalsEl) {
+    arrivalsEl.innerHTML = todayArrivals.length
+      ? todayArrivals
+          .map((b) => {
+            const isChecked = b.status === "checked_in";
+            const isPending = b.status === "pending_owner";
+            const dueAmt = b.amount_due_at_venue > 0 ? `Collect ₹${b.amount_due_at_venue}` : b.payment_status === "pay_at_venue" ? `Collect ₹${b.slot_amount}` : "Paid";
+            return `
+              <div class="arrival-row ${isChecked ? "checked" : ""}">
+                <div class="arrival-meta">
+                  <div class="arrival-top">
+                    <strong>${esc(b.slot_time)}</strong>
+                    <code>${esc(b.booking_code)}</code>
+                    <span class="mini-chip">${esc(dueAmt)}</span>
+                  </div>
+                  <div class="muted sm">${esc(b.customer_name)}${b.customer_phone ? ` · ${esc(b.customer_phone)}` : ""} · ${esc(b.court_name || b.venue_name)}</div>
+                </div>
+                ${
+                  isChecked
+                    ? `<span class="pass-status status-checked_in">Checked In</span>`
+                    : isPending
+                    ? `<button type="button" class="btn btn-outline" onclick="ownerConfirmBooking(${b.id}, 'confirm')">Confirm First</button>`
+                    : `<button type="button" class="btn btn-primary" onclick="quickOwnerCheckin('${esc(b.booking_code)}')">✓ Check In</button>`
+                }
+              </div>`;
+          })
+          .join("")
+      : `<div class="sm muted">No arrivals scheduled for today yet.</div>`;
+  }
+
   const pendingCodes = ov.bookings.filter((b) => b.status === "confirmed").slice(0, 6);
   document.getElementById("checkin-quick-codes").innerHTML = pendingCodes.length
     ? `<span class="sm muted">Pending:</span> ` +
@@ -3225,20 +3283,25 @@ async function renderOwnerDayBoard() {
 
   boardEl.innerHTML = cData.slots
     .map((s) => {
+      const bookingStatus = s.meta?.booking_status;
       const label =
         s.status === "available"
           ? `Open · ₹${s.price}`
+          : s.status === "held"
+          ? "Player Checkout (Held)"
           : s.status === "walkin"
-          ? "Reserved"
+          ? "Reserved (Walk-In)"
           : s.status === "booked"
-          ? (s.booking_status === "pending_owner" ? "Pending Confirm" : "Online Booked")
+          ? bookingStatus === "pending_owner"
+            ? "Pending Confirm"
+            : "Online Booked"
           : s.status === "blocked"
           ? "Blocked (Tap Unblock)"
           : s.status === "past"
           ? "Past"
           : "Closed";
       const cls = s.status === "walkin" || s.status === "booked" ? "booked" : s.status;
-      const disabled = s.status === "past" || s.status === "closed";
+      const disabled = s.status === "past" || s.status === "closed" || s.status === "held";
       return `
         <button type="button" class="slot-btn ${cls}" ${disabled ? "disabled" : `onclick="ownerTapSlot('${s.slot_time}', '${s.status}', ${s.price})"`}>
           <strong>${esc(s.slot_time)}</strong>
@@ -3261,15 +3324,55 @@ window.ownerTapSlot = async (slotTime, status, price) => {
     return;
   }
   if (status === "available") {
+    const fastMode = document.getElementById("owner-fast-reserve")?.checked;
+    if (fastMode) {
+      try {
+        const res = await api("/api/owner/walkin", {
+          method: "POST",
+          body: JSON.stringify({
+            court_id: courtId,
+            booking_date: dateIso,
+            slot_time: slotTime,
+            customer_name: "Phone / Walk-In",
+            customer_phone: "",
+            payment_method: "Cash at Venue",
+            duration_hours: 1,
+            repeat_weeks: 1,
+          }),
+        });
+        showToast(`Fast-locked ${slotTime} (${res.booking.booking_code})! Synced live.`);
+        await loadAllData();
+      } catch (err) {
+        showToast(err.message);
+        renderOwnerDayBoard().catch(() => {});
+      }
+      return;
+    }
+
     showModal(`
       <div class="modal-content" style="padding-top:26px">
         <div class="section-kicker">QUICK OWNER ACTION</div>
         <h2 style="margin:0 0 6px">${esc(slotTime)} · ${esc(formatHumanDate(dateIso))}</h2>
-        <p class="muted sm" style="margin:0 0 12px">Price ₹${price}. Reserve for a counter/phone customer or block for maintenance:</p>
+        <p class="muted sm" style="margin:0 0 12px">Price ₹${price}. Reserve for a counter/phone customer (never clashes with online holds) or block:</p>
         <div class="split-box">
           <div class="form-row">
-            <label>Customer Name <input type="text" id="oq-name" placeholder="Counter Guest" value="Counter Guest" /></label>
-            <label>Phone <input type="tel" id="oq-phone" placeholder="98260XXXXX" /></label>
+            <label>Phone (Regulars Auto-Fill) <input type="tel" id="oq-phone" list="owner-regulars-list" placeholder="98260XXXXX" oninput="autoFillRegularName(this.value, 'oq-name')" /></label>
+            <label>Customer / Team Name <input type="text" id="oq-name" placeholder="Counter Guest" value="Counter Guest" /></label>
+          </div>
+          <div class="form-row">
+            <label>Duration
+              <select id="oq-duration">
+                <option value="1" selected>1 Hour</option>
+                <option value="2">2 Hours</option>
+              </select>
+            </label>
+            <label>Repeat Weekly
+              <select id="oq-repeat">
+                <option value="1" selected>Once</option>
+                <option value="2">2 Weeks</option>
+                <option value="4">4 Weeks</option>
+              </select>
+            </label>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn btn-primary" onclick="ownerQuickWalkin('${slotTime}')">✓ Mark Reserved by Venue</button>
@@ -3312,18 +3415,145 @@ window.ownerConfirmBooking = async (bookingId, action = "confirm") => {
   }
 };
 
+window.autoFillRegularName = (phoneVal, nameInputId) => {
+  const ph = String(phoneVal || "").replace(/\D/g, "").slice(-10);
+  const found = state.ownerRegulars?.get(ph);
+  const nameEl = document.getElementById(nameInputId);
+  if (found && nameEl && (!nameEl.value.trim() || nameEl.value === "Counter Guest")) {
+    nameEl.value = found;
+  }
+};
+
 window.ownerQuickWalkin = async (slotTime) => {
   const courtId = state.ownerBoardCourtId || state.owner?.courts[0]?.id;
   const dateIso = state.ownerBoardDate || todayIso(0);
   const name = document.getElementById("oq-name")?.value.trim() || "Counter Guest";
   const phone = document.getElementById("oq-phone")?.value.trim() || "";
-  await api("/api/owner/walkin", {
-    method: "POST",
-    body: JSON.stringify({ court_id: courtId, booking_date: dateIso, slot_time: slotTime, customer_name: name, customer_phone: phone, payment_method: "Direct UPI at Counter" }),
-  });
-  closeModal();
-  showToast(`Slot ${slotTime} marked Reserved by Venue!`);
-  await loadAllData();
+  const durationHours = parseInt(document.getElementById("oq-duration")?.value || "1", 10);
+  const repeatWeeks = parseInt(document.getElementById("oq-repeat")?.value || "1", 10);
+  try {
+    const res = await api("/api/owner/walkin", {
+      method: "POST",
+      body: JSON.stringify({
+        court_id: courtId,
+        booking_date: dateIso,
+        slot_time: slotTime,
+        customer_name: name,
+        customer_phone: phone,
+        payment_method: "Direct UPI at Counter",
+        duration_hours: durationHours,
+        repeat_weeks: repeatWeeks,
+      }),
+    });
+    closeModal();
+    const cnt = res.created_count || 1;
+    showToast(cnt > 1 ? `Locked ${cnt} weekly slots starting ${slotTime}! Synced live.` : `Slot ${slotTime} marked Reserved by Venue!`);
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
+let activeQrStream = null;
+let activeQrTimer = null;
+
+function stopQrCamera() {
+  if (activeQrTimer) {
+    clearInterval(activeQrTimer);
+    activeQrTimer = null;
+  }
+  if (activeQrStream) {
+    activeQrStream.getTracks().forEach((tr) => tr.stop());
+    activeQrStream = null;
+  }
+}
+
+async function performOwnerCheckin(rawCode) {
+  const resBox = document.getElementById("checkin-result");
+  const cleanMatch = String(rawCode || "").trim().toUpperCase().match(/\b([A-Z]{2}-\d{4,8})\b/);
+  const code = cleanMatch ? cleanMatch[1] : String(rawCode || "").trim().toUpperCase();
+  if (!code) return;
+  try {
+    const res = await api("/api/owner/checkin", { method: "POST", body: JSON.stringify({ booking_code: code }) });
+    if (resBox) {
+      resBox.className = "checkin-result ok";
+      resBox.textContent = res.already_checked_in
+        ? `Pass ${res.booking.booking_code} (${res.booking.customer_name}) already checked in.`
+        : `Checked In: ${res.booking.booking_code} (${res.booking.customer_name}). Player can now rate & review.`;
+    }
+    showToast(res.already_checked_in ? `Already checked in: ${res.booking.booking_code}` : `Checked in ${res.booking.customer_name}!`);
+    await loadAllData();
+  } catch (err) {
+    if (resBox) {
+      resBox.className = "checkin-result err";
+      resBox.textContent = err.message;
+    }
+    showToast(err.message);
+  }
+}
+
+window.quickOwnerCheckin = (code) => {
+  const inp = document.getElementById("checkin-code");
+  if (inp) inp.value = code;
+  performOwnerCheckin(code);
+};
+
+window.openQrCameraModal = async () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast("Camera access unavailable on this browser. Click Check In on Today's Arrivals or type the 6-digit code.");
+    return;
+  }
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">CAMERA / WEBCAM QR CHECK-IN</div>
+      <h2 style="margin:0 0 6px">Point Camera at Player QR Pass</h2>
+      <p class="muted sm" style="margin:0 0 12px">Works on smartphone camera or laptop webcam — or close and click Check In on Today's Arrivals list.</p>
+      <div class="qr-scanner-box">
+        <video id="qr-video-preview" playsinline muted autoplay></video>
+        <div class="qr-scan-frame"></div>
+      </div>
+      <div id="qr-scan-status" class="muted sm" style="margin-top:8px">Starting camera...</div>
+    </div>
+  `);
+  const videoEl = document.getElementById("qr-video-preview");
+  const statusEl = document.getElementById("qr-scan-status");
+  try {
+    activeQrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    if (videoEl) {
+      videoEl.srcObject = activeQrStream;
+      await videoEl.play().catch(() => {});
+    }
+  } catch (err) {
+    if (statusEl) statusEl.textContent = "Camera permission blocked. Use Today's Arrivals 1-click button or enter PP-XXXXXX manually.";
+    return;
+  }
+
+  if (typeof window.BarcodeDetector !== "function") {
+    if (statusEl) {
+      statusEl.textContent = "Live QR decoding is unavailable in this browser. Read the code under the player QR and enter it in the Check In box.";
+    }
+    return;
+  }
+
+  const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+  if (statusEl) statusEl.textContent = "Scanning for PlayPass QR code...";
+  activeQrTimer = setInterval(async () => {
+    if (!videoEl || videoEl.readyState < 2) return;
+    try {
+      const codes = await detector.detect(videoEl);
+      if (codes && codes.length) {
+        const val = codes[0].rawValue || "";
+        const match = val.toUpperCase().match(/\b([A-Z]{2}-\d{4,8})\b/);
+        const extracted = match ? match[1] : val.trim();
+        if (extracted) {
+          closeModal();
+          const inp = document.getElementById("checkin-code");
+          if (inp) inp.value = extracted;
+          await performOwnerCheckin(extracted);
+        }
+      }
+    } catch (e) {}
+  }, 320);
 };
 
 window.ownerQuickBlock = async (slotTime) => {
@@ -3823,6 +4053,10 @@ function initEventListeners() {
   document.getElementById("org-cat-filter").addEventListener("change", () => loadOrganizerEventDesk());
   document.getElementById("pricing-venue-id").addEventListener("change", syncPricingInputs);
 
+  document.getElementById("walkin-phone")?.addEventListener("input", (e) => {
+    autoFillRegularName(e.target.value, "walkin-name");
+  });
+
   document.getElementById("walkin-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -3835,10 +4069,13 @@ function initEventListeners() {
           customer_name: document.getElementById("walkin-name").value,
           customer_phone: document.getElementById("walkin-phone").value,
           payment_method: document.getElementById("walkin-method").value,
+          duration_hours: parseInt(document.getElementById("walkin-duration")?.value || "1", 10),
+          repeat_weeks: parseInt(document.getElementById("walkin-repeat")?.value || "1", 10),
         }),
       });
       e.target.reset();
-      showToast(`Walk-in locked (${res.booking.booking_code})! Calendar synced.`);
+      const cnt = res.created_count || 1;
+      showToast(cnt > 1 ? `Locked ${cnt} weekly walk-in slots (${res.booking.booking_code}+)!` : `Walk-in locked (${res.booking.booking_code})! Calendar synced.`);
       await loadAllData();
     } catch (err) {
       showToast(err.message);
@@ -3848,19 +4085,10 @@ function initEventListeners() {
   document.getElementById("checkin-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const code = document.getElementById("checkin-code").value.trim();
-    const resBox = document.getElementById("checkin-result");
-    try {
-      const res = await api("/api/owner/checkin", { method: "POST", body: JSON.stringify({ booking_code: code }) });
-      resBox.className = "checkin-result ok";
-      resBox.textContent = res.already_checked_in
-        ? `Pass ${res.booking.booking_code} (${res.booking.customer_name}) already checked in.`
-        : `Checked In: ${res.booking.booking_code} (${res.booking.customer_name}). Player can now rate & review.`;
-      await loadAllData();
-    } catch (err) {
-      resBox.className = "checkin-result err";
-      resBox.textContent = err.message;
-    }
+    await performOwnerCheckin(code);
   });
+
+  document.getElementById("btn-scan-qr")?.addEventListener("click", openQrCameraModal);
 
   document.getElementById("pricing-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -3949,5 +4177,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   } catch (e) {}
   renderAuthChip();
-  loadAllData().catch((err) => showToast(err.message));
+  await loadAllData().catch((err) => showToast(err.message));
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const deepCheckin = urlParams.get("checkin");
+  if (deepCheckin && canAccessOwner()) {
+    switchView("owner");
+    const inp = document.getElementById("checkin-code");
+    if (inp) inp.value = deepCheckin.toUpperCase();
+    await performOwnerCheckin(deepCheckin);
+  }
 });

@@ -300,15 +300,21 @@
             <div>
               <div class="section-kicker">ONE-HAND OWNER CALENDAR</div>
               <h3 style="margin:0">Today &amp; Day-at-a-Glance Slot Board</h3>
-              <p class="muted sm" style="margin:2px 0 0">Tap any slot to mark Reserved by Venue, Block/Unblock maintenance, or Message player.</p>
+              <p class="muted sm" style="margin:2px 0 0">Synced live with online players &amp; checkout holds so call/counter bookings never clash.</p>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <label class="fast-reserve-pill" title="When enabled, clicking any green slot locks it in 1 click for Phone / Walk-In">
+                <input type="checkbox" id="owner-fast-reserve" />
+                <span>Fast 1-Tap Reserve</span>
+              </label>
               <select id="owner-board-court"></select>
               <input type="date" id="owner-board-date" />
             </div>
           </div>
           <div id="owner-day-board" class="slots-grid"></div>
         </div>
+
+        <datalist id="owner-regulars-list"></datalist>
 
         <div class="partner-grid">
           <!-- WALK-IN / PHONE BOOKING ENTRY -->
@@ -325,8 +331,23 @@
                 </label>
               </div>
               <div class="form-row">
-                <label>Time Slot
+                <label>Start Time
                   <select id="walkin-slot" required></select>
+                </label>
+                <label>Duration
+                  <select id="walkin-duration">
+                    <option value="1" selected>1 Hour</option>
+                    <option value="2">2 Hours</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Repeat Weekly
+                  <select id="walkin-repeat">
+                    <option value="1" selected>Once (This Date)</option>
+                    <option value="2">2 Weeks</option>
+                    <option value="4">4 Weeks (Monthly Regular)</option>
+                  </select>
                 </label>
                 <label>Payment Collected
                   <select id="walkin-method">
@@ -336,23 +357,28 @@
                 </label>
               </div>
               <div class="form-row">
-                <label>Customer Name <input type="text" id="walkin-name" placeholder="Aman Verma" required /></label>
-                <label>Phone <input type="tel" id="walkin-phone" placeholder="98260XXXXX" /></label>
+                <label>Phone (Regulars Auto-Fill) <input type="tel" id="walkin-phone" list="owner-regulars-list" placeholder="98260XXXXX" /></label>
+                <label>Customer / Team Name <input type="text" id="walkin-name" placeholder="Aman Verma" required /></label>
               </div>
-              <button type="submit" class="btn btn-dark">Lock Slot for Walk-In</button>
+              <button type="submit" class="btn btn-dark">Lock Slot for Walk-In / Call</button>
             </form>
           </div>
 
-          <!-- QR CHECK-IN VERIFIER -->
+          <!-- QR CHECK-IN VERIFIER & DESKTOP ARRIVALS QUEUE -->
           <div class="panel">
-            <h3>Check-In Player QR Pass</h3>
-            <p class="muted sm">Verify player arrival at the gate. Completing check-in unlocks player ratings &amp; reviews.</p>
+            <h3>Player Arrival &amp; QR Check-In</h3>
+            <p class="muted sm">No hardware scanner needed — click Check In on any arrival below, type code, or use camera/webcam QR scan.</p>
             <form id="checkin-form" class="inline-form">
-              <input type="text" id="checkin-code" placeholder="PP-XXXXXX or WK-XXXXXX" required />
+              <input type="text" id="checkin-code" placeholder="PP-XXXXXX or paste QR URL" required />
               <button type="submit" class="btn btn-primary">Check In</button>
+              <button type="button" class="btn btn-outline" id="btn-scan-qr" title="Scan player pass with phone camera or laptop webcam">Scan QR</button>
             </form>
             <div id="checkin-quick-codes" class="quick-codes"></div>
             <div id="checkin-result" class="checkin-result hidden"></div>
+            <div class="arrivals-queue-wrap">
+              <div class="studio-label" style="margin:12px 0 6px">TODAY'S EXPECTED ARRIVALS</div>
+              <div id="checkin-arrivals-list" class="arrivals-list"></div>
+            </div>
           </div>
 
           <!-- PEAK / OFF-PEAK PRICING & OWNER UPI -->
