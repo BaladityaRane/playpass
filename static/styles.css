@@ -2687,6 +2687,32 @@ input[type="checkbox"] {
   pointer-events: none;
 }
 
+.org-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.cat-builder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cat-builder-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(70px, 0.7fr) minmax(70px, 0.7fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.tshirt-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
 .empty-state {
   padding: 36px 20px;
   text-align: center;

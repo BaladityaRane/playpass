@@ -43,6 +43,7 @@ const I18N = {
     nav_discover: "Discover",
     nav_bookings: "My Bookings",
     nav_owner: "Owner Panel",
+    nav_organizer: "Organizer Studio",
     nav_admin: "Admin",
     tab_venues: "Turfs & Courts",
     tab_events: "Events & Cups",
@@ -274,13 +275,15 @@ function buildUpiDeepLink({ upiId, payeeName, amount, note }) {
 }
 
 function buildOwnerWhatsAppUrl(b) {
-  const digits = String(b.owner_phone || "").replace(/\D/g, "").slice(-10);
+  const rawPhone = b.kind === "event" ? b.organizer_phone || b.owner_phone : b.owner_phone;
+  const digits = String(rawPhone || "").replace(/\D/g, "").slice(-10);
   const target = digits.length === 10 ? `91${digits}` : "";
   const title = b.kind === "event" ? b.event_title : `${b.venue_name} (${b.court_name || "Pitch"})`;
   const payNote = b.amount_due_at_venue > 0
     ? `Pay at venue: ₹${b.amount_due_at_venue}${b.total_amount > 0 ? ` (Paid online ₹${b.total_amount})` : ""}`
     : `Paid via ${b.payment_method}: ₹${b.total_amount} (Ref: ${b.payment_ref})`;
-  const msg = `Hi ${b.owner_name || "Team"},\nNew PlayPass booking request:\n🏟️ ${title}\n📅 ${formatHumanDate(b.booking_date)} · ⏰ ${b.slot_time} (${b.duration_mins || 60} min)\n👤 ${b.customer_name}${b.customer_phone ? ` (${b.customer_phone})` : ""}\n🎟️ Code: ${b.booking_code}\n💰 ${payNote}\nPlease confirm my slot!`;
+  const bibLine = b.bib_number ? `\n🏷️ Bib / Entry ID: ${b.bib_number}${b.category_name ? ` (${b.category_name})` : ""}` : "";
+  const msg = `Hi ${b.owner_name || "Team"},\nNew PlayPass ${b.kind === "event" ? "event entry" : "booking"}:\n🏟️ ${title}\n📅 ${formatHumanDate(b.booking_date)} · ⏰ ${b.slot_time}${bibLine}\n👤 ${b.customer_name}${b.customer_phone ? ` (${b.customer_phone})` : ""}\n🎟️ Code: ${b.booking_code}\n💰 ${payNote}\nPlease confirm!`;
   return `https://wa.me/${target}?text=${encodeURIComponent(msg)}`;
 }
 
@@ -579,7 +582,11 @@ function renderQrSvg(code, size = 100) {
 
 /* AUTH & ROLE UI */
 function canAccessOwner() {
-  return state.user?.role === "owner" || state.user?.role === "admin";
+  return Boolean(state.user?.can_owner || state.user?.role === "owner" || state.user?.role === "admin");
+}
+
+function canAccessOrganizer() {
+  return Boolean(state.user?.can_organizer || state.user?.role === "organizer" || state.user?.role === "admin");
 }
 
 function canAccessAdmin() {
@@ -588,10 +595,14 @@ function canAccessAdmin() {
 
 function renderRoleNavigation() {
   const ownerBtn = document.getElementById("nav-owner-btn");
+  const orgBtn = document.getElementById("nav-organizer-btn");
   const adminBtn = document.getElementById("nav-admin-btn");
   if (ownerBtn) ownerBtn.classList.toggle("hidden", !canAccessOwner());
+  if (orgBtn) orgBtn.classList.toggle("hidden", !canAccessOrganizer());
   if (adminBtn) adminBtn.classList.toggle("hidden", !canAccessAdmin());
   if (state.view === "owner" && !canAccessOwner()) {
+    switchView("discover");
+  } else if (state.view === "organizer" && !canAccessOrganizer()) {
     switchView("discover");
   } else if (state.view === "admin" && !canAccessAdmin()) {
     switchView("discover");
@@ -601,7 +612,14 @@ function renderRoleNavigation() {
 function renderAuthChip() {
   const btn = document.getElementById("btn-auth");
   if (state.user) {
-    const roleTag = state.user.role === "admin" ? " · Admin" : state.user.role === "owner" ? " · Owner" : "";
+    const roleTag =
+      state.user.role === "admin"
+        ? " · Admin"
+        : state.user.role === "owner"
+        ? " · Owner"
+        : state.user.role === "organizer"
+        ? " · Organizer"
+        : "";
     btn.textContent = `${state.user.name.split(" ")[0]}${roleTag} (Logout)`;
   } else {
     btn.textContent = "Sign In";
@@ -622,10 +640,26 @@ window.openAuthModal = (portalMode = "player") => {
     return;
   }
   const isOwnerPortal = portalMode === "owner";
+  const isOrgPortal = portalMode === "organizer";
   const isAdminPortal = portalMode === "admin";
-  const kicker = isAdminPortal ? "ADMIN ACCESS" : isOwnerPortal ? "TURF PARTNER PORTAL" : "PLAYER ACCOUNT";
-  const heading = isAdminPortal ? "Sign in as PlayPass Admin" : isOwnerPortal ? "Turf Owner Sign In" : "Sign in with Phone";
-  const desc = isOwnerPortal
+  const isStaff = isOwnerPortal || isOrgPortal || isAdminPortal;
+  const kicker = isAdminPortal
+    ? "ADMIN ACCESS"
+    : isOrgPortal
+    ? "EVENT ORGANIZER STUDIO"
+    : isOwnerPortal
+    ? "TURF PARTNER PORTAL"
+    : "PLAYER ACCOUNT";
+  const heading = isAdminPortal
+    ? "Sign in as PlayPass Admin"
+    : isOrgPortal
+    ? "Event Organizer Sign In"
+    : isOwnerPortal
+    ? "Turf Owner Sign In"
+    : "Sign in with Phone";
+  const desc = isOrgPortal
+    ? "Enter your event organizer mobile number to launch marathons or cups, check in Bib/QR passes, and publish scores."
+    : isOwnerPortal
     ? "Enter your registered turf mobile number to manage live slot calendars, walk-ins, and UPI confirmations."
     : "Unlock 1-tap booking confirmations, split cost tracking, and booking reviews.";
 
@@ -637,11 +671,11 @@ window.openAuthModal = (portalMode = "player") => {
 
       <div id="otp-step-1" class="split-box">
         <label>10-Digit Mobile Number
-          <input type="tel" id="auth-phone" placeholder="${isOwnerPortal ? "9826055101 (Venue Owner Number)" : "9826011223"}" maxlength="10" />
+          <input type="tel" id="auth-phone" placeholder="${isOrgPortal ? "9826088400 (Organizer Number)" : isOwnerPortal ? "9826055101 (Venue Owner Number)" : "9826011223"}" maxlength="10" />
         </label>
         <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
           <button type="button" class="btn btn-primary" onclick="sendOtp('${portalMode}')">Continue</button>
-          ${isOwnerPortal || isAdminPortal ? "" : `<button type="button" class="btn btn-outline" onclick="googleSignIn()">Continue with Google</button>`}
+          ${isStaff ? "" : `<button type="button" class="btn btn-outline" onclick="googleSignIn()">Continue with Google</button>`}
         </div>
       </div>
 
@@ -658,7 +692,12 @@ window.openAuthModal = (portalMode = "player") => {
 };
 
 window.openPartnerLoginModal = (portalMode = "owner") => {
-  if (state.user && ((portalMode === "owner" && canAccessOwner()) || (portalMode === "admin" && canAccessAdmin()))) {
+  if (
+    state.user &&
+    ((portalMode === "owner" && canAccessOwner()) ||
+      (portalMode === "organizer" && canAccessOrganizer()) ||
+      (portalMode === "admin" && canAccessAdmin()))
+  ) {
     switchView(portalMode);
     return;
   }
@@ -732,10 +771,13 @@ window.sendOtp = async (portalMode = "player") => {
     const codeLabel = document.getElementById("auth-code-label");
     if (res.requires_passcode) {
       const isAdm = res.role_hint === "admin";
+      const isOrg = res.role_hint === "organizer";
       document.getElementById("otp-demo-banner").textContent = isAdm
         ? `Admin account recognized for +91 ${res.phone}. Enter your Admin Passcode.`
+        : isOrg
+        ? `Event Organizer recognized for +91 ${res.phone}. Enter your 6-digit Organizer PIN.`
         : `Turf Owner account recognized for +91 ${res.phone}. Enter your 6-digit Owner PIN.`;
-      if (codeLabel) codeLabel.textContent = isAdm ? "Admin Passcode" : "6-Digit Owner PIN";
+      if (codeLabel) codeLabel.textContent = isAdm ? "Admin Passcode" : isOrg ? "6-Digit Organizer PIN" : "6-Digit Owner PIN";
       if (codeInput) {
         codeInput.type = "password";
         codeInput.placeholder = isAdm ? "Enter Admin Passcode" : "6-digit PIN";
@@ -774,14 +816,20 @@ window.verifyOtp = async (portalMode = "player") => {
     if (state.sessionToken) localStorage.setItem("playpass_token", state.sessionToken);
     renderAuthChip();
     closeModal();
-    if (res.user.role === "owner" || (portalMode === "owner" && canAccessOwner())) {
+    if (portalMode === "organizer" && canAccessOrganizer()) {
+      showToast(`Welcome, ${res.user.name} (Organizer Studio)`);
+      switchView("organizer");
+    } else if (res.user.role === "owner" || (portalMode === "owner" && canAccessOwner())) {
       showToast(`Welcome, ${res.user.name} (Turf Owner Portal)`);
       switchView("owner");
+    } else if (res.user.role === "organizer") {
+      showToast(`Welcome, ${res.user.name} (Organizer Studio)`);
+      switchView("organizer");
     } else if (res.user.role === "admin") {
-      showToast(`Welcome, ${res.user.name} (Admin & Owner Portals unlocked)`);
+      showToast(`Welcome, ${res.user.name} (Admin, Owner & Organizer Portals unlocked)`);
       if (portalMode === "admin") switchView("admin");
-    } else if (portalMode === "owner" || portalMode === "admin") {
-      showToast("This mobile number is not registered as a Turf Owner yet. Signed in as Player.");
+    } else if (portalMode === "owner" || portalMode === "organizer" || portalMode === "admin") {
+      showToast("This mobile number is not registered as a verified Partner yet. Signed in as Player.");
     } else {
       showToast(`Welcome, ${res.user.name}!`);
     }
@@ -896,6 +944,7 @@ async function loadAllData() {
     renderDiscover();
     if (state.view === "passes") renderPasses();
     if (state.view === "owner") loadOwnerOverview();
+    if (state.view === "organizer") loadOrganizerOverview();
     if (state.view === "admin") loadAdminOverview();
   } catch (err) {
     const grid = document.getElementById("discover-grid");
@@ -979,6 +1028,10 @@ function switchView(viewName) {
     window.openPartnerLoginModal("owner");
     return;
   }
+  if (viewName === "organizer" && !canAccessOrganizer()) {
+    window.openPartnerLoginModal("organizer");
+    return;
+  }
   if (viewName === "admin" && !canAccessAdmin()) {
     window.openPartnerLoginModal("admin");
     return;
@@ -989,6 +1042,7 @@ function switchView(viewName) {
   document.querySelectorAll(".nav-btn, .m-nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.view === viewName));
   if (viewName === "passes") renderPasses();
   if (viewName === "owner") loadOwnerOverview();
+  if (viewName === "organizer") loadOrganizerOverview();
   if (viewName === "admin") loadAdminOverview();
 }
 
@@ -2632,20 +2686,24 @@ window.openReceiptModal = (bookingId) => {
 
 window.openProfileSheet = () => {
   const curTheme = document.documentElement.getAttribute("data-theme") === "dark" ? "Dark" : "Light";
-  const partnerBlock = canAccessOwner()
+  const hasPortal = canAccessOwner() || canAccessOrganizer() || canAccessAdmin();
+  const partnerBlock = hasPortal
     ? `
         <hr style="border:0;border-top:1px solid var(--border);margin:6px 0" />
-        <div class="muted sm">Turf &amp; Management Portals:</div>
+        <div class="muted sm">Partner &amp; Management Portals:</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn btn-dark" onclick="closeModal(); switchView('owner')">Owner Dashboard</button>
+          ${canAccessOwner() ? `<button type="button" class="btn btn-dark" onclick="closeModal(); switchView('owner')">Owner Dashboard</button>` : ""}
+          ${canAccessOrganizer() ? `<button type="button" class="btn btn-dark" onclick="closeModal(); switchView('organizer')">Organizer Studio</button>` : ""}
           ${canAccessAdmin() ? `<button type="button" class="btn btn-outline" onclick="closeModal(); switchView('admin')">Admin Console</button>` : ""}
         </div>`
     : `
         <hr style="border:0;border-top:1px solid var(--border);margin:6px 0" />
-        <div class="muted sm">For Turf &amp; Event Partners:</div>
+        <div class="muted sm">For Turf Owners &amp; Event Organizers:</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-outline" onclick="closeModal(); openListTurfModal()">+ List Your Turf</button>
+          <button type="button" class="btn btn-outline" onclick="closeModal(); openHostEventModal()">+ Host an Event</button>
           <button type="button" class="btn btn-dark" onclick="closeModal(); openPartnerLoginModal('owner')">Turf Owner Login →</button>
+          <button type="button" class="btn btn-dark" onclick="closeModal(); openPartnerLoginModal('organizer')">Organizer Login →</button>
         </div>`;
 
   showModal(`
@@ -2665,6 +2723,210 @@ window.openProfileSheet = () => {
   `);
 };
 
+const EVENT_PRESETS = {
+  marathon: {
+    title: "Indore Sunday 5K & 10K Run",
+    category: "Marathon",
+    sport: "Running",
+    venue_name: "Regional Park, Pipliyapala",
+    event_time: "06:00 AM - 09:00 AM",
+    collect_runner_kit: true,
+    categories: [
+      { name: "5K Fun Run", price: 499, capacity: 120 },
+      { name: "10K Timed Run", price: 799, capacity: 80 },
+    ],
+  },
+  turf_cup: {
+    title: "Indore Night 5v5 Turf Knockout Cup",
+    category: "Competition",
+    sport: "Football",
+    venue_name: "Skyline Arena, Vijay Nagar",
+    event_time: "06:00 PM - 11:00 PM",
+    collect_runner_kit: false,
+    categories: [
+      { name: "Open 5v5 Squad", price: 2400, capacity: 16 },
+      { name: "Corporate 5v5", price: 2800, capacity: 12 },
+    ],
+  },
+  racket_open: {
+    title: "Indore Pickleball & Padel Weekend Open",
+    category: "Competition",
+    sport: "Pickleball",
+    venue_name: "Scheme 140 Courts",
+    event_time: "04:00 PM - 09:30 PM",
+    collect_runner_kit: false,
+    categories: [
+      { name: "Open Singles", price: 699, capacity: 24 },
+      { name: "Mixed / Men's Doubles", price: 1199, capacity: 24 },
+    ],
+  },
+};
+
+function renderEventCategoryBuilder(containerId, rows) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const list = rows && rows.length ? rows : [{ name: "Standard Entry", price: 499, capacity: 80 }];
+  el.innerHTML = list
+    .map(
+      (c, i) => `
+      <div class="cat-builder-row">
+        <input type="text" class="cb-name" placeholder="Category (e.g. 5K / Open Doubles)" value="${esc(c.name || "")}" required />
+        <input type="number" class="cb-price" placeholder="₹ Fee" min="0" value="${esc(c.price ?? 499)}" required />
+        <input type="number" class="cb-cap" placeholder="Spots" min="5" value="${esc(c.capacity ?? 60)}" required />
+        <button type="button" class="icon-btn" style="width:32px;height:32px" ${list.length <= 1 ? "disabled" : ""} onclick="removeEventCategoryRow('${containerId}', ${i})" title="Remove">×</button>
+      </div>`
+    )
+    .join("");
+}
+
+function readEventCategoryBuilder(containerId) {
+  const el = document.getElementById(containerId);
+  if (!el) return [];
+  return Array.from(el.querySelectorAll(".cat-builder-row"))
+    .map((row) => ({
+      name: row.querySelector(".cb-name")?.value.trim() || "",
+      price: parseInt(row.querySelector(".cb-price")?.value || "499", 10),
+      capacity: parseInt(row.querySelector(".cb-cap")?.value || "60", 10),
+    }))
+    .filter((c) => c.name);
+}
+
+window.addEventCategoryRow = (formId = "add-event-form") => {
+  const containerId = formId === "public-host-event-form" ? "modal-categories-builder" : "org-categories-builder";
+  const cur = readEventCategoryBuilder(containerId);
+  if (cur.length >= 6) {
+    showToast("Maximum 6 categories per event.");
+    return;
+  }
+  cur.push({ name: `Division ${cur.length + 1}`, price: 699, capacity: 40 });
+  renderEventCategoryBuilder(containerId, cur);
+};
+
+window.removeEventCategoryRow = (containerId, idx) => {
+  const cur = readEventCategoryBuilder(containerId);
+  if (cur.length <= 1) return;
+  cur.splice(idx, 1);
+  renderEventCategoryBuilder(containerId, cur);
+};
+
+window.applyEventPreset = (presetKey, formId = "add-event-form") => {
+  const p = EVENT_PRESETS[presetKey];
+  const form = document.getElementById(formId);
+  if (!p || !form) return;
+  const setVal = (name, val) => {
+    const inp = form.querySelector(`[name="${name}"]`);
+    if (inp) inp.value = val;
+  };
+  setVal("title", p.title);
+  setVal("category", p.category);
+  setVal("sport", p.sport);
+  setVal("venue_name", p.venue_name);
+  setVal("event_time", p.event_time);
+  const dt = form.querySelector('[name="event_date"]');
+  if (dt && !dt.value) dt.value = todayIso(5);
+  const kitChk = form.querySelector('[name="collect_runner_kit"]');
+  if (kitChk) kitChk.checked = Boolean(p.collect_runner_kit);
+  const containerId = formId === "public-host-event-form" ? "modal-categories-builder" : "org-categories-builder";
+  renderEventCategoryBuilder(containerId, p.categories);
+};
+
+window.openHostEventModal = () => {
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">EVENT ORGANIZER ONBOARDING</div>
+      <h2 style="margin:0 0 6px">Host a Run, Marathon or Cup</h2>
+      <p class="muted sm" style="margin:0 0 12px">Pick a template, add race distances or team divisions, collect entries at ₹0 fee via your UPI, and get your Organizer PIN.</p>
+      <div class="org-preset-row">
+        <button type="button" class="code-chip" onclick="applyEventPreset('marathon', 'public-host-event-form')">🏃 5K / 10K Run</button>
+        <button type="button" class="code-chip" onclick="applyEventPreset('turf_cup', 'public-host-event-form')">⚽ Turf Cup</button>
+        <button type="button" class="code-chip" onclick="applyEventPreset('racket_open', 'public-host-event-form')">🏓 Racket Open</button>
+      </div>
+      <form id="public-host-event-form" class="split-box" style="margin-top:10px" onsubmit="submitPublicHostEvent(event)">
+        <div class="form-row">
+          <label>Event Title <input type="text" name="title" placeholder="Indore Sunday 10K" required /></label>
+          <label>Category
+            <select name="category">
+              <option value="Marathon">Marathon</option>
+              <option value="Run Club">Run Club</option>
+              <option value="Competition" selected>Competition</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-row">
+          <label>Sport
+            <select name="sport">
+              <option>Running</option>
+              <option>Football</option>
+              <option>Pickleball</option>
+              <option>Padel</option>
+              <option>Cricket</option>
+            </select>
+          </label>
+          <label>City
+            <select name="city">
+              <option value="Indore">Indore (Live)</option>
+              <option value="Bhopal">Bhopal (Onboarding)</option>
+              <option value="Dewas">Dewas (Onboarding)</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-row">
+          <label>Location / Venue <input type="text" name="venue_name" placeholder="Regional Park / Scheme 140" required /></label>
+          <label>Event Date <input type="date" name="event_date" value="${todayIso(7)}" required /></label>
+        </div>
+        <div class="form-row">
+          <label>Timings <input type="text" name="event_time" value="06:00 AM - 09:00 AM" required /></label>
+          <label>Organizer UPI ID (₹0 Direct Pay) <input type="text" name="organizer_upi_id" placeholder="organizer@okaxis" /></label>
+        </div>
+        <div class="form-row">
+          <label>Organizer Name <input type="text" name="organizer_name" value="${esc(state.user?.name || "")}" placeholder="Malwa Runners Club" required /></label>
+          <label>Organizer Phone (For Login &amp; WA) <input type="tel" name="organizer_phone" value="${esc(state.user?.phone || "")}" placeholder="98260XXXXX" required /></label>
+        </div>
+        <div style="margin:8px 0">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+            <strong style="font-size:0.82rem">Entry Categories</strong>
+            <button type="button" class="btn btn-outline" style="padding:4px 10px;font-size:0.75rem" onclick="addEventCategoryRow('public-host-event-form')">+ Add Category</button>
+          </div>
+          <div id="modal-categories-builder" class="cat-builder-list"></div>
+        </div>
+        <label style="flex-direction:row;align-items:center;gap:8px;margin-bottom:8px">
+          <input type="checkbox" name="collect_runner_kit" /> Collect Runner T-Shirt Size &amp; Blood Group
+        </label>
+        <button type="submit" class="btn btn-coral">Submit Event &amp; Get Organizer PIN →</button>
+      </form>
+    </div>
+  `);
+  applyEventPreset("marathon", "public-host-event-form");
+};
+
+window.submitPublicHostEvent = async (e) => {
+  e.preventDefault();
+  const payload = Object.fromEntries(new FormData(e.target).entries());
+  payload.collect_runner_kit = e.target.querySelector('[name="collect_runner_kit"]')?.checked || false;
+  payload.permissions_confirmed = true;
+  payload.categories = readEventCategoryBuilder("modal-categories-builder");
+  try {
+    const res = await api("/api/events", { method: "POST", body: JSON.stringify(payload) });
+    if (res.approval_status === "approved") {
+      closeModal();
+      showToast("Event published live on PlayPass!");
+      await loadAllData();
+    } else {
+      showModal(`
+        <div class="modal-content" style="padding-top:26px">
+          <div class="section-kicker">EVENT SUBMITTED FOR REVIEW</div>
+          <h2 style="margin:0 0 8px">Submitted! Save Your Organizer PIN</h2>
+          <p class="muted sm">Once approved by PlayPass Admin, sign in via <strong>Organizer Login</strong> using your mobile number and this 6-digit PIN:</p>
+          <div class="policy-box" style="text-align:center;font-size:1.35rem;font-weight:800;letter-spacing:0.12em">${esc(res.organizer_pin || "Check Admin")}</div>
+          <button type="button" class="btn btn-primary" style="margin-top:12px" onclick="closeModal(); loadAllData();">Done</button>
+        </div>
+      `);
+    }
+  } catch (err) {
+    showToast(err.message);
+  }
+};
+
 /* EVENT REGISTRATION, MARATHON & TOURNAMENT MODAL */
 window.openEventModal = (eventId) => {
   const e = state.events.find((x) => x.id === eventId);
@@ -2678,9 +2940,24 @@ window.openEventModal = (eventId) => {
     entryType: (e.details?.tournament_format?.entry_types || ["Solo"])[0],
     skillLevel: "Open",
     splitMode: "captain_pays",
-    payMethod: "UPI (GPay / PhonePe)",
+    payMethod: isPilotMode() ? "Pay at Venue / Organizer Desk" : "GPay (UPI Intent)",
+    tshirtSize: "M",
+    confirmedBooking: null,
   };
   renderEventModal();
+};
+
+window.setEventTshirt = (sz) => {
+  if (!state.eventModal) return;
+  state.eventModal.tshirtSize = sz;
+  renderEventModal();
+};
+
+window.autoSyncEventSig = (nameVal) => {
+  const sigEl = document.getElementById("ev-waiver-sig");
+  if (sigEl && (!sigEl.dataset.edited || !sigEl.value.trim())) {
+    sigEl.value = nameVal;
+  }
 };
 
 window.switchEventModalTab = (tab) => {
@@ -2738,6 +3015,8 @@ function renderEventModal() {
     : ["GPay (UPI Intent)", "PhonePe (UPI)", "Paytm (UPI)", "Card / Netbanking"];
   if (!payMethods.includes(em.payMethod)) em.payMethod = payMethods[0];
   const isEvPayAtVenue = em.payMethod.includes("Pay at Venue");
+  const isEvDirectUpi = em.payMethod.includes("Direct UPI");
+  const organizerUpi = e.organizer_upi_id || d.organizer_upi_id || (d.organizer_phone ? `${String(d.organizer_phone).replace(/\D/g, "").slice(-10)}@upi` : "");
   const convFee = pilot ? 0 : 29;
   const rosterCount = em.entryType === "Squad" ? 7 : em.entryType === "Doubles" ? 2 : 1;
   const payNowSlot = isEvPayAtVenue
@@ -2746,13 +3025,43 @@ function renderEventModal() {
     ? Math.round((unitPrice / rosterCount) / 10) * 10
     : unitPrice;
   const totalPayNow = payNowSlot + (isEvPayAtVenue ? 0 : convFee);
+  const needsRunnerKit = d.collect_runner_kit !== undefined ? Boolean(d.collect_runner_kit) : e.category === "Marathon";
+
+  if (em.confirmedBooking) {
+    const b = em.confirmedBooking;
+    const orgWaHref = b.organizer_phone || d.organizer_phone ? buildOwnerWhatsAppUrl({ ...b, owner_name: d.organizer_name, organizer_phone: b.organizer_phone || d.organizer_phone }) : "";
+    const upiHref = organizerUpi ? buildUpiDeepLink({ upiId: organizerUpi, payeeName: d.organizer_name || e.title, amount: b.total_amount || b.amount_due_at_venue || unitPrice, note: `PlayPass ${b.booking_code}` }) : "";
+    showModal(`
+      <div class="modal-content" style="padding-top:26px">
+        <div class="confirm-screen">
+          <div class="confirm-badge">✓ ENTRY CONFIRMED · ${esc(b.bib_number || b.booking_code)}</div>
+          <h2 style="margin:6px 0 4px">${esc(e.title)}</h2>
+          <p class="muted sm" style="margin:0 0 14px">${esc(b.category_name || (activeCat ? activeCat.name : "Entry"))} · ${esc(formatHumanDate(e.event_date))} · ${esc(e.event_time)}</p>
+          <div class="confirm-qr-row">
+            <div class="qr-box">${renderQrSvg(b.booking_code, 108)}</div>
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:8px">
+              <div><strong>Pass Code:</strong> <code>${esc(b.booking_code)}</code> · <strong>Bib / Entry ID:</strong> <code>${esc(b.bib_number || nextBibEstimate)}</code></div>
+              <div class="muted sm">${b.amount_due_at_venue > 0 ? `Pay ₹${b.amount_due_at_venue} at Organizer Desk` : `₹${b.total_amount} · ${esc(b.payment_method)}`}</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                ${orgWaHref ? `<a class="btn btn-primary" href="${orgWaHref}" target="_blank" rel="noopener">💬 Message Organizer on WA</a>` : ""}
+                ${upiHref && isEvDirectUpi ? `<a class="btn btn-outline" href="${upiHref}">📲 Open UPI App</a>` : ""}
+                <button type="button" class="btn btn-outline" onclick="downloadIcsPass(${b.id})">📅 Add to Calendar</button>
+                <button type="button" class="btn btn-dark" onclick="closeModal(); switchView('passes');">View in My Bookings →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+    return;
+  }
 
   const participantFormHtml = isTournament
     ? `
       <div class="booking-options-grid">
         <div class="opt-card">
           <span class="opt-label">Entry Type</span>
-          <div class="segmented-group">
+          <div class="segmented-group segmented-group-3" style="min-height:42px">
             ${(d.tournament_format?.entry_types || ["Solo", "Doubles", "Squad"])
               .map((et) => `<button type="button" class="seg-btn ${em.entryType === et ? "active" : ""}" onclick="setEventEntryType('${et}')">${et}</button>`)
               .join("")}
@@ -2768,41 +3077,42 @@ function renderEventModal() {
         </div>
       </div>
       <div class="form-row">
-        <label>Captain / Player Name <input type="text" id="ev-name" value="${esc(state.user?.name || "")}" placeholder="Full name" required /></label>
-        <label>Phone (WhatsApp Pass) <input type="tel" id="ev-phone" value="${esc(state.user?.phone || "")}" placeholder="98260XXXXX" required /></label>
-      </div>
-      <div class="form-row" style="margin-top:8px">
-        <label>Email (For Confirmation) <input type="text" id="ev-email" placeholder="you@example.com" /></label>
-        <label>${em.entryType === "Solo" ? "Preferred Position / Note" : "Team / Pair Name"} <input type="text" id="ev-team" placeholder="${em.entryType === "Solo" ? "Midfielder / All-rounder" : "Indore Strikers"}" /></label>
+        <label>Captain / Player Name <input type="text" id="ev-name" value="${esc(state.user?.name || "")}" placeholder="Full name" oninput="autoSyncEventSig(this.value)" required /></label>
+        <label>Mobile (WhatsApp Entry Pass) <input type="tel" id="ev-phone" value="${esc(state.user?.phone || "")}" placeholder="98260XXXXX" required /></label>
       </div>
       ${
         em.entryType !== "Solo"
           ? `
         <div class="form-row" style="margin-top:8px">
+          <label>Team / Pair Name <input type="text" id="ev-team" placeholder="Indore Strikers" /></label>
           <label>Roster Size <input type="number" id="ev-roster-count" min="2" max="12" value="${rosterCount}" /></label>
-          <label>Roster Player Names <input type="text" id="ev-roster-names" placeholder="Player 1, Player 2..." /></label>
         </div>
+        <label style="margin-top:8px">Teammates (Optional) <input type="text" id="ev-roster-names" placeholder="Player 1, Player 2..." /></label>
         <div class="opt-card" style="margin-top:8px">
           <span class="opt-label">Entry Fee Split Option</span>
           <div class="payment-tabs" style="margin:0">
             <button type="button" class="pay-tab ${em.splitMode === "captain_pays" ? "active" : ""}" onclick="setEventSplitMode('captain_pays')">Captain Pays Full (₹${unitPrice})</button>
-            <button type="button" class="pay-tab ${em.splitMode === "split_per_player" ? "active" : ""}" onclick="setEventSplitMode('split_per_player')">Pay Your Share Now (₹${Math.round((unitPrice / rosterCount) / 10) * 10} · Balance by teammates)</button>
+            <button type="button" class="pay-tab ${em.splitMode === "split_per_player" ? "active" : ""}" onclick="setEventSplitMode('split_per_player')">Pay Share Now (₹${Math.round((unitPrice / rosterCount) / 10) * 10})</button>
           </div>
         </div>`
           : ""
       }
     `
-    : `
+    : needsRunnerKit
+    ? `
       <div class="form-row">
-        <label>Runner Full Name <input type="text" id="ev-name" value="${esc(state.user?.name || "")}" placeholder="Full name on Bib" required /></label>
-        <label>Phone (WhatsApp Bib &amp; QR) <input type="tel" id="ev-phone" value="${esc(state.user?.phone || "")}" placeholder="98260XXXXX" required /></label>
+        <label>Runner Full Name <input type="text" id="ev-name" value="${esc(state.user?.name || "")}" placeholder="Name on Race Bib" oninput="autoSyncEventSig(this.value)" required /></label>
+        <label>Mobile (WhatsApp Bib &amp; QR) <input type="tel" id="ev-phone" value="${esc(state.user?.phone || "")}" placeholder="98260XXXXX" required /></label>
       </div>
-      <div class="form-row" style="margin-top:8px">
-        <label>Email <input type="text" id="ev-email" placeholder="runner@example.com" /></label>
-        <label>Emergency Contact <input type="tel" id="ev-emergency" placeholder="Family / Friend mobile" required /></label>
+      <div style="margin-top:8px">
+        <span class="opt-label">T-Shirt Size</span>
+        <div class="tshirt-pill-row">
+          ${["XS", "S", "M", "L", "XL", "XXL"].map((sz) => `<button type="button" class="fchip ${em.tshirtSize === sz ? "active" : ""}" onclick="setEventTshirt('${sz}')">${sz}</button>`).join("")}
+        </div>
       </div>
       <div class="booking-options-grid" style="margin-top:8px">
-        <label>Age <input type="number" id="ev-age" min="8" max="85" value="25" required /></label>
+        <label>Emergency Contact <input type="tel" id="ev-emergency" placeholder="Family mobile" /></label>
+        <label>Age <input type="number" id="ev-age" min="8" max="85" value="25" /></label>
         <label>Gender
           <select id="ev-gender">
             <option>Male</option>
@@ -2816,60 +3126,64 @@ function renderEventModal() {
             <option>O-</option><option>A-</option><option>B-</option><option>AB-</option>
           </select>
         </label>
-        <label>T-Shirt Size
-          <select id="ev-tshirt">
-            <option value="XS">XS</option><option value="S">S</option>
-            <option value="M" selected>M</option><option value="L">L</option>
-            <option value="XL">XL</option><option value="XXL">XXL</option>
-          </select>
-        </label>
       </div>
       ${
         d.bib_collection
           ? `<div class="rain-policy-box" style="margin-top:8px;margin-bottom:0">
-              <strong>🏷️ Auto Bib #${esc(nextBibEstimate)} · Kit Collection:</strong> ${esc(d.bib_collection.date)} (${esc(d.bib_collection.time)}) at ${esc(d.bib_collection.location)}. Carry: ${esc(d.bib_collection.carry)}.
+              <strong>🏷️ Bib #${esc(nextBibEstimate)} · Kit Pickup:</strong> ${esc(d.bib_collection.date)} (${esc(d.bib_collection.time)}) at ${esc(d.bib_collection.location)}.
             </div>`
           : ""
       }
+    `
+    : `
+      <div class="form-row">
+        <label>Participant Name <input type="text" id="ev-name" value="${esc(state.user?.name || "")}" placeholder="Full name" oninput="autoSyncEventSig(this.value)" required /></label>
+        <label>Mobile (WhatsApp Entry Pass) <input type="tel" id="ev-phone" value="${esc(state.user?.phone || "")}" placeholder="98260XXXXX" required /></label>
+      </div>
+      <div class="muted sm" style="margin-top:6px">Instant 2-step pass — no lengthy kit forms required for this community event.</div>
     `;
 
   const registerTabHtml = `
-    ${catsHtml ? `<div class="section-label" style="margin-top:4px">1. Choose Category / Division</div><div class="court-tabs">${catsHtml}</div>` : ""}
+    ${catsHtml ? `<div class="section-label" style="margin-top:4px">1. Choose Category / Distance</div><div class="court-tabs">${catsHtml}</div>` : ""}
 
     <div class="split-box">
-      <div class="section-label" style="margin-top:0">2. ${isTournament ? "Team / Player Details" : "Participant Details"}</div>
+      <div class="section-label" style="margin-top:0">2. Participant Details</div>
       ${participantFormHtml}
 
-      <div class="policy-box" style="margin-top:12px">
+      <div class="policy-box" style="margin-top:10px">
         <label class="split-toggle" style="margin-bottom:6px">
-          <input type="checkbox" id="ev-waiver-chk" />
-          <span>Health Declaration &amp; Liability Waiver: I confirm I am medically fit to participate and accept event safety rules.</span>
+          <input type="checkbox" id="ev-waiver-chk" checked />
+          <span>Health &amp; Safety Waiver: I confirm I am fit to participate and agree to organizer rules.</span>
         </label>
-        <label>E-Signature (Type your full name)
-          <input type="text" id="ev-waiver-sig" value="${esc(state.user?.name || "")}" placeholder="Type full name as signature" required />
+        <label>E-Signature (Auto-filled from name)
+          <input type="text" id="ev-waiver-sig" value="${esc(state.user?.name || "")}" oninput="this.dataset.edited='1'" placeholder="Full name" required />
         </label>
       </div>
 
-      <div class="price-breakdown-card" style="margin:10px 0">
-        <div class="pb-row"><span>${esc(activeCat ? activeCat.name : "Event Entry Fee")}</span><strong>₹${payNowSlot}</strong></div>
-        <div class="pb-row"><span>Platform Booking Fee</span><strong style="color:${convFee === 0 ? "var(--emerald)" : "inherit"}">${convFee === 0 ? "₹0 (Free)" : `₹${convFee}`}</strong></div>
-        <div class="pb-row"><span>Taxes &amp; GST</span><strong style="color:var(--emerald)">Included (₹0 extra)</strong></div>
-        <div class="pb-row pb-total"><span>${isEvPayAtVenue ? "Payable at Event Desk" : "Total Payable Now"}</span><strong>₹${isEvPayAtVenue ? unitPrice : totalPayNow}</strong></div>
-      </div>
-
-      <div class="section-label">3. Payment Method &amp; Refund Policy</div>
+      <div class="section-label">3. Payment (${pilot ? "₹0 Direct UPI / Desk Pilot" : "UPI / Card"})</div>
       <div class="payment-tabs">
         ${payMethods.map((pm) => `<button type="button" class="pay-tab ${em.payMethod === pm ? "active" : ""}" onclick="setEventPayMethod('${esc(pm)}')">${esc(pm)}</button>`).join("")}
       </div>
-      <div class="muted sm">Refund policy: ${esc(d.refund_policy || "100% refund up to 48 hrs before event.")}</div>
+      ${
+        isEvDirectUpi && organizerUpi
+          ? `<div class="split-box" style="margin:6px 0;background:var(--surface)">
+               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                 <span>Organizer UPI: <code>${esc(organizerUpi)}</code></span>
+                 <button type="button" class="btn btn-outline" style="padding:4px 10px;font-size:0.75rem" onclick="copyUpiId('${esc(organizerUpi)}')">Copy UPI</button>
+               </div>
+               <label style="margin-top:6px">UTR Ref (Optional) <input type="text" id="ev-utr-ref" placeholder="Last 6 digits after UPI pay" /></label>
+             </div>`
+          : ""
+      }
+      <div class="muted sm" style="margin-top:6px">${esc(d.refund_policy || "100% refund up to 48 hrs before event.")}</div>
     </div>
 
     <div class="checkout-summary">
       <div>
-        <span class="sm" style="color:#cbd5e1">${esc(activeCat ? activeCat.name : e.title)} · Bib/ID ${esc(nextBibEstimate)} · GST &amp; fee incl.</span>
-        <div style="font-size:1.35rem;font-weight:800">Pay Now ₹${totalPayNow}</div>
+        <span class="sm" style="color:#cbd5e1">${esc(activeCat ? activeCat.name : e.title)} · ID ${esc(nextBibEstimate)}</span>
+        <div style="font-size:1.35rem;font-weight:800">${isEvPayAtVenue ? `Pay ₹${unitPrice} at Desk` : `Pay Now ₹${totalPayNow}`}</div>
       </div>
-      <button type="button" class="btn btn-coral" ${spotsLeft <= 0 ? "disabled" : ""} onclick="submitEventBooking(${e.id}, ${totalPayNow})">${spotsLeft <= 0 ? "Sold Out" : `Pay ₹${totalPayNow} & Confirm Entry`}</button>
+      <button type="button" class="btn btn-coral" ${spotsLeft <= 0 ? "disabled" : ""} onclick="submitEventBooking(${e.id}, ${totalPayNow})">${spotsLeft <= 0 ? "Sold Out" : isEvPayAtVenue ? "Lock Spot (₹0 Now) →" : `Confirm Entry (₹${totalPayNow}) →`}</button>
     </div>
   `;
 
@@ -2997,11 +3311,12 @@ window.submitEventBooking = async (eventId, expectedPayNow = 0) => {
     spots_booked: 1,
     customer_name: name,
     customer_phone: phone,
-    email: document.getElementById("ev-email")?.value.trim() || "",
+    email: "",
     user_id: state.user?.id || null,
     payment_method: em.payMethod,
+    utr_ref: document.getElementById("ev-utr-ref")?.value.trim() || "",
     waiver_accepted: true,
-    waiver_signature: waiverSig,
+    waiver_signature: waiverSig || name,
     entry_type: em.entryType,
     skill_level: document.getElementById("ev-skill")?.value || "Open",
     team_name: document.getElementById("ev-team")?.value.trim() || "",
@@ -3010,9 +3325,9 @@ window.submitEventBooking = async (eventId, expectedPayNow = 0) => {
     split_mode: em.splitMode,
     age: parseInt(document.getElementById("ev-age")?.value || "25", 10),
     gender: document.getElementById("ev-gender")?.value || "Prefer not to say",
-    emergency_contact: document.getElementById("ev-emergency")?.value.trim() || "",
+    emergency_contact: document.getElementById("ev-emergency")?.value.trim() || phone,
     blood_group: document.getElementById("ev-blood")?.value || "O+",
-    tshirt_size: document.getElementById("ev-tshirt")?.value || "M",
+    tshirt_size: em.tshirtSize || "M",
   };
 
   try {
@@ -3026,10 +3341,10 @@ window.submitEventBooking = async (eventId, expectedPayNow = 0) => {
           bookingPayload: payload,
         });
     rememberGuestBookingCode(res.booking.booking_code);
-    closeModal();
+    em.confirmedBooking = res.booking;
     await loadAllData();
-    showToast(`Confirmed (${res.booking.booking_code})! WhatsApp & Email pass ready.`);
-    switchView("passes");
+    showToast(`Entry confirmed (${res.booking.bib_number || res.booking.booking_code})!`);
+    renderEventModal();
   } catch (err) {
     showToast(err.message);
   }
@@ -3065,7 +3380,7 @@ function renderPasses() {
           : "";
 
       const statusText = b.status === "pending_owner" ? "awaiting turf confirm" : b.status.replace("_", " ");
-      const ownerWaLink = b.kind === "venue" && b.owner_phone ? buildOwnerWhatsAppUrl(b) : "";
+      const ownerWaLink = (b.owner_phone || b.organizer_phone) ? buildOwnerWhatsAppUrl(b) : "";
       const paidSummary = b.total_amount > 0
         ? `Paid <strong>₹${b.total_amount}</strong>${b.amount_due_at_venue > 0 ? ` · Due at venue: <strong>₹${b.amount_due_at_venue}</strong>` : ""}`
         : `Pay at venue: <strong>₹${b.amount_due_at_venue || b.slot_amount}</strong>`;
@@ -3327,8 +3642,6 @@ async function loadOwnerOverview() {
       </tr>`;
     })
     .join("");
-
-  await loadOrganizerEventDesk();
 }
 
 async function renderOwnerDayBoard() {
@@ -3633,12 +3946,143 @@ window.ownerQuickBlock = async (slotTime) => {
   await loadAllData();
 };
 
+/* DEDICATED EVENT ORGANIZER STUDIO */
+async function loadOrganizerOverview() {
+  const ov = await api("/api/organizer/overview");
+  state.organizerOverview = ov;
+  const k = ov.kpis || {};
+  const kpiEl = document.getElementById("organizer-kpis");
+  if (kpiEl) {
+    kpiEl.innerHTML = `
+      <div class="kpi-card"><span>My Events</span><strong>${k.events_count || 0}</strong></div>
+      <div class="kpi-card"><span>Total Entries</span><strong>${k.registrations_count || 0}</strong></div>
+      <div class="kpi-card"><span>Pending Approvals</span><strong>${k.pending_approvals || 0}</strong></div>
+      <div class="kpi-card"><span>Gate Checked In</span><strong>${k.checked_in_count || 0}</strong></div>
+      <div class="kpi-card"><span>Entry Volume</span><strong>₹${(k.gross_revenue || 0).toLocaleString("en-IN")}</strong></div>
+    `;
+  }
+
+  const builderEl = document.getElementById("org-categories-builder");
+  if (builderEl && !builderEl.children.length) {
+    applyEventPreset("turf_cup", "add-event-form");
+  }
+  const newDt = document.getElementById("new-event-date");
+  if (newDt && !newDt.value) newDt.value = todayIso(5);
+  const addForm = document.getElementById("add-event-form");
+  if (addForm && state.user) {
+    const phEl = addForm.querySelector('[name="organizer_phone"]');
+    const nmEl = addForm.querySelector('[name="organizer_name"]');
+    if (phEl && !phEl.value) phEl.value = state.user.phone || "";
+    if (nmEl && !nmEl.value) nmEl.value = state.user.name || "";
+  }
+
+  const sel = document.getElementById("org-event-select");
+  if (sel) {
+    const evs = ov.events || [];
+    if (!evs.length) {
+      sel.innerHTML = `<option value="">No events yet — publish one below</option>`;
+      return;
+    }
+    const currentId = evs.some((x) => String(x.id) === sel.value) ? sel.value : String(evs[0].id);
+    sel.innerHTML = evs.map((ev) => `<option value="${ev.id}" ${String(ev.id) === currentId ? "selected" : ""}>${esc(ev.title)} (${ev.tickets_sold}/${ev.total_tickets})</option>`).join("");
+  }
+  await loadOrganizerEventDesk();
+}
+
+async function performOrganizerCheckin(rawCode) {
+  const resBox = document.getElementById("org-checkin-result");
+  const cleanMatch = String(rawCode || "").trim().toUpperCase().match(/\b(EV-\d{4,8}|TEAM-\d{1,6}|\d{3,6})\b/);
+  const code = cleanMatch ? cleanMatch[1] : String(rawCode || "").trim().toUpperCase();
+  const eventId = parseInt(document.getElementById("org-event-select")?.value || "0", 10) || null;
+  if (!code) return;
+  try {
+    const res = await api("/api/organizer/checkin", {
+      method: "POST",
+      body: JSON.stringify({ booking_code: code, event_id: eventId }),
+    });
+    const reg = res.registration || {};
+    if (resBox) {
+      resBox.className = "checkin-result ok";
+      resBox.textContent = res.already_checked_in
+        ? `${reg.participant_name} (${reg.bib_number || reg.booking_code}) is already checked in.`
+        : `Checked In: ${reg.participant_name} · Bib/ID ${reg.bib_number || reg.booking_code} (${reg.category_name}).`;
+    }
+    showToast(res.already_checked_in ? `Already checked in: ${reg.bib_number || reg.booking_code}` : `Checked in ${reg.participant_name}!`);
+    await loadOrganizerOverview();
+  } catch (err) {
+    if (resBox) {
+      resBox.className = "checkin-result err";
+      resBox.textContent = err.message;
+    }
+    showToast(err.message);
+  }
+}
+
+window.quickOrgCheckin = (code) => {
+  const inp = document.getElementById("org-checkin-code");
+  if (inp) inp.value = code;
+  performOrganizerCheckin(code);
+};
+
+window.openOrgQrScanner = async () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast("Camera access unavailable. Type EV-code or Bib # or click Check In in the table.");
+    return;
+  }
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">ORGANIZER GATE QR SCANNER</div>
+      <h2 style="margin:0 0 6px">Scan Participant Bib / Entry QR</h2>
+      <p class="muted sm" style="margin:0 0 12px">Hold participant QR pass in front of smartphone camera or laptop webcam.</p>
+      <div class="qr-scanner-box">
+        <video id="qr-video-preview" playsinline muted autoplay></video>
+        <div class="qr-scan-frame"></div>
+      </div>
+      <div id="qr-scan-status" class="muted sm" style="margin-top:8px">Starting camera...</div>
+    </div>
+  `);
+  const videoEl = document.getElementById("qr-video-preview");
+  const statusEl = document.getElementById("qr-scan-status");
+  try {
+    activeQrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    if (videoEl) {
+      videoEl.srcObject = activeQrStream;
+      await videoEl.play().catch(() => {});
+    }
+  } catch (err) {
+    if (statusEl) statusEl.textContent = "Camera blocked. Click Check In next to any participant or type their EV-code / Bib #.";
+    return;
+  }
+  if (typeof window.BarcodeDetector !== "function") {
+    if (statusEl) statusEl.textContent = "Live QR decoding unavailable in this browser. Enter Bib # or EV-code manually.";
+    return;
+  }
+  const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+  if (statusEl) statusEl.textContent = "Scanning participant QR pass...";
+  activeQrTimer = setInterval(async () => {
+    if (!videoEl || videoEl.readyState < 2) return;
+    try {
+      const codes = await detector.detect(videoEl);
+      if (codes && codes.length) {
+        const val = codes[0].rawValue || "";
+        const match = val.toUpperCase().match(/\b(EV-\d{4,8}|TEAM-\d{1,6}|\d{3,6})\b/);
+        const extracted = match ? match[1] : val.trim();
+        if (extracted) {
+          closeModal();
+          const inp = document.getElementById("org-checkin-code");
+          if (inp) inp.value = extracted;
+          await performOrganizerCheckin(extracted);
+        }
+      }
+    } catch (e) {}
+  }, 320);
+};
+
 async function loadOrganizerEventDesk() {
   const sel = document.getElementById("org-event-select");
-  if (!sel || !state.events.length) return;
-  const currentId = sel.value || String(state.events[0].id);
-  sel.innerHTML = state.events.map((ev) => `<option value="${ev.id}" ${String(ev.id) === currentId ? "selected" : ""}>${esc(ev.title)}</option>`).join("");
+  if (!sel || !sel.value) return;
   const eventId = parseInt(sel.value, 10);
+  if (!eventId) return;
   const catSel = document.getElementById("org-cat-filter");
   const catFilter = catSel.dataset.forEvent === String(eventId) ? catSel.value : "";
 
@@ -3654,31 +4098,41 @@ async function loadOrganizerEventDesk() {
 
   const ts = org.tshirt_totals || {};
   document.getElementById("org-tshirt-totals").innerHTML =
-    `<span class="cluster-label">T-Shirt Order Totals:</span>` +
+    `<span class="cluster-label">T-Shirt Totals:</span>` +
     Object.entries(ts)
       .map(([sz, cnt]) => `<span class="mini-chip"><strong>${esc(sz)}:</strong> ${cnt}</span>`)
       .join("");
 
   document.getElementById("org-registrations-body").innerHTML = org.registrations.length
     ? org.registrations
-        .map(
-          (r) => `
+        .map((r) => {
+          const isCheckedIn = r.booking_status === "checked_in";
+          const waDigits = String(r.phone || "").replace(/\D/g, "").slice(-10);
+          const waUrl =
+            waDigits.length === 10
+              ? `https://wa.me/91${waDigits}?text=${encodeURIComponent(
+                  `Hi ${r.participant_name}, your entry (${r.bib_number || r.booking_code}) for ${org.event.title} (${r.category_name}) is ${r.approval_status.toUpperCase()}!`
+                )}`
+              : "";
+          return `
         <tr>
-          <td><code>${esc(r.bib_number || r.booking_code)}</code></td>
+          <td><code>${esc(r.bib_number || r.booking_code)}</code><div class="muted sm">${esc(r.booking_code)}</div></td>
           <td><strong>${esc(r.participant_name)}</strong>${r.team_name ? `<div class="muted sm">Team: ${esc(r.team_name)} (${r.roster_count})</div>` : ""}<div class="muted sm">${esc(r.phone)}</div></td>
           <td>${esc(r.category_name)}<div class="muted sm">${esc(r.entry_type)} · ${esc(r.skill_level)}</div></td>
           <td>${esc(r.tshirt_size)} · ${esc(r.blood_group)}</td>
           <td>✓ ${esc(r.waiver_signature)}</td>
-          <td><span class="pass-status status-${esc(r.payment_status)}">${esc(r.payment_status)}</span></td>
+          <td><span class="pass-status status-${esc(r.payment_status)}">${esc(r.payment_status)}</span>${r.due_at_desk > 0 ? `<div class="muted sm">Due: ₹${r.due_at_desk}</div>` : ""}</td>
           <td>
             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
-              <span class="pass-status status-${esc(r.approval_status)}">${esc(r.approval_status)}</span>
-              ${r.approval_status !== "approved" ? `<button class="btn btn-primary" style="padding:4px 10px;font-size:0.74rem" onclick="orgApproveTeam(${r.id}, 'approved')">Approve</button>` : ""}
-              ${r.approval_status !== "rejected" ? `<button class="btn btn-danger-outline" style="padding:4px 10px;font-size:0.74rem" onclick="orgApproveTeam(${r.id}, 'rejected')">Reject</button>` : ""}
+              <span class="pass-status status-${esc(isCheckedIn ? "checked_in" : r.approval_status)}">${esc(isCheckedIn ? "checked in" : r.approval_status)}</span>
+              ${!isCheckedIn ? `<button type="button" class="btn btn-primary" style="padding:4px 9px;font-size:0.74rem" onclick="quickOrgCheckin('${esc(r.booking_code)}')">✓ Check In</button>` : ""}
+              ${r.approval_status !== "approved" ? `<button class="btn btn-outline" style="padding:4px 9px;font-size:0.74rem" onclick="orgApproveTeam(${r.id}, 'approved')">Approve</button>` : ""}
+              ${r.approval_status !== "rejected" ? `<button class="btn btn-danger-outline" style="padding:4px 9px;font-size:0.74rem" onclick="orgApproveTeam(${r.id}, 'rejected')">Reject</button>` : ""}
+              ${waUrl ? `<a class="btn btn-outline" style="padding:4px 8px;font-size:0.74rem" href="${waUrl}" target="_blank" rel="noopener">💬 WA</a>` : ""}
             </div>
           </td>
-        </tr>`
-        )
+        </tr>`;
+        })
         .join("")
     : `<tr><td colspan="7" class="muted">No registrations yet in this category.</td></tr>`;
 
@@ -3766,8 +4220,6 @@ async function loadAdminOverview() {
     <div class="kpi-card"><span>Pending Approvals / Disputes</span><strong>${a.pending_approvals} / ${a.open_disputes}</strong></div>
   `;
 
-  if (!document.getElementById("new-event-date").value) document.getElementById("new-event-date").value = todayIso(3);
-
   document.getElementById("admin-venues-list").innerHTML = adm.venues
     .map(
       (v) => `
@@ -3783,6 +4235,27 @@ async function loadAdminOverview() {
       </div>`
     )
     .join("");
+
+  const evListEl = document.getElementById("admin-events-list");
+  if (evListEl) {
+    evListEl.innerHTML = (adm.events || []).length
+      ? adm.events
+          .map(
+            (ev) => `
+          <div class="stack-row">
+            <div>
+              <strong>${esc(ev.title)}</strong> (${esc(ev.city)} · ${esc(ev.sport)})
+              <div class="muted sm">Organizer: ${esc(ev.organizer_phone || "—")} · PIN: <code>${esc(ev.organizer_pin || "N/A")}</code> · UPI: <code>${esc(ev.organizer_upi_id || "—")}</code> · <span class="pass-status status-${esc(ev.approval_status || "approved")}">${esc(ev.approval_status || "approved")}</span></div>
+            </div>
+            <div style="display:flex;gap:6px">
+              ${ev.approval_status !== "approved" ? `<button class="btn btn-primary" onclick="adminApproveEvent(${ev.id}, 'approved')">Approve</button>` : ""}
+              ${ev.approval_status !== "rejected" ? `<button class="btn btn-danger-outline" onclick="adminApproveEvent(${ev.id}, 'rejected')">Pause</button>` : ""}
+            </div>
+          </div>`
+          )
+          .join("")
+      : `<div class="muted sm">No events found.</div>`;
+  }
 
   document.getElementById("admin-bookings-body").innerHTML = adm.bookings
     .map((b) => {
@@ -3813,6 +4286,12 @@ async function loadAdminOverview() {
 window.adminApproveVenue = async (venueId, status) => {
   await api(`/api/admin/venues/${venueId}/approval`, { method: "POST", body: JSON.stringify({ status }) });
   showToast(`Venue marked as ${status}.`);
+  await loadAllData();
+};
+
+window.adminApproveEvent = async (eventId, status) => {
+  await api(`/api/admin/events/${eventId}/approval`, { method: "POST", body: JSON.stringify({ status }) });
+  showToast(`Event marked as ${status}.`);
   await loadAllData();
 };
 
@@ -4207,15 +4686,26 @@ function initEventListeners() {
     }
   });
 
-  document.getElementById("add-event-form").addEventListener("submit", async (e) => {
+  document.getElementById("org-checkin-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = document.getElementById("org-checkin-code")?.value.trim();
+    await performOrganizerCheckin(code);
+  });
+
+  document.getElementById("btn-org-scan-qr")?.addEventListener("click", openOrgQrScanner);
+
+  document.getElementById("add-event-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const payload = Object.fromEntries(fd.entries());
     payload.permissions_confirmed = e.target.querySelector('[name="permissions_confirmed"]')?.checked || false;
+    payload.collect_runner_kit = e.target.querySelector('[name="collect_runner_kit"]')?.checked || false;
+    payload.categories = readEventCategoryBuilder("org-categories-builder");
     try {
-      await api("/api/admin/events", { method: "POST", body: JSON.stringify(payload) });
+      await api("/api/organizer/events", { method: "POST", body: JSON.stringify(payload) });
       e.target.reset();
-      showToast("Event published live!");
+      applyEventPreset("turf_cup", "add-event-form");
+      showToast("Event published live on PlayPass!");
       await loadAllData();
     } catch (err) {
       showToast(err.message);

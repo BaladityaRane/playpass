@@ -282,6 +282,15 @@ def init_db() -> None:
         sh_cols = {row["name"] for row in conn.execute("PRAGMA table_info(slot_holds)").fetchall()}
         if "duration_mins" not in sh_cols:
             conn.execute("ALTER TABLE slot_holds ADD COLUMN duration_mins INTEGER NOT NULL DEFAULT 60")
+        ev_cols = {row["name"] for row in conn.execute("PRAGMA table_info(events)").fetchall()}
+        if "organizer_phone" not in ev_cols:
+            conn.execute("ALTER TABLE events ADD COLUMN organizer_phone TEXT NOT NULL DEFAULT ''")
+        if "organizer_pin" not in ev_cols:
+            conn.execute("ALTER TABLE events ADD COLUMN organizer_pin TEXT NOT NULL DEFAULT ''")
+        if "organizer_upi_id" not in ev_cols:
+            conn.execute("ALTER TABLE events ADD COLUMN organizer_upi_id TEXT NOT NULL DEFAULT ''")
+        if "approval_status" not in ev_cols:
+            conn.execute("ALTER TABLE events ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'approved'")
         conn.commit()
 
         if conn.execute("SELECT COUNT(*) FROM venues").fetchone()[0] == 0:
@@ -295,6 +304,19 @@ def init_db() -> None:
         for row in missing_pins:
             pin = f"{100000 + ((row['id'] * 7919 + 42131) % 899999)}"
             conn.execute("UPDATE venues SET owner_pin = ? WHERE id = ?", (pin, row["id"]))
+
+        for erow in conn.execute("SELECT id, details, organizer_phone, organizer_pin, organizer_upi_id FROM events").fetchall():
+            try:
+                det = json.loads(erow["details"] or "{}")
+            except Exception:
+                det = {}
+            oph = str(erow["organizer_phone"] or det.get("organizer_phone") or "9826088400").strip()
+            oupi = str(erow["organizer_upi_id"] or det.get("organizer_upi_id") or (f"{oph}@upi" if oph else "")).strip()
+            opin = str(erow["organizer_pin"] or "").strip() or f"{100000 + ((erow['id'] * 6553 + 27109) % 899999)}"
+            conn.execute(
+                "UPDATE events SET organizer_phone = ?, organizer_upi_id = ?, organizer_pin = ? WHERE id = ?",
+                (oph, oupi, opin, erow["id"]),
+            )
         # Ensure primary Admin account is Baladitya (8103603036)
         conn.execute(
             "INSERT OR IGNORE INTO users (phone, name, auth_provider, role, created_at) VALUES ('8103603036', 'Baladitya', 'phone_otp', 'admin', ?)",

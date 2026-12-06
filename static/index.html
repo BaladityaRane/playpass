@@ -35,6 +35,7 @@
           <span data-i18n="nav_bookings">My Bookings</span> <span class="badge-pill" id="passes-count">0</span>
         </button>
         <button class="nav-btn hidden" id="nav-owner-btn" data-view="owner" data-i18n="nav_owner">Owner Panel</button>
+        <button class="nav-btn hidden" id="nav-organizer-btn" data-view="organizer" data-i18n="nav_organizer">Organizer Studio</button>
         <button class="nav-btn nav-admin hidden" id="nav-admin-btn" data-view="admin" data-i18n="nav_admin">Admin</button>
       </nav>
 
@@ -499,76 +500,47 @@
           </div>
         </div>
 
-        <!-- EVENT ORGANIZER DESK -->
-        <div class="panel mt-lg" id="organizer-event-panel">
-          <div class="section-header" style="margin-bottom:12px">
-            <div>
-              <div class="section-kicker">MARATHON &amp; TOURNAMENT ORGANIZER</div>
-              <h3 style="margin:0">Event Participants, Bibs, T-Shirts &amp; Fixtures</h3>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              <select id="org-event-select" aria-label="Select Event"></select>
-              <select id="org-cat-filter" aria-label="Filter Category">
-                <option value="">All Categories</option>
-              </select>
-              <a id="btn-export-csv" class="btn btn-dark" href="#" download>⬇ Export CSV</a>
-            </div>
-          </div>
-
-          <div class="chip-row" id="org-tshirt-totals" style="margin-bottom:12px"></div>
-
-          <div class="table-mobile-hint">← Swipe table left/right for Approvals &amp; Waiver →</div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Bib / ID</th>
-                  <th>Participant / Team</th>
-                  <th>Category &amp; Skill</th>
-                  <th>T-Shirt · Blood</th>
-                  <th>Waiver</th>
-                  <th>Payment</th>
-                  <th>Approval</th>
-                </tr>
-              </thead>
-              <tbody id="org-registrations-body"></tbody>
-            </table>
-          </div>
-
-          <div id="org-fixtures-box" class="split-box mt-lg"></div>
-        </div>
       </div>
     </section>
 
-    <!-- INTERNAL ADMIN CONSOLE -->
-    <section id="view-admin" class="view">
+    <!-- DEDICATED EVENT ORGANIZER STUDIO -->
+    <section id="view-organizer" class="view">
       <div class="container section-pad">
         <div class="section-header">
           <div>
-            <div class="section-kicker">INTERNAL OPERATIONS</div>
-            <h2>Admin Console</h2>
-            <p class="muted">Approve new venues, settle venue payouts, handle refunds &amp; disputes, and monitor platform analytics.</p>
+            <div class="section-kicker">MARATHON, RUN CLUB &amp; TOURNAMENT STUDIO</div>
+            <h2>Event Organizer Studio</h2>
+            <p class="muted">Publish multi-category runs or cups in 30 seconds, verify Bib/QR gate check-ins, approve teams, and export rosters.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="org-event-select" aria-label="Select Event"></select>
+            <select id="org-cat-filter" aria-label="Filter Category">
+              <option value="">All Categories</option>
+            </select>
+            <a id="btn-export-csv" class="btn btn-dark" href="#" download>⬇ Export CSV</a>
           </div>
         </div>
 
-        <div class="kpi-grid" id="admin-kpis"></div>
+        <div class="kpi-grid" id="organizer-kpis"></div>
 
-        <div class="partner-grid">
-          <div class="panel">
-            <h3>Venue Onboarding &amp; Approvals</h3>
-            <div id="admin-venues-list" class="stack-list"></div>
-          </div>
-
-          <div class="panel">
-            <h3>Launch Light Event (Runs &amp; Tournaments)</h3>
-            <form id="add-event-form" class="stack-form">
+        <div class="partner-grid" style="margin-bottom:20px">
+          <!-- STREAMLINED MULTI-CATEGORY EVENT LAUNCHER -->
+          <div class="panel panel-highlight">
+            <h3>Publish New Run or Tournament</h3>
+            <p class="muted sm">Pick a quick template to pre-fill, add 1 or more race distances / divisions, and go live with ₹0 Direct UPI.</p>
+            <div class="org-preset-row">
+              <button type="button" class="code-chip" onclick="applyEventPreset('marathon')">🏃 Sunday 5K / 10K Run</button>
+              <button type="button" class="code-chip" onclick="applyEventPreset('turf_cup')">⚽ 5v5 Turf Knockout Cup</button>
+              <button type="button" class="code-chip" onclick="applyEventPreset('racket_open')">🏓 Pickleball / Padel Open</button>
+            </div>
+            <form id="add-event-form" class="stack-form" style="margin-top:10px">
               <div class="form-row">
                 <label>Event Title <input type="text" name="title" placeholder="Indore Sunday 10K Run" required /></label>
                 <label>Category
                   <select name="category">
-                    <option>Competition</option>
-                    <option>Marathon</option>
-                    <option>Run Club</option>
+                    <option value="Marathon">Marathon</option>
+                    <option value="Run Club">Run Club</option>
+                    <option value="Competition" selected>Competition</option>
                   </select>
                 </label>
               </div>
@@ -591,21 +563,99 @@
                 </label>
               </div>
               <div class="form-row">
-                <label>Location <input type="text" name="venue_name" placeholder="Regional Park" required /></label>
+                <label>Venue / Start Point <input type="text" name="venue_name" placeholder="Regional Park / Scheme 140" required /></label>
                 <label>Date <input type="date" name="event_date" id="new-event-date" required /></label>
               </div>
               <div class="form-row">
-                <label>Time <input type="text" name="event_time" value="06:00 AM - 09:00 AM" required /></label>
-                <label>Ticket Price (₹) <input type="number" name="price" value="499" min="0" required /></label>
+                <label>Timings <input type="text" name="event_time" value="06:00 AM - 09:00 AM" required /></label>
+                <label>Organizer UPI ID (₹0 Fee) <input type="text" name="organizer_upi_id" placeholder="organizer@okaxis" /></label>
               </div>
               <div class="form-row">
-                <label>Medical / Insurance <input type="text" name="medical_insurance" value="On-site First Aid & Event Cover" required /></label>
-                <label style="flex-direction:row;align-items:center;gap:8px;padding-top:18px">
-                  <input type="checkbox" name="permissions_confirmed" checked /> Police / Municipal NOC Confirmed
+                <label>Organizer Name <input type="text" name="organizer_name" placeholder="Malwa Sports Club" /></label>
+                <label>Organizer WhatsApp <input type="tel" name="organizer_phone" placeholder="98260XXXXX" /></label>
+              </div>
+
+              <div class="split-box" style="margin:4px 0">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+                  <strong style="font-size:0.82rem">Categories / Distances &amp; Pricing</strong>
+                  <button type="button" class="btn btn-outline" style="padding:4px 10px;font-size:0.75rem" onclick="addEventCategoryRow('add-event-form')">+ Add Category</button>
+                </div>
+                <div id="org-categories-builder" class="cat-builder-list"></div>
+              </div>
+
+              <div class="form-row">
+                <label style="flex-direction:row;align-items:center;gap:8px">
+                  <input type="checkbox" name="collect_runner_kit" id="new-event-kit-chk" /> Collect T-Shirt &amp; Blood Group
+                </label>
+                <label style="flex-direction:row;align-items:center;gap:8px">
+                  <input type="checkbox" name="permissions_confirmed" checked /> Permissions &amp; First-Aid Ready
                 </label>
               </div>
-              <button type="submit" class="btn btn-coral">Publish Event</button>
+              <button type="submit" class="btn btn-coral">Publish Event Live</button>
             </form>
+          </div>
+
+          <!-- ORGANIZER BIB / QR CHECK-IN DESK -->
+          <div class="panel">
+            <h3>Gate Check-In &amp; Bib Verification</h3>
+            <p class="muted sm">Scan player QR pass, type Bib # or EV-code, or tap Check In directly on any registered participant below.</p>
+            <form id="org-checkin-form" class="inline-form">
+              <input type="text" id="org-checkin-code" placeholder="EV-XXXXXX, Bib #5001, or TEAM-101" required />
+              <button type="submit" class="btn btn-primary">Check In</button>
+              <button type="button" class="btn btn-outline" id="btn-org-scan-qr">Scan QR</button>
+            </form>
+            <div id="org-checkin-result" class="checkin-result hidden"></div>
+            <div class="chip-row" id="org-tshirt-totals" style="margin-top:14px"></div>
+            <div id="org-fixtures-box" class="split-box mt-lg"></div>
+          </div>
+        </div>
+
+        <!-- REGISTRATIONS & APPROVALS TABLE -->
+        <div class="panel" id="organizer-event-panel">
+          <h3 style="margin-top:0">Registered Participants, Bibs, Teams &amp; Waivers</h3>
+          <div class="table-mobile-hint">← Swipe table left/right for Approvals, WhatsApp &amp; Gate Check-In →</div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Bib / ID</th>
+                  <th>Participant / Team</th>
+                  <th>Category &amp; Skill</th>
+                  <th>Kit · Medical</th>
+                  <th>Waiver</th>
+                  <th>Payment</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="org-registrations-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTERNAL ADMIN CONSOLE -->
+    <section id="view-admin" class="view">
+      <div class="container section-pad">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">INTERNAL OPERATIONS</div>
+            <h2>Admin Console</h2>
+            <p class="muted">Approve venues &amp; events, settle payouts, handle refunds &amp; disputes, and monitor platform analytics.</p>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="admin-kpis"></div>
+
+        <div class="partner-grid">
+          <div class="panel">
+            <h3>Venue Onboarding &amp; Approvals</h3>
+            <div id="admin-venues-list" class="stack-list"></div>
+          </div>
+
+          <div class="panel">
+            <h3>Event Onboarding &amp; Approvals</h3>
+            <div id="admin-events-list" class="stack-list"></div>
           </div>
         </div>
 
@@ -635,9 +685,9 @@
             <div>
               <div class="section-kicker">PRODUCTION &amp; GATEWAY READINESS</div>
               <h3 style="margin:0">Live Integrations Status</h3>
-              <p class="muted sm" style="margin:2px 0 0">Running in <strong>₹0 Pilot Mode</strong> (Pay at Venue + Direct Owner UPI + Click-to-WhatsApp). Add keys in <code>.env</code> anytime to enable automated Razorpay &amp; SMS gateways.</p>
+              <p class="muted sm" style="margin:2px 0 0">Running in <strong>₹0 Pilot Mode</strong> (Pay at Venue + Direct Owner/Organizer UPI + Click-to-WhatsApp). Add keys in <code>.env</code> anytime to enable automated Razorpay &amp; SMS gateways.</p>
             </div>
-            <button type="button" class="btn btn-outline" onclick="switchView('owner'); document.getElementById('organizer-event-panel')?.scrollIntoView({behavior:'smooth'});">Open Event Organizer Desk →</button>
+            <button type="button" class="btn btn-outline" onclick="switchView('organizer')">Open Event Organizer Studio →</button>
           </div>
           <div id="admin-integrations-box" class="kpi-grid" style="margin-bottom:0"></div>
         </div>
@@ -652,7 +702,9 @@
         </div>
         <div class="site-footer-actions">
           <button type="button" class="btn btn-outline" onclick="openListTurfModal()">+ List Your Turf</button>
-          <button type="button" class="btn btn-dark" onclick="openPartnerLoginModal()">Turf Owner Login →</button>
+          <button type="button" class="btn btn-outline" onclick="openHostEventModal()">+ Host an Event</button>
+          <button type="button" class="btn btn-dark" onclick="openPartnerLoginModal('owner')">Turf Owner Login →</button>
+          <button type="button" class="btn btn-dark" onclick="openPartnerLoginModal('organizer')">Organizer Login →</button>
         </div>
       </div>
     </footer>

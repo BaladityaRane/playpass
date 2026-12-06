@@ -287,6 +287,16 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             or conn.execute("SELECT 1 FROM venues WHERE owner_phone = ?", (clean_phone,)).fetchone()
         ):
             return "owner"
+        org_env = {
+            re.sub(r"\D", "", p)[-10:]
+            for p in os.environ.get("ORGANIZER_PHONE_NUMBERS", "").split(",")
+            if p.strip()
+        }
+        if clean_phone and (
+            clean_phone in org_env
+            or conn.execute("SELECT 1 FROM events WHERE organizer_phone = ?", (clean_phone,)).fetchone()
+        ):
+            return "organizer"
         return "player"
 
     def _extract_session_user(self, conn):
@@ -305,16 +315,21 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if not row:
             return None
         user = dict(row)
-        user["role"] = self._resolve_user_role(conn, user.get("phone", ""))
+        phone = user.get("phone", "")
+        role = self._resolve_user_role(conn, phone)
+        user["role"] = role
+        user["can_owner"] = role in ("owner", "admin")
+        has_ev = bool(phone and conn.execute("SELECT 1 FROM events WHERE organizer_phone = ?", (phone,)).fetchone())
+        user["can_organizer"] = role in ("organizer", "admin") or (role == "owner" and has_ev)
         return user
 
     def _require_role(self, conn, allowed_roles: tuple):
         user = self._extract_session_user(conn)
         if not user:
-            self._send_error_json(HTTPStatus.UNAUTHORIZED, "Please sign in with a registered Turf Owner or Admin number.")
+            self._send_error_json(HTTPStatus.UNAUTHORIZED, "Please sign in with a registered Turf Owner, Organizer, or Admin number.")
             return None
         if user.get("role") not in allowed_roles:
-            self._send_error_json(HTTPStatus.FORBIDDEN, "This portal is restricted to verified Turf Owners and Admins.")
+            self._send_error_json(HTTPStatus.FORBIDDEN, "This portal is restricted to verified Turf Owners, Event Organizers, and Admins.")
             return None
         return user
 
@@ -323,6 +338,12 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             return True
         row = conn.execute("SELECT owner_phone FROM venues WHERE id = ?", (venue_id,)).fetchone()
         return bool(row and row["owner_phone"] == user.get("phone"))
+
+    def _organizer_owns_event(self, conn, user: dict, event_id: int) -> bool:
+        if user.get("role") == "admin":
+            return True
+        row = conn.execute("SELECT organizer_phone FROM events WHERE id = ?", (event_id,)).fetchone()
+        return bool(row and row["organizer_phone"] == user.get("phone"))
 
     def _send_error_json(self, status: int, message: str) -> None:
         self._send_json(status, {"error": message})
@@ -436,6 +457,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             if path == "/api/owner/overview":
                 self._get_owner_overview(conn, query)
                 return
+            if path == "/api/organizer/overview":
+                self._get_organizer_overview(conn, query)
+                return
             if path == "/api/admin/overview":
                 self._get_admin_overview(conn)
                 return
@@ -541,8 +565,17 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 self._admin_resolve_dispute(conn, int(m_resolve.group(1)), data)
                 return
 
-            if path == "/api/admin/events":
+            if path in ("/api/admin/events", "/api/events", "/api/organizer/events"):
                 self._add_event(conn, data)
+                return
+
+            m_ev_approve = re.fullmatch(r"/api/admin/events/(\d+)/approval", path)
+            if m_ev_approve:
+                self._admin_set_event_approval(conn, int(m_ev_approve.group(1)), data)
+                return
+
+            if path == "/api/organizer/checkin":
+                self._organizer_checkin(conn, data)
                 return
 
             m_reg_app = re.fullmatch(r"/api/organizer/registrations/(\d+)/approval", path)
@@ -578,7 +611,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         role = self._resolve_user_role(conn, phone)
         existing = conn.execute("SELECT name FROM users WHERE phone = ?", (phone,)).fetchone()
 
-        if role in ("admin", "owner"):
+        if role in ("admin", "owner", "organizer"):
             self._send_json(
                 HTTPStatus.OK,
                 {
@@ -640,6 +673,15 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 valid_pins.append(env_owner_pin)
             if not code or not any(hmac.compare_digest(code, p) for p in valid_pins):
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid Turf Owner PIN. Contact PlayPass Admin for your 6-digit PIN.")
+                return
+        elif role == "organizer":
+            org_rows = conn.execute("SELECT organizer_pin FROM events WHERE organizer_phone = ?", (phone,)).fetchall()
+            valid_pins = [str(r["organizer_pin"] or "").strip() for r in org_rows if str(r["organizer_pin"] or "").strip()]
+            env_org_pin = os.environ.get("ORGANIZER_PASSCODE", "").strip()
+            if env_org_pin:
+                valid_pins.append(env_org_pin)
+            if not code or not any(hmac.compare_digest(code, p) for p in valid_pins):
+                self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid Event Organizer PIN. Contact PlayPass Admin for your 6-digit PIN.")
                 return
         else:
             row = conn.execute("SELECT code FROM otp_codes WHERE phone = ?", (phone,)).fetchone()
@@ -994,7 +1036,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         sport = (query.get("sport") or [""])[0].strip()
         q = (query.get("q") or [""])[0].strip().lower()
 
-        sql = "SELECT * FROM events WHERE 1=1"
+        sql = "SELECT * FROM events WHERE COALESCE(approval_status, 'approved') = 'approved'"
         params = []
         if city and city != "All":
             sql += " AND city = ?"
@@ -1017,6 +1059,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             cats_by_event.setdefault(cd["event_id"], []).append(cd)
 
         for r in rows:
+            r.pop("organizer_pin", None)
             r["tickets_left"] = max(0, r["total_tickets"] - r["tickets_sold"])
             r["highlights"] = json.loads(r.get("highlights") or "[]")
             r["details"] = json.loads(r.get("details") or "{}")
@@ -1024,7 +1067,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, {"events": rows})
 
     def _get_event_organizer(self, conn, event_id: int, query: dict) -> None:
-        if not self._require_role(conn, ("owner", "admin")):
+        user = self._require_role(conn, ("organizer", "owner", "admin"))
+        if not user:
+            return
+        if not self._organizer_owns_event(conn, user, event_id):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "You can only view registrations for your own events.")
             return
         ev = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
         if not ev:
@@ -1032,12 +1079,18 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             return
         cat_filter = (query.get("category_id") or [""])[0].strip()
         cats = [dict(c) for c in conn.execute("SELECT * FROM event_categories WHERE event_id = ? ORDER BY id ASC", (event_id,)).fetchall()]
-        sql = "SELECT * FROM event_registrations WHERE event_id = ?"
+        sql = """
+            SELECT er.*, b.status AS booking_status, b.total_amount AS paid_amount,
+                   b.amount_due_at_venue AS due_at_desk, b.payment_method
+            FROM event_registrations er
+            LEFT JOIN bookings b ON b.id = er.booking_id
+            WHERE er.event_id = ?
+        """
         params = [event_id]
         if cat_filter.isdigit():
-            sql += " AND category_id = ?"
+            sql += " AND er.category_id = ?"
             params.append(int(cat_filter))
-        sql += " ORDER BY id DESC"
+        sql += " ORDER BY er.id DESC"
         regs = [dict(r) for r in conn.execute(sql, params).fetchall()]
 
         tshirt_totals = {"XS": 0, "S": 0, "M": 0, "L": 0, "XL": 0, "XXL": 0}
@@ -1047,6 +1100,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             tshirt_totals[sz] = tshirt_totals.get(sz, 0) + 1
 
         ev_dict = dict(ev)
+        ev_dict.pop("organizer_pin", None)
         ev_dict["details"] = json.loads(ev_dict.get("details") or "{}")
         self._send_json(
             HTTPStatus.OK,
@@ -1205,6 +1259,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                    v.owner_name, v.owner_phone, v.owner_upi_id,
                    c.name AS court_name,
                    e.title AS event_title, e.venue_name AS event_venue, e.city AS event_city,
+                   e.organizer_phone, e.organizer_upi_id,
                    er.bib_number, er.category_name, er.tshirt_size, er.team_name, er.approval_status AS reg_approval,
                    rv.rating AS user_rating, rv.comment AS user_review
             FROM bookings b
@@ -1407,17 +1462,20 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             elif kind == "event":
                 event_id = int(data["event_id"])
                 tickets = max(1, int(data.get("spots_booked") or 1))
-                ev = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+                ev = conn.execute(
+                    "SELECT * FROM events WHERE id = ? AND COALESCE(approval_status, 'approved') = 'approved'",
+                    (event_id,),
+                ).fetchone()
                 if not ev:
                     conn.execute("ROLLBACK")
-                    self._send_error_json(HTTPStatus.NOT_FOUND, "Event not found")
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "Approved event not found")
                     return
 
                 waiver_accepted = bool(data.get("waiver_accepted"))
-                waiver_signature = (data.get("waiver_signature") or "").strip()
+                waiver_signature = (data.get("waiver_signature") or customer_name).strip()
                 if not waiver_accepted or not waiver_signature:
                     conn.execute("ROLLBACK")
-                    self._send_error_json(HTTPStatus.BAD_REQUEST, "Health declaration & liability waiver signature is required.")
+                    self._send_error_json(HTTPStatus.BAD_REQUEST, "Health declaration & liability waiver acceptance is required.")
                     return
 
                 cat_id = data.get("category_id")
@@ -1546,7 +1604,20 @@ class PlayPassHandler(BaseHTTPRequestHandler):
 
             booking_id = cur.lastrowid
             conn.execute("COMMIT")
-            booking = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+            booking = conn.execute(
+                """
+                SELECT b.*, v.name AS venue_name, v.owner_name, v.owner_phone, v.owner_upi_id, c.name AS court_name,
+                       e.title AS event_title, e.organizer_phone, e.organizer_upi_id,
+                       er.bib_number, er.category_name, er.team_name, er.approval_status AS reg_approval
+                FROM bookings b
+                LEFT JOIN venues v ON v.id = b.venue_id
+                LEFT JOIN courts c ON c.id = b.court_id
+                LEFT JOIN events e ON e.id = b.event_id
+                LEFT JOIN event_registrations er ON er.booking_id = b.id
+                WHERE b.id = ?
+                """,
+                (booking_id,),
+            ).fetchone()
             self._send_json(HTTPStatus.CREATED, {"booking": dict(booking)})
         except KeyError as exc:
             conn.execute("ROLLBACK")
@@ -2178,6 +2249,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if not self._require_role(conn, ("admin",)):
             return
         venues = [dict(r) for r in conn.execute("SELECT * FROM venues ORDER BY CASE WHEN approval_status = 'pending' THEN 0 ELSE 1 END, id DESC").fetchall()]
+        events = [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY CASE WHEN COALESCE(approval_status, 'approved') = 'pending' THEN 0 ELSE 1 END, id DESC").fetchall()]
         bookings = [
             dict(r)
             for r in conn.execute(
@@ -2198,11 +2270,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             "platform_commission": sum(b["commission_amount"] for b in bookings if b["status"] != "cancelled"),
             "pending_payouts": sum(b["net_venue_payout"] for b in bookings if b["payout_status"] == "pending" and b["status"] != "cancelled"),
             "settled_payouts": sum(b["net_venue_payout"] for b in bookings if b["payout_status"] == "settled"),
-            "pending_approvals": sum(1 for v in venues if v["approval_status"] == "pending"),
+            "pending_approvals": sum(1 for v in venues if v["approval_status"] == "pending") + sum(1 for ev in events if ev.get("approval_status") == "pending"),
             "open_disputes": sum(1 for b in bookings if b["dispute_status"] == "open"),
             "pending_refunds": sum(b["refund_amount"] for b in bookings if b["refund_status"] == "initiated"),
         }
-        self._send_json(HTTPStatus.OK, {"analytics": analytics, "venues": venues, "bookings": bookings})
+        self._send_json(HTTPStatus.OK, {"analytics": analytics, "venues": venues, "events": events, "bookings": bookings})
 
     def _admin_set_venue_approval(self, conn, venue_id: int, data: dict) -> None:
         if not self._require_role(conn, ("admin",)):
@@ -2270,9 +2342,23 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         updated = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
         self._send_json(HTTPStatus.OK, {"booking": dict(updated)})
 
-    def _add_event(self, conn, data: dict) -> None:
+    def _admin_set_event_approval(self, conn, event_id: int, data: dict) -> None:
         if not self._require_role(conn, ("admin",)):
             return
+        status = (data.get("status") or "approved").strip()
+        if status not in ("approved", "pending", "rejected"):
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Invalid event approval status.")
+            return
+        ev = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        if not ev:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Event not found.")
+            return
+        conn.execute("UPDATE events SET approval_status = ? WHERE id = ?", (status, event_id))
+        self._send_json(HTTPStatus.OK, {"event_id": event_id, "approval_status": status})
+
+    def _add_event(self, conn, data: dict) -> None:
+        user = self._extract_session_user(conn)
+        is_verified_creator = bool(user and user.get("role") in ("admin", "organizer", "owner"))
         title = (data.get("title") or "").strip()
         sport = (data.get("sport") or "Running").strip()
         category = (data.get("category") or ("Marathon" if sport == "Running" else "Competition")).strip()
@@ -2280,38 +2366,75 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         venue_name = (data.get("venue_name") or "").strip()
         event_date = (data.get("event_date") or datetime.now().date().isoformat()).strip()
         event_time = (data.get("event_time") or "06:30 AM - 09:00 AM").strip()
-        price = int(data.get("price") or 499)
-        total_tickets = max(5, int(data.get("total_tickets") or 80))
         description = (data.get("description") or f"Live {sport} {category.lower()} in {city}.").strip()
+        organizer_name = (data.get("organizer_name") or (user["name"] if user else "Indore Event Partner")).strip()
+        organizer_phone = re.sub(r"\D", "", str(data.get("organizer_phone") or (user.get("phone") if user else "9826088400") or "9826088400"))[-10:]
+        organizer_upi = (data.get("organizer_upi_id") or (f"{organizer_phone}@upi" if organizer_phone else "")).strip()
+        collect_runner_kit = bool(data.get("collect_runner_kit", category == "Marathon"))
 
         if not title or not venue_name:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Event title and venue name are required.")
             return
+
+        raw_cats = data.get("categories") if isinstance(data.get("categories"), list) else []
+        parsed_cats = []
+        for idx, c in enumerate(raw_cats[:6]):
+            c_name = str(c.get("name") or "").strip()
+            if not c_name:
+                continue
+            c_price = max(0, int(c.get("price") or 0))
+            c_cap = max(5, int(c.get("capacity") or 50))
+            parsed_cats.append((
+                c_name,
+                c_price,
+                c_cap,
+                str(c.get("age_rule") or "Open").strip(),
+                str(c.get("cutoff") or "Standard").strip(),
+                (idx + 1) * 1000 + 1,
+            ))
+
+        if not parsed_cats:
+            price = max(0, int(data.get("price") or 499))
+            total_tickets = max(5, int(data.get("total_tickets") or 80))
+            default_cat = "5K / Open Entry" if sport == "Running" else "Open Championship"
+            parsed_cats = [(default_cat, price, total_tickets, "14+ yrs", "Standard", 1001)]
+        else:
+            price = min(c[1] for c in parsed_cats)
+            total_tickets = sum(c[2] for c in parsed_cats)
+
+        approval_status = "approved" if is_verified_creator else "pending"
+        existing_org = conn.execute(
+            "SELECT organizer_pin FROM events WHERE organizer_phone = ? AND organizer_pin != '' LIMIT 1",
+            (organizer_phone,),
+        ).fetchone()
+        organizer_pin = existing_org["organizer_pin"] if existing_org else f"{random.randint(100000, 999999)}"
 
         image_url = (
             SPORT_IMAGES["Competition"]
             if category == "Competition" and sport == "Football"
             else SPORT_IMAGES.get(sport, SPORT_IMAGES["Running"])
         )
-        highlights = json.dumps([category, city, "Instant QR Entry"])
+        highlights = json.dumps([category, city, "Instant QR Entry", "₹0 Fee Direct UPI" if organizer_upi else "Counter Desk"])
         details_json = json.dumps({
-            "organizer_name": (data.get("organizer_name") or "Indore Sports Partner").strip(),
+            "organizer_name": organizer_name,
             "organizer_verified": True,
-            "organizer_phone": (data.get("organizer_phone") or "9826055101").strip(),
+            "organizer_phone": organizer_phone,
+            "organizer_upi_id": organizer_upi,
             "organizer_email": "events@playpass.in",
+            "collect_runner_kit": collect_runner_kit,
             "reporting_time": "30 mins before start",
             "end_time": event_time.split("-")[-1].strip() if "-" in event_time else "TBD",
             "registration_closes": event_date,
             "start_finish": venue_name,
             "parking_info": "On-site parking available",
             "eligibility": "14+ yrs · Open to all skill levels",
-            "kit_contents": ["Event Bib / Pass", "Hydration", "Finisher / Participation Certificate"],
+            "kit_contents": ["Event Bib / Pass", "Hydration", "Finisher / Participation Certificate"] if collect_runner_kit else ["Digital QR Entry Pass", "Drinking Water"],
             "prizes": ["Top Performers Trophies"],
             "cutoff_times": "Standard event schedule",
             "hydration_medical": "Hydration & First Aid on-site",
             "refund_policy": "100% refund up to 48 hrs before event.",
             "rain_policy": "Rescheduled if severe weather interrupts.",
-            "settlement_policy": "Settled 24 hrs post-event.",
+            "settlement_policy": "Instant direct UPI / Desk settlement.",
             "permissions_confirmed": bool(data.get("permissions_confirmed", True)),
             "medical_insurance": (data.get("medical_insurance") or "First Aid & Event Cover Confirmed").strip(),
             "past_events": ["PlayPass Community Series"],
@@ -2330,20 +2453,147 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             """
             INSERT INTO events (
                 title, sport, category, city, venue_name, event_date, event_time,
-                price, total_tickets, tickets_sold, badge, highlights, description, image_url, details
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Open Now', ?, ?, ?, ?)
+                price, total_tickets, tickets_sold, badge, highlights, description, image_url, details,
+                organizer_phone, organizer_pin, organizer_upi_id, approval_status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Open Now', ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (title, sport, category, city, venue_name, event_date, event_time, price, total_tickets, highlights, description, image_url, details_json),
+            (
+                title, sport, category, city, venue_name, event_date, event_time,
+                price, total_tickets, highlights, description, image_url, details_json,
+                organizer_phone, organizer_pin, organizer_upi, approval_status,
+            ),
         )
         eid = cur.lastrowid
-        conn.execute(
-            "INSERT INTO event_categories (event_id, name, price, capacity, sold, age_rule, cutoff, bib_start) VALUES (?, ?, ?, ?, 0, '14+ yrs', 'Standard', 1001)",
-            (eid, "5K / Standard Entry" if sport == "Running" else "Open Entry", price, total_tickets),
+        for c_name, c_price, c_cap, c_age, c_cut, c_bib in parsed_cats:
+            conn.execute(
+                "INSERT INTO event_categories (event_id, name, price, capacity, sold, age_rule, cutoff, bib_start) VALUES (?, ?, ?, ?, 0, ?, ?, ?)",
+                (eid, c_name, c_price, c_cap, c_age, c_cut, c_bib),
+            )
+        if approval_status == "pending":
+            log_notification(
+                conn, "admin", "Ops Team", "Dashboard",
+                f"New Event Submission · {title}",
+                f"{organizer_name} ({organizer_phone}) submitted {title} ({city}) for approval.",
+            )
+        self._send_json(
+            HTTPStatus.CREATED,
+            {
+                "event_id": eid,
+                "approval_status": approval_status,
+                "organizer_pin": organizer_pin if approval_status == "pending" else "",
+            },
         )
-        self._send_json(HTTPStatus.CREATED, {"event_id": eid})
+
+    def _get_organizer_overview(self, conn, query: dict) -> None:
+        user = self._require_role(conn, ("organizer", "owner", "admin"))
+        if not user:
+            return
+        is_admin = user.get("role") == "admin"
+        org_phone = user.get("phone", "")
+        if is_admin:
+            evs = [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY event_date ASC, id DESC").fetchall()]
+        else:
+            evs = [dict(r) for r in conn.execute("SELECT * FROM events WHERE organizer_phone = ? ORDER BY event_date ASC, id DESC", (org_phone,)).fetchall()]
+
+        for ev in evs:
+            ev.pop("organizer_pin", None)
+            ev["details"] = json.loads(ev.get("details") or "{}")
+            ev["tickets_left"] = max(0, ev["total_tickets"] - ev["tickets_sold"])
+
+        ev_ids = [ev["id"] for ev in evs]
+        total_regs = 0
+        pending_approvals = 0
+        checked_in_count = 0
+        gross_revenue = 0
+        if ev_ids:
+            ph = ",".join("?" for _ in ev_ids)
+            regs_rows = conn.execute(
+                f"""
+                SELECT er.approval_status, b.status AS booking_status, b.slot_amount
+                FROM event_registrations er
+                LEFT JOIN bookings b ON b.id = er.booking_id
+                WHERE er.event_id IN ({ph})
+                """,
+                ev_ids,
+            ).fetchall()
+            for rr in regs_rows:
+                if rr["booking_status"] != "cancelled":
+                    total_regs += 1
+                    gross_revenue += int(rr["slot_amount"] or 0)
+                    if rr["approval_status"] == "pending":
+                        pending_approvals += 1
+                    if rr["booking_status"] == "checked_in":
+                        checked_in_count += 1
+
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "kpis": {
+                    "events_count": len(evs),
+                    "registrations_count": total_regs,
+                    "pending_approvals": pending_approvals,
+                    "checked_in_count": checked_in_count,
+                    "gross_revenue": gross_revenue,
+                },
+                "events": evs,
+            },
+        )
+
+    def _organizer_checkin(self, conn, data: dict) -> None:
+        user = self._require_role(conn, ("organizer", "owner", "admin"))
+        if not user:
+            return
+        raw_val = (data.get("booking_code") or data.get("code") or "").strip().upper()
+        match = re.search(r"\b(EV-\d{4,8}|TEAM-\d{1,6}|\d{3,6})\b", raw_val)
+        token = match.group(1) if match else raw_val
+        event_id = int(data["event_id"]) if str(data.get("event_id") or "").isdigit() else None
+        if not token:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Enter Booking Code (EV-XXXXXX) or Bib / Team ID.")
+            return
+
+        reg = None
+        if token.startswith("EV-"):
+            reg = conn.execute("SELECT * FROM event_registrations WHERE UPPER(booking_code) = ?", (token,)).fetchone()
+        elif event_id:
+            reg = conn.execute(
+                "SELECT * FROM event_registrations WHERE event_id = ? AND (UPPER(bib_number) = ? OR UPPER(booking_code) = ?)",
+                (event_id, token, token),
+            ).fetchone()
+        else:
+            reg = conn.execute(
+                "SELECT * FROM event_registrations WHERE UPPER(bib_number) = ? OR UPPER(booking_code) = ? ORDER BY id DESC LIMIT 1",
+                (token, token),
+            ).fetchone()
+
+        if not reg:
+            self._send_error_json(HTTPStatus.NOT_FOUND, f"No participant pass found for {token}.")
+            return
+        if not self._organizer_owns_event(conn, user, reg["event_id"]):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "You can only check in participants for your own events.")
+            return
+
+        booking = None
+        if reg["booking_id"]:
+            booking = conn.execute("SELECT * FROM bookings WHERE id = ?", (reg["booking_id"],)).fetchone()
+        else:
+            booking = conn.execute("SELECT * FROM bookings WHERE booking_code = ?", (reg["booking_code"],)).fetchone()
+
+        if booking and booking["status"] == "cancelled":
+            self._send_error_json(HTTPStatus.BAD_REQUEST, f"Pass {reg['booking_code']} was cancelled.")
+            return
+        if booking and booking["status"] == "checked_in":
+            self._send_json(HTTPStatus.OK, {"already_checked_in": True, "registration": dict(reg)})
+            return
+
+        if booking:
+            conn.execute("UPDATE bookings SET status = 'checked_in', payment_status = 'paid' WHERE id = ?", (booking["id"],))
+        conn.execute("UPDATE event_registrations SET payment_status = 'paid', approval_status = 'approved' WHERE id = ?", (reg["id"],))
+        updated_reg = conn.execute("SELECT * FROM event_registrations WHERE id = ?", (reg["id"],)).fetchone()
+        self._send_json(HTTPStatus.OK, {"already_checked_in": False, "registration": dict(updated_reg)})
 
     def _organizer_approve_registration(self, conn, reg_id: int, data: dict) -> None:
-        if not self._require_role(conn, ("owner", "admin")):
+        user = self._require_role(conn, ("organizer", "owner", "admin"))
+        if not user:
             return
         status = (data.get("status") or "approved").strip()
         if status not in ("approved", "rejected", "pending"):
@@ -2352,6 +2602,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         reg = conn.execute("SELECT * FROM event_registrations WHERE id = ?", (reg_id,)).fetchone()
         if not reg:
             self._send_error_json(HTTPStatus.NOT_FOUND, "Registration not found")
+            return
+        if not self._organizer_owns_event(conn, user, reg["event_id"]):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "You can only manage participants for your own events.")
             return
         conn.execute("UPDATE event_registrations SET approval_status = ? WHERE id = ?", (status, reg_id))
         log_notification(
@@ -2362,7 +2615,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, {"registration_id": reg_id, "approval_status": status})
 
     def _organizer_update_fixtures(self, conn, event_id: int, data: dict) -> None:
-        if not self._require_role(conn, ("owner", "admin")):
+        user = self._require_role(conn, ("organizer", "owner", "admin"))
+        if not user:
+            return
+        if not self._organizer_owns_event(conn, user, event_id):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "You can only update fixtures for your own events.")
             return
         ev = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
         if not ev:
