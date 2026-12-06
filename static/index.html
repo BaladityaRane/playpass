@@ -30,7 +30,12 @@
       </div>
 
       <nav class="main-nav" aria-label="Primary Navigation">
-        <button class="nav-btn active" data-view="discover" data-i18n="nav_discover">Discover</button>
+        <button class="nav-btn active" data-view="discover" data-jump-tab="venues">
+          <span data-i18n="tab_venues">Turfs &amp; Courts</span> <span class="badge-pill" id="nav-venues-count">25</span>
+        </button>
+        <button class="nav-btn" data-view="discover" data-jump-tab="events">
+          <span data-i18n="tab_events">Events &amp; Cups</span> <span class="badge-pill badge-pill-coral" id="nav-events-count">5</span>
+        </button>
         <button class="nav-btn" data-view="passes">
           <span data-i18n="nav_bookings">My Bookings</span> <span class="badge-pill" id="passes-count">0</span>
         </button>
@@ -117,9 +122,15 @@
 
       <div class="container discover-toolbar">
         <div class="toolbar-top">
-          <div class="subtabs" role="tablist">
-            <button class="subtab active" data-tab="venues" data-i18n="tab_venues">Turfs &amp; Courts</button>
-            <button class="subtab" data-tab="events" data-i18n="tab_events">Events &amp; Cups</button>
+          <div class="subtabs" role="tablist" aria-label="Browse Mode">
+            <button class="subtab active" data-tab="venues" role="tab" aria-selected="true">
+              <span data-i18n="tab_venues">Turfs &amp; Courts</span>
+              <span class="subtab-count" id="subtab-venues-count">25</span>
+            </button>
+            <button class="subtab subtab-events" data-tab="events" role="tab" aria-selected="false">
+              <span data-i18n="tab_events">Events &amp; Cups</span>
+              <span class="subtab-count" id="subtab-events-count">5</span>
+            </button>
           </div>
 
           <div class="city-quick-pills" id="city-quick-pills">

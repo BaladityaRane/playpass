@@ -47,7 +47,7 @@ const I18N = {
     nav_admin: "Admin",
     tab_venues: "Turfs & Courts",
     tab_events: "Events & Cups",
-    mob_discover: "Discover",
+    mob_discover: "Turfs",
     mob_bookings: "Bookings",
     mob_events: "Events",
     mob_profile: "Profile",
@@ -67,10 +67,11 @@ const I18N = {
     nav_discover: "खोजें",
     nav_bookings: "मेरी बुकिंग",
     nav_owner: "ओनर पैनल",
+    nav_organizer: "ऑर्गनाइज़र स्टूडियो",
     nav_admin: "एडमिन",
     tab_venues: "टर्फ और कोर्ट",
     tab_events: "इवेंट्स और कप",
-    mob_discover: "खोजें",
+    mob_discover: "टर्फ",
     mob_bookings: "बुकिंग",
     mob_events: "इवेंट्स",
     mob_profile: "प्रोफ़ाइल",
@@ -988,8 +989,18 @@ function getVisibleMyBookings() {
 }
 
 function updateCounts() {
-  document.getElementById("stat-venues").textContent = state.venues.length;
-  document.getElementById("stat-events").textContent = state.events.length;
+  const vCount = state.venues.length;
+  const eCount = state.events.length;
+  document.getElementById("stat-venues").textContent = vCount;
+  document.getElementById("stat-events").textContent = eCount;
+  const nv = document.getElementById("nav-venues-count");
+  const ne = document.getElementById("nav-events-count");
+  const sv = document.getElementById("subtab-venues-count");
+  const se = document.getElementById("subtab-events-count");
+  if (nv) nv.textContent = vCount;
+  if (ne) ne.textContent = eCount;
+  if (sv) sv.textContent = vCount;
+  if (se) se.textContent = eCount;
   document.getElementById("passes-count").textContent = getVisibleMyBookings().filter((b) => b.status !== "cancelled").length;
   document.getElementById("notifs-count").textContent = state.notifications.length;
 }
@@ -1039,7 +1050,16 @@ function switchView(viewName) {
   state.view = viewName;
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
   document.getElementById(`view-${viewName}`).classList.add("active");
-  document.querySelectorAll(".nav-btn, .m-nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.view === viewName));
+  document.querySelectorAll(".nav-btn").forEach((btn) => {
+    const isDisc = viewName === "discover" && btn.dataset.view === "discover";
+    const active = isDisc ? btn.dataset.jumpTab === state.tab : btn.dataset.view === viewName;
+    btn.classList.toggle("active", active);
+  });
+  document.querySelectorAll(".m-nav-btn").forEach((btn) => {
+    const isDisc = viewName === "discover" && btn.dataset.view === "discover";
+    const active = isDisc ? btn.dataset.mobTab === state.tab : btn.dataset.view === viewName;
+    btn.classList.toggle("active", active);
+  });
   if (viewName === "passes") renderPasses();
   if (viewName === "owner") loadOwnerOverview();
   if (viewName === "organizer") loadOrganizerOverview();
@@ -1057,11 +1077,18 @@ function setCityFilter(city) {
 function setDiscoverTab(tab) {
   state.tab = tab;
   state.displayLimit = 8;
-  document.querySelectorAll(".subtab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
+  document.querySelectorAll(".subtab").forEach((t) => {
+    const isAct = t.dataset.tab === tab;
+    t.classList.toggle("active", isAct);
+    t.setAttribute("aria-selected", isAct ? "true" : "false");
+  });
+  document.querySelectorAll(".nav-btn[data-jump-tab]").forEach((btn) => {
+    btn.classList.toggle("active", state.view === "discover" && btn.dataset.jumpTab === tab);
+  });
   document.getElementById("sport-pills").classList.toggle("hidden", tab !== "venues");
   document.getElementById("event-cat-pills").classList.toggle("hidden", tab !== "events");
   document.getElementById("venue-filters").classList.toggle("hidden", tab !== "venues");
-  document.getElementById("sort-pills").classList.toggle("hidden", tab !== "venues");
+  document.getElementById("sort-bar").classList.toggle("hidden", tab !== "venues");
   document.querySelectorAll(".m-nav-btn[data-mob-tab]").forEach((b) => {
     b.classList.toggle("active", state.view === "discover" && b.dataset.mobTab === tab);
   });
@@ -4354,7 +4381,15 @@ function initEventListeners() {
   document.getElementById("btn-notifs").addEventListener("click", openNotificationsModal);
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => switchView(btn.dataset.view));
+    btn.addEventListener("click", () => {
+      if (btn.dataset.jumpTab) {
+        state.tab = btn.dataset.jumpTab;
+        switchView("discover");
+        setDiscoverTab(btn.dataset.jumpTab);
+        return;
+      }
+      switchView(btn.dataset.view);
+    });
   });
 
   document.querySelectorAll(".m-nav-btn[data-view]").forEach((btn) => {
