@@ -1009,6 +1009,10 @@ textarea {
   border: 1px solid var(--border);
 }
 
+.segmented-group-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .segmented-group-5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
@@ -3683,6 +3687,10 @@ html[data-theme="dark"] .leaflet-map-host .leaflet-control-attribution {
 
   .segmented-group {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .segmented-group-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .pass-body {

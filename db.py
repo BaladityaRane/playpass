@@ -9,10 +9,14 @@ from pathlib import Path
 DB_PATH = Path(os.environ.get("PLAYPASS_DB_PATH") or (Path(__file__).parent / "playpass.db"))
 
 TIME_SLOTS = [
-    f"{h:02d}:00 - {h + 1:02d}:00" for h in range(6, 24)
+    f"{m // 60:02d}:{m % 60:02d} - {(m + 60) // 60:02d}:{(m + 60) % 60:02d}"
+    for m in range(6 * 60, 23 * 60 + 30, 30)
 ]
 
-PEAK_SLOTS = {"18:00 - 19:00", "19:00 - 20:00", "20:00 - 21:00", "21:00 - 22:00"}
+PEAK_SLOTS = {
+    f"{m // 60:02d}:{m % 60:02d} - {(m + 60) // 60:02d}:{(m + 60) % 60:02d}"
+    for m in range(18 * 60, 22 * 60, 30)
+}
 
 SPORT_IMAGES = {
     "Football": "/static/images/football-turf.jpg",
@@ -275,6 +279,9 @@ def init_db() -> None:
             conn.execute("ALTER TABLE venues ADD COLUMN owner_upi_id TEXT NOT NULL DEFAULT ''")
         if "owner_pin" not in v_cols:
             conn.execute("ALTER TABLE venues ADD COLUMN owner_pin TEXT NOT NULL DEFAULT ''")
+        sh_cols = {row["name"] for row in conn.execute("PRAGMA table_info(slot_holds)").fetchall()}
+        if "duration_mins" not in sh_cols:
+            conn.execute("ALTER TABLE slot_holds ADD COLUMN duration_mins INTEGER NOT NULL DEFAULT 60")
         conn.commit()
 
         if conn.execute("SELECT COUNT(*) FROM venues").fetchone()[0] == 0:

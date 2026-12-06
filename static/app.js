@@ -1,9 +1,34 @@
 /* PlayPass v1 Closed-Loop MVP — Player, Owner & Admin */
 
-const TIME_SLOTS = Array.from({ length: 18 }, (_, i) => {
-  const h = i + 6;
-  return `${String(h).padStart(2, "0")}:00 - ${String(h + 1).padStart(2, "0")}:00`;
+const TIME_SLOTS = Array.from({ length: 35 }, (_, i) => {
+  const startMin = 6 * 60 + i * 30;
+  const endMin = startMin + 60;
+  const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return `${fmt(startMin)} - ${fmt(endMin)}`;
 });
+
+function parseHmToMin(hm) {
+  const [h, m] = String(hm || "0:0").trim().split(":");
+  return parseInt(h || "0", 10) * 60 + parseInt(m || "0", 10);
+}
+
+function formatSlotRangeJS(slotTime, durationMins = 60) {
+  const startPart = String(slotTime || "").split("-")[0].trim();
+  const sMin = parseHmToMin(startPart);
+  const eMin = sMin + Number(durationMins || 60);
+  const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return `${fmt(sMin)} - ${fmt(eMin)}`;
+}
+
+function slotBookingOverlaps(b, candidateSlotTime) {
+  const bParts = String(b.slot_time || "").split("-");
+  const bStart = parseHmToMin(bParts[0]);
+  const bEnd = Math.max(bParts[1] ? parseHmToMin(bParts[1]) : bStart + 60, bStart + Number(b.duration_mins || 60));
+  const cParts = String(candidateSlotTime || "").split("-");
+  const cStart = parseHmToMin(cParts[0]);
+  const cEnd = cParts[1] ? parseHmToMin(cParts[1]) : cStart + 60;
+  return cStart < bEnd && cEnd > bStart;
+}
 
 const SPORT_ICONS = {
   Football: "⚽",
@@ -1849,7 +1874,8 @@ async function refreshVenueModalSlots(skipFetch = false) {
       const isSel = m.selectedSlot && m.selectedSlot.slot_time === s.slot_time;
       const disabled = s.status !== "available";
       const isPopular = s.status === "available" && s.is_peak;
-      let sub = `₹${s.price}${s.is_peak ? " · Peak" : ""}`;
+      const timeLbl = s.start_label || String(s.slot_time).split("-")[0].trim();
+      let sub = `₹${s.price}/hr${s.is_peak ? " · Peak" : ""}`;
       if (s.status === "past") sub = "Past";
       else if (s.status === "closed") sub = "Closed";
       else if (s.status === "booked") sub = `${t("booked")}${s.is_peak ? " · Peak" : ""}`;
@@ -1858,7 +1884,7 @@ async function refreshVenueModalSlots(skipFetch = false) {
       else if (s.status === "blocked") sub = s.meta.reason || "Blocked";
       return `
         <button type="button" class="slot-btn ${s.status} ${isSel ? "selected" : ""} ${isPopular ? "is-popular" : ""}" ${disabled ? "disabled" : `onclick="selectModalSlot('${s.slot_time}')"`}>
-          <strong>${esc(s.slot_time)}</strong>
+          <strong>${esc(timeLbl)}</strong>
           <span>${esc(sub)}</span>
         </button>`;
     })
@@ -1886,8 +1912,16 @@ async function refreshVenueModalSlots(skipFetch = false) {
   let stickyBarHtml = "";
   if (m.selectedSlot) {
     const can90 = Boolean(m.selectedSlot.can_90min);
+    const can120 = Boolean(m.selectedSlot.can_120min);
+    if (m.durationMins === 120 && !can120) m.durationMins = can90 ? 90 : 60;
     if (m.durationMins === 90 && !can90) m.durationMins = 60;
-    const slotBasePrice = m.durationMins === 90 && m.selectedSlot.price_90min ? m.selectedSlot.price_90min : m.selectedSlot.price;
+    const slotBasePrice =
+      m.durationMins === 120 && m.selectedSlot.price_120min
+        ? m.selectedSlot.price_120min
+        : m.durationMins === 90 && m.selectedSlot.price_90min
+        ? m.selectedSlot.price_90min
+        : m.selectedSlot.price;
+    const bookedRangeLabel = formatSlotRangeJS(m.selectedSlot.slot_time, m.durationMins);
     const maxP = activeCourt?.max_players || 14;
     if (m.playersCount > maxP) m.playersCount = maxP;
 
@@ -1984,10 +2018,11 @@ async function refreshVenueModalSlots(skipFetch = false) {
 
           <div class="booking-options-grid">
             <div class="opt-card">
-              <span class="opt-label">Booking Duration</span>
-              <div class="segmented-group" style="min-height:44px">
-                <button type="button" class="seg-btn ${m.durationMins === 60 ? "active" : ""}" onclick="setModalDuration(60)">60 min · ₹${m.selectedSlot.price}</button>
-                <button type="button" class="seg-btn ${m.durationMins === 90 ? "active" : ""}" ${can90 ? `onclick="setModalDuration(90)"` : "disabled title='Next consecutive slot is unavailable'"}>90 min ${can90 ? `· ₹${m.selectedSlot.price_90min}` : "(N/A)"}</button>
+              <span class="opt-label">Duration (${esc(bookedRangeLabel)})</span>
+              <div class="segmented-group segmented-group-3" style="min-height:44px">
+                <button type="button" class="seg-btn ${m.durationMins === 60 ? "active" : ""}" onclick="setModalDuration(60)">1 hr · ₹${m.selectedSlot.price}</button>
+                <button type="button" class="seg-btn ${m.durationMins === 90 ? "active" : ""}" ${can90 ? `onclick="setModalDuration(90)"` : "disabled title='Next 30 mins unavailable'"}>1.5 hrs ${can90 ? `· ₹${m.selectedSlot.price_90min}` : "(N/A)"}</button>
+                <button type="button" class="seg-btn ${m.durationMins === 120 ? "active" : ""}" ${can120 ? `onclick="setModalDuration(120)"` : "disabled title='Full 2 hours unavailable'"}>2 hrs ${can120 ? `· ₹${m.selectedSlot.price_120min}` : "(N/A)"}</button>
               </div>
             </div>
 
@@ -2067,7 +2102,7 @@ async function refreshVenueModalSlots(skipFetch = false) {
       stickyBarHtml = `
         <div class="modal-sticky-bar">
           <div>
-            <div style="font-size:0.75rem;opacity:0.88">${esc(m.selectedSlot.slot_time)} · ${m.durationMins}m · <span id="sticky-hold-timer">⏱ 05:00</span></div>
+            <div style="font-size:0.75rem;opacity:0.88">${esc(bookedRangeLabel)} · ${m.durationMins}m · <span id="sticky-hold-timer">⏱ 05:00</span></div>
             <strong style="font-size:1.15rem">${isPayAtVenue ? `Pay ₹${slotBasePrice} at Venue` : `Total ₹${totalPayNow}`}</strong>
           </div>
           <button type="button" class="btn btn-primary" onclick="submitVenueBooking()">${stickyCtaLabel}</button>
@@ -2222,6 +2257,9 @@ window.selectModalSlot = async (slotTime) => {
   const activeCourt = m.slotsData.find((c) => c.id === m.courtId);
   const picked = activeCourt.slots.find((s) => s.slot_time === slotTime);
   if (!picked || picked.status !== "available") return;
+  let dur = m.durationMins || 60;
+  if (dur === 120 && !picked.can_120min) dur = picked.can_90min ? 90 : 60;
+  if (dur === 90 && !picked.can_90min) dur = 60;
   try {
     const holdRes = await api("/api/slots/hold", {
       method: "POST",
@@ -2229,9 +2267,11 @@ window.selectModalSlot = async (slotTime) => {
         court_id: m.courtId,
         booking_date: m.date,
         slot_time: slotTime,
+        duration_mins: dur,
         session_id: state.sessionId,
       }),
     });
+    m.durationMins = dur;
     m.selectedSlot = picked;
     m.holdExpiresAt = holdRes.expires_at;
     m.payState = "ready";
@@ -2254,7 +2294,25 @@ window.setPayMethod = async (pm) => {
 };
 
 window.setModalDuration = async (mins) => {
-  state.bookingModal.durationMins = mins;
+  const m = state.bookingModal;
+  m.durationMins = mins;
+  if (m.selectedSlot) {
+    try {
+      const holdRes = await api("/api/slots/hold", {
+        method: "POST",
+        body: JSON.stringify({
+          court_id: m.courtId,
+          booking_date: m.date,
+          slot_time: m.selectedSlot.slot_time,
+          duration_mins: mins,
+          session_id: state.sessionId,
+        }),
+      });
+      m.holdExpiresAt = holdRes.expires_at;
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
   await refreshVenueModalSlots(true);
 };
 
@@ -2332,7 +2390,11 @@ window.submitVenueBooking = async (skipOtpGate = false) => {
   }
 
   const slotBasePrice =
-    m.durationMins === 90 && m.selectedSlot.price_90min ? m.selectedSlot.price_90min : m.selectedSlot.price;
+    m.durationMins === 120 && m.selectedSlot.price_120min
+      ? m.selectedSlot.price_120min
+      : m.durationMins === 90 && m.selectedSlot.price_90min
+      ? m.selectedSlot.price_90min
+      : m.selectedSlot.price;
   const isPayAtVenue = (m.paymentMethod || "").includes("Pay at Venue");
   const advPay = Math.round((slotBasePrice * 0.25) / 10) * 10;
   const convFee = isPilotMode() ? 0 : 29;
@@ -3302,9 +3364,10 @@ async function renderOwnerDayBoard() {
           : "Closed";
       const cls = s.status === "walkin" || s.status === "booked" ? "booked" : s.status;
       const disabled = s.status === "past" || s.status === "closed" || s.status === "held";
+      const timeLbl = s.start_label || String(s.slot_time).split("-")[0].trim();
       return `
         <button type="button" class="slot-btn ${cls}" ${disabled ? "disabled" : `onclick="ownerTapSlot('${s.slot_time}', '${s.status}', ${s.price})"`}>
-          <strong>${esc(s.slot_time)}</strong>
+          <strong>${esc(timeLbl)}</strong>
           <span>${esc(label)}</span>
         </button>`;
     })
@@ -3336,7 +3399,7 @@ window.ownerTapSlot = async (slotTime, status, price) => {
             customer_name: "Phone / Walk-In",
             customer_phone: "",
             payment_method: "Cash at Venue",
-            duration_hours: 1,
+            duration_mins: 60,
             repeat_weeks: 1,
           }),
         });
@@ -3349,11 +3412,12 @@ window.ownerTapSlot = async (slotTime, status, price) => {
       return;
     }
 
+    const startLbl = String(slotTime).split("-")[0].trim();
     showModal(`
       <div class="modal-content" style="padding-top:26px">
         <div class="section-kicker">QUICK OWNER ACTION</div>
-        <h2 style="margin:0 0 6px">${esc(slotTime)} · ${esc(formatHumanDate(dateIso))}</h2>
-        <p class="muted sm" style="margin:0 0 12px">Price ₹${price}. Reserve for a counter/phone customer (never clashes with online holds) or block:</p>
+        <h2 style="margin:0 0 6px">From ${esc(startLbl)} · ${esc(formatHumanDate(dateIso))}</h2>
+        <p class="muted sm" style="margin:0 0 12px">Base rate ₹${price}/hr. Reserve for a counter/phone customer or block:</p>
         <div class="split-box">
           <div class="form-row">
             <label>Phone (Regulars Auto-Fill) <input type="tel" id="oq-phone" list="owner-regulars-list" placeholder="98260XXXXX" oninput="autoFillRegularName(this.value, 'oq-name')" /></label>
@@ -3362,8 +3426,9 @@ window.ownerTapSlot = async (slotTime, status, price) => {
           <div class="form-row">
             <label>Duration
               <select id="oq-duration">
-                <option value="1" selected>1 Hour</option>
-                <option value="2">2 Hours</option>
+                <option value="60" selected>1 Hour (60 min)</option>
+                <option value="90">1.5 Hours (90 min)</option>
+                <option value="120">2 Hours (120 min)</option>
               </select>
             </label>
             <label>Repeat Weekly
@@ -3384,7 +3449,7 @@ window.ownerTapSlot = async (slotTime, status, price) => {
     return;
   }
   const bk = (state.owner?.bookings || []).find(
-    (b) => b.court_id === courtId && b.booking_date === dateIso && b.slot_time === slotTime && b.status !== "cancelled"
+    (b) => b.court_id === courtId && b.booking_date === dateIso && b.status !== "cancelled" && slotBookingOverlaps(b, slotTime)
   );
   const playerWa = bk ? buildPlayerPassWhatsAppUrl(bk) : "";
   showModal(`
@@ -3429,7 +3494,7 @@ window.ownerQuickWalkin = async (slotTime) => {
   const dateIso = state.ownerBoardDate || todayIso(0);
   const name = document.getElementById("oq-name")?.value.trim() || "Counter Guest";
   const phone = document.getElementById("oq-phone")?.value.trim() || "";
-  const durationHours = parseInt(document.getElementById("oq-duration")?.value || "1", 10);
+  const durationMins = parseInt(document.getElementById("oq-duration")?.value || "60", 10);
   const repeatWeeks = parseInt(document.getElementById("oq-repeat")?.value || "1", 10);
   try {
     const res = await api("/api/owner/walkin", {
@@ -3441,13 +3506,13 @@ window.ownerQuickWalkin = async (slotTime) => {
         customer_name: name,
         customer_phone: phone,
         payment_method: "Direct UPI at Counter",
-        duration_hours: durationHours,
+        duration_mins: durationMins,
         repeat_weeks: repeatWeeks,
       }),
     });
     closeModal();
     const cnt = res.created_count || 1;
-    showToast(cnt > 1 ? `Locked ${cnt} weekly slots starting ${slotTime}! Synced live.` : `Slot ${slotTime} marked Reserved by Venue!`);
+    showToast(cnt > 1 ? `Locked ${cnt} weekly slots (${res.booking.slot_time})! Synced live.` : `Locked ${res.booking.slot_time} (${res.booking.booking_code})!`);
     await loadAllData();
   } catch (err) {
     showToast(err.message);
@@ -4069,13 +4134,13 @@ function initEventListeners() {
           customer_name: document.getElementById("walkin-name").value,
           customer_phone: document.getElementById("walkin-phone").value,
           payment_method: document.getElementById("walkin-method").value,
-          duration_hours: parseInt(document.getElementById("walkin-duration")?.value || "1", 10),
+          duration_mins: parseInt(document.getElementById("walkin-duration")?.value || "60", 10),
           repeat_weeks: parseInt(document.getElementById("walkin-repeat")?.value || "1", 10),
         }),
       });
       e.target.reset();
       const cnt = res.created_count || 1;
-      showToast(cnt > 1 ? `Locked ${cnt} weekly walk-in slots (${res.booking.booking_code}+)!` : `Walk-in locked (${res.booking.booking_code})! Calendar synced.`);
+      showToast(cnt > 1 ? `Locked ${cnt} weekly walk-in slots (${res.booking.slot_time})!` : `Walk-in locked (${res.booking.slot_time} · ${res.booking.booking_code})!`);
       await loadAllData();
     } catch (err) {
       showToast(err.message);

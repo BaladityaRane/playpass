@@ -32,10 +32,92 @@ from integrations import (
 
 STATIC_DIR = Path(__file__).parent / "static"
 
+def parse_hm_minutes(hm: str) -> int:
+    """Convert 'HH:MM' to integer minutes since midnight."""
+    parts = hm.strip().split(":")
+    return int(parts[0]) * 60 + (int(parts[1]) if len(parts) > 1 else 0)
+
+
+def format_slot_range(start_min: int, duration_mins: int = 60) -> str:
+    """Format start minutes + duration into 'HH:MM - HH:MM'."""
+    end_min = start_min + duration_mins
+    return f"{start_min // 60:02d}:{start_min % 60:02d} - {end_min // 60:02d}:{end_min % 60:02d}"
+
+
+def parse_slot_range(slot_time: str, duration_mins=None):
+    """Return (start_min, end_min) from 'HH:MM - HH:MM' (expanding for stored duration_mins if larger)."""
+    text = str(slot_time or "").strip()
+    if "-" in text:
+        p0, p1 = text.split("-", 1)
+        s_min = parse_hm_minutes(p0)
+        e_min = parse_hm_minutes(p1)
+    else:
+        s_min = parse_hm_minutes(text)
+        e_min = s_min + 60
+    if duration_mins is not None:
+        e_min = max(e_min, s_min + int(duration_mins))
+    return s_min, e_min
+
+
+def intervals_overlap(a_start: int, a_end: int, b_start: int, b_end: int) -> bool:
+    """Return True when two half-open [start, end) intervals intersect."""
+    return a_start < b_end and a_end > b_start
+
+
+def normalize_duration_mins(raw_mins=None, raw_hours=None) -> int:
+    """Clamp requested slot duration cleanly to 60, 90, or 120 minutes."""
+    if raw_mins is not None and str(raw_mins).strip() != "":
+        m = int(raw_mins)
+        return m if m in (60, 90, 120) else 60
+    if raw_hours is not None and str(raw_hours).strip() != "":
+        h = float(raw_hours)
+        if abs(h - 1.5) < 0.01:
+            return 90
+        if h >= 2.0:
+            return 120
+    return 60
+
+
+def build_interval_maps(booked_rows, blocked_rows, hold_rows, exclude_session_id: str = ""):
+    """Build per-court interval lists for bookings, blocks, and active holds."""
+    booked_by_court = {}
+    for r in booked_rows:
+        d = dict(r)
+        s_min, e_min = parse_slot_range(d["slot_time"], d.get("duration_mins") or 60)
+        booked_by_court.setdefault(d["court_id"], []).append((s_min, e_min, d))
+
+    blocked_by_court = {}
+    for r in blocked_rows:
+        d = dict(r)
+        if d["slot_time"] == "ALL_DAY":
+            s_min, e_min = 0, 24 * 60
+        else:
+            s_min, e_min = parse_slot_range(d["slot_time"], 60)
+        blocked_by_court.setdefault(d["court_id"], []).append((s_min, e_min, d.get("reason") or "Blocked"))
+
+    held_by_court = {}
+    for r in hold_rows:
+        d = dict(r)
+        if exclude_session_id and d.get("session_id") == exclude_session_id:
+            continue
+        s_min, e_min = parse_slot_range(d["slot_time"], d.get("duration_mins") or 60)
+        held_by_court.setdefault(d["court_id"], []).append((s_min, e_min, d))
+
+    return booked_by_court, blocked_by_court, held_by_court
+
+
+def find_overlap(interval_map: dict, court_id: int, req_start: int, req_end: int):
+    """Return the first payload in interval_map[court_id] overlapping [req_start, req_end), else None."""
+    for s_min, e_min, payload in interval_map.get(court_id, ()):
+        if intervals_overlap(req_start, req_end, s_min, e_min):
+            return payload
+    return None
+
+
 TIME_BUCKET_SLOTS = {
-    "morning": {f"{h:02d}:00 - {h + 1:02d}:00" for h in range(6, 12)},
-    "evening": {f"{h:02d}:00 - {h + 1:02d}:00" for h in range(12, 19)},
-    "night": {f"{h:02d}:00 - {h + 1:02d}:00" for h in range(19, 24)},
+    "morning": {s for s in TIME_SLOTS if 360 <= parse_slot_range(s)[0] < 720},
+    "evening": {s for s in TIME_SLOTS if 720 <= parse_slot_range(s)[0] < 1140},
+    "night": {s for s in TIME_SLOTS if 1140 <= parse_slot_range(s)[0] < 1440},
 }
 
 
@@ -52,17 +134,17 @@ def parse_close_hour(open_hours: str) -> int:
 
 
 def slot_hours(slot_time: str):
-    """Return (start_hour, end_hour) ints from 'HH:00 - HH:00'."""
-    parts = slot_time.split("-")
-    return int(parts[0].strip()[:2]), int(parts[1].strip()[:2])
+    """Return (start_hour, end_hour) ints from 'HH:MM - HH:MM'."""
+    s_min, e_min = parse_slot_range(slot_time)
+    return s_min // 60, (e_min + 59) // 60
 
 
 def next_hourly_slot(slot_time: str):
     """Return the consecutive hourly slot string or None if at 23:00 - 24:00."""
-    s_hr, e_hr = slot_hours(slot_time)
-    if e_hr >= 24:
+    s_min, e_min = parse_slot_range(slot_time)
+    if e_min >= 24 * 60:
         return None
-    return f"{e_hr:02d}:00 - {e_hr + 1:02d}:00"
+    return format_slot_range(e_min, 60)
 
 
 _SEARCH_STOPWORDS = {"near", "in", "at", "around", "for", "turf", "turfs", "court", "courts", "ground", "book", "slot"}
@@ -120,10 +202,24 @@ def generate_code(conn, prefix: str = "PP") -> str:
     return f"{prefix}-{int(datetime.now().timestamp()) % 1000000:06d}"
 
 
+def compute_range_price(
+    off_peak_price: int, peak_price: int, price_modifier: float, start_min: int, duration_mins: int = 60
+) -> int:
+    """Compute half-hour accurate price across [start_min, start_min + duration_mins)."""
+    total = 0.0
+    m = start_min
+    end_min = start_min + max(30, duration_mins)
+    while m < end_min:
+        chunk_rate = peak_price if (18 * 60 <= m < 22 * 60) else off_peak_price
+        total += 0.5 * chunk_rate * price_modifier
+        m += 30
+    return int(round(total / 10.0) * 10)
+
+
 def compute_slot_price(off_peak_price: int, peak_price: int, price_modifier: float, slot_time: str) -> int:
     """Compute hourly price from owner's off-peak/peak rates and court modifier."""
-    base = peak_price if slot_time in PEAK_SLOTS else off_peak_price
-    return int(round((base * price_modifier) / 10.0) * 10)
+    s_min, _ = parse_slot_range(slot_time)
+    return compute_range_price(off_peak_price, peak_price, price_modifier, s_min, 60)
 
 
 def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
@@ -684,27 +780,25 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             "SELECT court_id, slot_time, duration_mins, booking_source, customer_name FROM bookings WHERE booking_date = ? AND kind = 'venue' AND status != 'cancelled'",
             (check_date,),
         ).fetchall()
-        booked_map = expand_booked_slots(booked_rows)
-
         blocked_rows = conn.execute(
-            "SELECT court_id, slot_time FROM blocked_slots WHERE booking_date = ?",
+            "SELECT court_id, slot_time, reason FROM blocked_slots WHERE booking_date = ?",
             (check_date,),
         ).fetchall()
-        blocked_set = {(r["court_id"], r["slot_time"]) for r in blocked_rows}
-
         hold_rows = conn.execute(
-            "SELECT court_id, slot_time FROM slot_holds WHERE booking_date = ?",
+            "SELECT court_id, slot_time, duration_mins, session_id, expires_at FROM slot_holds WHERE booking_date = ?",
             (check_date,),
         ).fetchall()
-        held_set = {(r["court_id"], r["slot_time"]) for r in hold_rows}
+        booked_by_court, blocked_by_court, held_by_court = build_interval_maps(
+            booked_rows, blocked_rows, hold_rows
+        )
 
         now_dt = datetime.now()
         today_str = now_dt.date().isoformat()
-        now_hr = now_dt.hour
+        now_min = now_dt.hour * 60 + now_dt.minute
 
         if time_bucket == "now":
             target_slots = {
-                s for s in TIME_SLOTS if slot_hours(s)[0] in {max(6, now_hr + 1), min(23, now_hr + 2)}
+                s for s in TIME_SLOTS if (now_min + 15) <= parse_slot_range(s)[0] <= (now_min + 150)
             }
         elif time_bucket == "tonight":
             target_slots = TIME_BUCKET_SLOTS["night"]
@@ -723,27 +817,31 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             if any(req_f not in amenities for req_f in required_facilities):
                 continue
 
-            close_hr = parse_close_hour(item.get("open_hours", ""))
+            close_min = parse_close_hour(item.get("open_hours", "")) * 60
             v_courts = courts_by_venue.get(item["id"], [])
             open_count = 0
             next_open_slot = None
             next_open_price = None
+            seen_hours = set()
             for slot in TIME_SLOTS:
-                s_hr, e_hr = slot_hours(slot)
-                if check_date < today_str or (check_date == today_str and s_hr <= now_hr):
+                s_min, e_min = parse_slot_range(slot, 60)
+                if check_date < today_str or (check_date == today_str and s_min <= now_min):
                     continue
-                if e_hr > close_hr:
+                if e_min > close_min:
                     continue
                 for c in v_courts:
-                    if (c["id"], "ALL_DAY") in blocked_set:
-                        continue
-                    if (c["id"], slot) not in booked_map and (c["id"], slot) not in blocked_set and (c["id"], slot) not in held_set:
-                        if slot in target_slots:
+                    if (
+                        not find_overlap(booked_by_court, c["id"], s_min, e_min)
+                        and not find_overlap(blocked_by_court, c["id"], s_min, e_min)
+                        and not find_overlap(held_by_court, c["id"], s_min, e_min)
+                    ):
+                        if slot in target_slots and (c["id"], s_min // 60) not in seen_hours:
+                            seen_hours.add((c["id"], s_min // 60))
                             open_count += 1
                         if next_open_slot is None and (slot in target_slots or time_bucket in ("", "All")):
                             next_open_slot = slot
-                            next_open_price = compute_slot_price(
-                                item["price_per_hour"], item["peak_price_per_hour"], c["price_modifier"], slot
+                            next_open_price = compute_range_price(
+                                item["price_per_hour"], item["peak_price_per_hour"], c["price_modifier"], s_min, 60
                             )
 
             if time_bucket and time_bucket != "All" and open_count == 0:
@@ -792,7 +890,6 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             """,
             (venue_id, booking_date),
         ).fetchall()
-        booked_map = expand_booked_slots(booked_rows)
 
         blocked_rows = conn.execute(
             """
@@ -803,70 +900,89 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             """,
             (venue_id, booking_date),
         ).fetchall()
-        blocked_map = {(r["court_id"], r["slot_time"]): r["reason"] for r in blocked_rows}
 
         hold_rows = conn.execute(
             """
-            SELECT h.court_id, h.slot_time, h.session_id, h.expires_at
+            SELECT h.court_id, h.slot_time, h.duration_mins, h.session_id, h.expires_at
             FROM slot_holds h
             JOIN courts c ON c.id = h.court_id
             WHERE c.venue_id = ? AND h.booking_date = ?
             """,
             (venue_id, booking_date),
         ).fetchall()
-        held_other = {(r["court_id"], r["slot_time"]): r["expires_at"] for r in hold_rows if r["session_id"] != session_id}
+        booked_by_court, blocked_by_court, held_by_court = build_interval_maps(
+            booked_rows, blocked_rows, hold_rows, exclude_session_id=session_id
+        )
 
-        close_hr = parse_close_hour(venue["open_hours"])
+        close_min = parse_close_hour(venue["open_hours"]) * 60
         now_dt = datetime.now()
         today_str = now_dt.date().isoformat()
-        now_hr = now_dt.hour
+        now_min = now_dt.hour * 60 + now_dt.minute
+
+        def is_range_free(cid: int, req_s: int, req_e: int) -> bool:
+            if req_e > close_min:
+                return False
+            return (
+                not find_overlap(booked_by_court, cid, req_s, req_e)
+                and not find_overlap(blocked_by_court, cid, req_s, req_e)
+                and not find_overlap(held_by_court, cid, req_s, req_e)
+            )
 
         courts_payload = []
         for c in courts:
-            all_day_reason = blocked_map.get((c["id"], "ALL_DAY"))
             slots_payload = []
             for slot in TIME_SLOTS:
-                key = (c["id"], slot)
-                s_hr, e_hr = slot_hours(slot)
-                price = compute_slot_price(
-                    venue["price_per_hour"], venue["peak_price_per_hour"], c["price_modifier"], slot
+                s_min, e_min = parse_slot_range(slot, 60)
+                price_60 = compute_range_price(
+                    venue["price_per_hour"], venue["peak_price_per_hour"], c["price_modifier"], s_min, 60
                 )
-                if booking_date < today_str or (booking_date == today_str and s_hr <= now_hr):
+                bk_hit = find_overlap(booked_by_court, c["id"], s_min, e_min)
+                blk_hit = find_overlap(blocked_by_court, c["id"], s_min, e_min)
+                hold_hit = find_overlap(held_by_court, c["id"], s_min, e_min)
+
+                if booking_date < today_str or (booking_date == today_str and s_min <= now_min):
                     status = "past"
                     meta = {"reason": "Past"}
-                elif e_hr > close_hr:
+                elif e_min > close_min:
                     status = "closed"
                     meta = {"reason": "Closed"}
-                elif all_day_reason or key in blocked_map:
+                elif blk_hit:
                     status = "blocked"
-                    meta = {"reason": all_day_reason or blocked_map[key]}
-                elif key in booked_map:
-                    bk = booked_map[key]
-                    status = "walkin" if bk["booking_source"] == "walkin" else "booked"
-                    meta = {"source": bk["booking_source"], "booking_status": bk["status"]}
-                elif key in held_other:
+                    meta = {"reason": blk_hit}
+                elif bk_hit:
+                    status = "walkin" if bk_hit["booking_source"] == "walkin" else "booked"
+                    meta = {"source": bk_hit["booking_source"], "booking_status": bk_hit["status"]}
+                elif hold_hit:
                     status = "held"
-                    meta = {"reason": "Held in checkout", "expires_at": held_other[key]}
+                    meta = {"reason": "Held in checkout", "expires_at": hold_hit["expires_at"]}
                 else:
                     status = "available"
                     meta = {}
 
+                can_90 = status == "available" and is_range_free(c["id"], s_min, s_min + 90)
+                can_120 = status == "available" and is_range_free(c["id"], s_min, s_min + 120)
                 slots_payload.append(
                     {
                         "slot_time": slot,
-                        "price": price,
-                        "is_peak": slot in PEAK_SLOTS,
+                        "start_label": f"{s_min // 60:02d}:{s_min % 60:02d}",
+                        "price": price_60,
+                        "is_peak": 18 * 60 <= s_min < 22 * 60,
                         "status": status,
                         "meta": meta,
+                        "can_90min": can_90,
+                        "price_90min": compute_range_price(
+                            venue["price_per_hour"], venue["peak_price_per_hour"], c["price_modifier"], s_min, 90
+                        )
+                        if can_90
+                        else None,
+                        "can_120min": can_120,
+                        "price_120min": compute_range_price(
+                            venue["price_per_hour"], venue["peak_price_per_hour"], c["price_modifier"], s_min, 120
+                        )
+                        if can_120
+                        else None,
                     }
                 )
-            for idx, s_item in enumerate(slots_payload):
-                if s_item["status"] == "available" and idx + 1 < len(slots_payload) and slots_payload[idx + 1]["status"] == "available":
-                    s_item["can_90min"] = True
-                    s_item["price_90min"] = int(round((s_item["price"] + slots_payload[idx + 1]["price"] * 0.5) / 10.0) * 10)
-                else:
-                    s_item["can_90min"] = False
-                    s_item["price_90min"] = None
             c_dict = dict(c)
             c_dict["slots"] = slots_payload
             courts_payload.append(c_dict)
@@ -971,9 +1087,25 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             court_id = int(data["court_id"])
             booking_date = str(data["booking_date"])
             slot_time = str(data["slot_time"])
+            duration_mins = normalize_duration_mins(data.get("duration_mins"), data.get("duration_hours"))
             session_id = str(data.get("session_id") or "").strip() or "anon"
+            req_start, _ = parse_slot_range(slot_time)
+            req_end = req_start + duration_mins
+            hold_slot_str = format_slot_range(req_start, duration_mins)
         except (KeyError, ValueError):
             self._send_error_json(HTTPStatus.BAD_REQUEST, "court_id, booking_date and slot_time are required.")
+            return
+
+        court_row = conn.execute(
+            "SELECT c.id, v.open_hours FROM courts c JOIN venues v ON v.id = c.venue_id WHERE c.id = ?",
+            (court_id,),
+        ).fetchone()
+        if not court_row:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Court not found.")
+            return
+        close_min = parse_close_hour(court_row["open_hours"]) * 60
+        if req_end > close_min:
+            self._send_error_json(HTTPStatus.CONFLICT, f"{duration_mins}-minute booking extends past closing hours.")
             return
 
         now_dt = datetime.now()
@@ -982,39 +1114,47 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         conn.execute("BEGIN IMMEDIATE")
         try:
             purge_expired_holds(conn)
-            booked = conn.execute(
-                "SELECT 1 FROM bookings WHERE court_id = ? AND booking_date = ? AND slot_time = ? AND kind = 'venue' AND status != 'cancelled'",
-                (court_id, booking_date, slot_time),
-            ).fetchone()
-            blocked = conn.execute(
-                "SELECT 1 FROM blocked_slots WHERE court_id = ? AND booking_date = ? AND (slot_time = ? OR slot_time = 'ALL_DAY')",
-                (court_id, booking_date, slot_time),
-            ).fetchone()
-            if booked or blocked:
+            booked_rows = conn.execute(
+                "SELECT court_id, slot_time, duration_mins FROM bookings WHERE court_id = ? AND booking_date = ? AND kind = 'venue' AND status != 'cancelled'",
+                (court_id, booking_date),
+            ).fetchall()
+            blocked_rows = conn.execute(
+                "SELECT court_id, slot_time, reason FROM blocked_slots WHERE court_id = ? AND booking_date = ?",
+                (court_id, booking_date),
+            ).fetchall()
+            hold_rows = conn.execute(
+                "SELECT court_id, slot_time, duration_mins, session_id, expires_at FROM slot_holds WHERE court_id = ? AND booking_date = ?",
+                (court_id, booking_date),
+            ).fetchall()
+            booked_map, blocked_map, held_map = build_interval_maps(
+                booked_rows, blocked_rows, hold_rows, exclude_session_id=session_id
+            )
+
+            if find_overlap(booked_map, court_id, req_start, req_end) or find_overlap(blocked_map, court_id, req_start, req_end):
                 conn.execute("ROLLBACK")
-                self._send_error_json(HTTPStatus.CONFLICT, "This slot was just grabbed or blocked. Please pick another time.")
+                self._send_error_json(HTTPStatus.CONFLICT, "This slot range was just booked or blocked. Please pick another time.")
                 return
 
-            existing_hold = conn.execute(
-                "SELECT session_id, expires_at FROM slot_holds WHERE court_id = ? AND booking_date = ? AND slot_time = ?",
-                (court_id, booking_date, slot_time),
-            ).fetchone()
-            if existing_hold and existing_hold["session_id"] != session_id:
+            if find_overlap(held_map, court_id, req_start, req_end):
                 conn.execute("ROLLBACK")
-                self._send_error_json(HTTPStatus.CONFLICT, "Another player is currently checking out this slot. Try another slot or check back in 5 minutes.")
+                self._send_error_json(HTTPStatus.CONFLICT, "Another player is currently checking out an overlapping time. Try another slot or check back in 5 minutes.")
                 return
 
             conn.execute(
+                "DELETE FROM slot_holds WHERE court_id = ? AND booking_date = ? AND session_id = ?",
+                (court_id, booking_date, session_id),
+            )
+            conn.execute(
                 """
-                INSERT INTO slot_holds (court_id, booking_date, slot_time, session_id, expires_at, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO slot_holds (court_id, booking_date, slot_time, session_id, expires_at, created_at, duration_mins)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(court_id, booking_date, slot_time)
-                DO UPDATE SET session_id = excluded.session_id, expires_at = excluded.expires_at
+                DO UPDATE SET session_id = excluded.session_id, expires_at = excluded.expires_at, duration_mins = excluded.duration_mins
                 """,
-                (court_id, booking_date, slot_time, session_id, expires_iso, now_iso),
+                (court_id, booking_date, hold_slot_str, session_id, expires_iso, now_iso, duration_mins),
             )
             conn.execute("COMMIT")
-            self._send_json(HTTPStatus.OK, {"held": True, "expires_at": expires_iso, "hold_seconds": 300})
+            self._send_json(HTTPStatus.OK, {"held": True, "slot_time": hold_slot_str, "duration_mins": duration_mins, "expires_at": expires_iso, "hold_seconds": 300})
         except Exception as exc:
             conn.execute("ROLLBACK")
             self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
@@ -1129,8 +1269,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 venue_id = int(data["venue_id"])
                 court_id = int(data["court_id"])
                 booking_date = str(data["booking_date"])
-                slot_time = str(data["slot_time"])
-                duration_mins = 90 if int(data.get("duration_mins") or 60) == 90 else 60
+                raw_slot_time = str(data["slot_time"])
+                duration_mins = normalize_duration_mins(data.get("duration_mins"), data.get("duration_hours"))
                 players_count = max(1, int(data.get("players_count") or 10))
                 pay_mode = "advance" if data.get("pay_mode") == "advance" else "full"
 
@@ -1145,6 +1285,15 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     self._send_error_json(HTTPStatus.NOT_FOUND, "Approved venue or court not found.")
                     return
 
+                req_start, _ = parse_slot_range(raw_slot_time)
+                req_end = req_start + duration_mins
+                slot_time = format_slot_range(req_start, duration_mins)
+                close_min = parse_close_hour(venue["open_hours"]) * 60
+                if req_end > close_min:
+                    conn.execute("ROLLBACK")
+                    self._send_error_json(HTTPStatus.CONFLICT, f"{duration_mins}-minute booking extends past closing hours.")
+                    return
+
                 existing_rows = conn.execute(
                     """
                     SELECT court_id, slot_time, duration_mins FROM bookings
@@ -1152,54 +1301,39 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     """,
                     (court_id, booking_date),
                 ).fetchall()
-                booked_map = expand_booked_slots(existing_rows)
-
                 blocked_rows = conn.execute(
-                    "SELECT slot_time FROM blocked_slots WHERE court_id = ? AND booking_date = ?",
+                    "SELECT court_id, slot_time, reason FROM blocked_slots WHERE court_id = ? AND booking_date = ?",
                     (court_id, booking_date),
                 ).fetchall()
-                blocked_set = {r["slot_time"] for r in blocked_rows}
-
-                slots_needed = [slot_time]
-                if duration_mins == 90:
-                    nxt = next_hourly_slot(slot_time)
-                    if not nxt or slot_hours(nxt)[1] > parse_close_hour(venue["open_hours"]):
-                        conn.execute("ROLLBACK")
-                        self._send_error_json(HTTPStatus.CONFLICT, "90-minute booking extends past closing hours.")
-                        return
-                    slots_needed.append(nxt)
-
-                if "ALL_DAY" in blocked_set or any((court_id, s) in booked_map or s in blocked_set for s in slots_needed):
-                    conn.execute("ROLLBACK")
-                    self._send_error_json(HTTPStatus.CONFLICT, "This slot (or 90-min overlap) was just booked or blocked.")
-                    return
-
                 session_id = str(data.get("session_id") or "").strip()
                 purge_expired_holds(conn)
-                other_hold = conn.execute(
-                    "SELECT session_id FROM slot_holds WHERE court_id = ? AND booking_date = ? AND slot_time = ? AND session_id != ?",
-                    (court_id, booking_date, slot_time, session_id),
-                ).fetchone()
-                if other_hold and session_id:
+                hold_rows = conn.execute(
+                    "SELECT court_id, slot_time, duration_mins, session_id, expires_at FROM slot_holds WHERE court_id = ? AND booking_date = ?",
+                    (court_id, booking_date),
+                ).fetchall()
+                booked_map, blocked_map, held_map = build_interval_maps(
+                    existing_rows, blocked_rows, hold_rows, exclude_session_id=session_id
+                )
+
+                if find_overlap(booked_map, court_id, req_start, req_end) or find_overlap(blocked_map, court_id, req_start, req_end):
                     conn.execute("ROLLBACK")
-                    self._send_error_json(HTTPStatus.CONFLICT, "Someone else is currently holding this slot in checkout. Please select another time.")
+                    self._send_error_json(HTTPStatus.CONFLICT, "This slot range was just booked or blocked.")
                     return
 
-                conn.execute(
-                    "DELETE FROM slot_holds WHERE court_id = ? AND booking_date = ? AND slot_time = ?",
-                    (court_id, booking_date, slot_time),
-                )
+                if session_id and find_overlap(held_map, court_id, req_start, req_end):
+                    conn.execute("ROLLBACK")
+                    self._send_error_json(HTTPStatus.CONFLICT, "Someone else is currently holding an overlapping time in checkout. Please select another time.")
+                    return
 
-                base_hr_price = compute_slot_price(
-                    venue["price_per_hour"], venue["peak_price_per_hour"], court["price_modifier"], slot_time
-                )
-                if duration_mins == 90:
-                    nxt_price = compute_slot_price(
-                        venue["price_per_hour"], venue["peak_price_per_hour"], court["price_modifier"], slots_needed[1]
+                if session_id:
+                    conn.execute(
+                        "DELETE FROM slot_holds WHERE court_id = ? AND booking_date = ? AND session_id = ?",
+                        (court_id, booking_date, session_id),
                     )
-                    slot_amount = int(round((base_hr_price + nxt_price * 0.5) / 10.0) * 10)
-                else:
-                    slot_amount = base_hr_price
+
+                slot_amount = compute_range_price(
+                    venue["price_per_hour"], venue["peak_price_per_hour"], court["price_modifier"], req_start, duration_mins
+                )
 
                 if is_pay_at_venue:
                     commission = 0
@@ -1828,7 +1962,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         customer_name = (data.get("customer_name") or "").strip()
         customer_phone = re.sub(r"\D", "", str(data.get("customer_phone") or ""))[-10:]
         payment_method = (data.get("payment_method") or "Cash at Venue").strip()
-        duration_hours = 2 if int(data.get("duration_hours") or 1) == 2 else 1
+        duration_mins = normalize_duration_mins(data.get("duration_mins"), data.get("duration_hours"))
         repeat_weeks = max(1, min(4, int(data.get("repeat_weeks") or 1)))
 
         if not customer_name:
@@ -1846,13 +1980,13 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.FORBIDDEN, "You can only lock walk-in slots on your own venue.")
             return
 
-        slots_needed = [slot_time]
-        if duration_hours == 2:
-            nxt = next_hourly_slot(slot_time)
-            if not nxt or slot_hours(nxt)[1] > parse_close_hour(court["open_hours"]):
-                self._send_error_json(HTTPStatus.CONFLICT, "2-hour booking extends past closing hours.")
-                return
-            slots_needed.append(nxt)
+        req_start, _ = parse_slot_range(slot_time)
+        req_end = req_start + duration_mins
+        stored_slot_time = format_slot_range(req_start, duration_mins)
+        close_min = parse_close_hour(court["open_hours"]) * 60
+        if req_end > close_min:
+            self._send_error_json(HTTPStatus.CONFLICT, f"{duration_mins}-minute booking extends past closing hours.")
+            return
 
         try:
             base_date = datetime.strptime(booking_date, "%Y-%m-%d").date()
@@ -1870,40 +2004,36 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     "SELECT court_id, slot_time, duration_mins FROM bookings WHERE court_id = ? AND booking_date = ? AND kind = 'venue' AND status != 'cancelled'",
                     (court_id, d_str),
                 ).fetchall()
-                booked_map = expand_booked_slots(existing_rows)
                 blocked_rows = conn.execute(
-                    "SELECT slot_time FROM blocked_slots WHERE court_id = ? AND booking_date = ?",
+                    "SELECT court_id, slot_time, reason FROM blocked_slots WHERE court_id = ? AND booking_date = ?",
                     (court_id, d_str),
                 ).fetchall()
-                blocked_set = {r["slot_time"] for r in blocked_rows}
+                hold_rows = conn.execute(
+                    "SELECT court_id, slot_time, duration_mins, session_id, expires_at FROM slot_holds WHERE court_id = ? AND booking_date = ?",
+                    (court_id, d_str),
+                ).fetchall()
+                booked_map, blocked_map, held_map = build_interval_maps(existing_rows, blocked_rows, hold_rows)
 
-                for s_time in slots_needed:
-                    if "ALL_DAY" in blocked_set or s_time in blocked_set or (court_id, s_time) in booked_map:
-                        conn.execute("ROLLBACK")
-                        self._send_error_json(
-                            HTTPStatus.CONFLICT,
-                            f"Clash prevented: {s_time} on {d_str} already has a booking or maintenance block.",
-                        )
-                        return
-                    active_hold = conn.execute(
-                        "SELECT expires_at FROM slot_holds WHERE court_id = ? AND booking_date = ? AND slot_time = ?",
-                        (court_id, d_str, s_time),
-                    ).fetchone()
-                    if active_hold:
-                        conn.execute("ROLLBACK")
-                        self._send_error_json(
-                            HTTPStatus.CONFLICT,
-                            f"Clash prevented: an online player is currently paying for {s_time} on {d_str} (hold expires {active_hold['expires_at'][-8:]}).",
-                        )
-                        return
+                if find_overlap(booked_map, court_id, req_start, req_end) or find_overlap(blocked_map, court_id, req_start, req_end):
+                    conn.execute("ROLLBACK")
+                    self._send_error_json(
+                        HTTPStatus.CONFLICT,
+                        f"Clash prevented: {stored_slot_time} on {d_str} overlaps an existing booking or maintenance block.",
+                    )
+                    return
 
-            slot_amount = sum(
-                compute_slot_price(
-                    court["price_per_hour"], court["peak_price_per_hour"], court["price_modifier"], s_time
-                )
-                for s_time in slots_needed
+                active_hold = find_overlap(held_map, court_id, req_start, req_end)
+                if active_hold:
+                    conn.execute("ROLLBACK")
+                    self._send_error_json(
+                        HTTPStatus.CONFLICT,
+                        f"Clash prevented: an online player is currently paying for {stored_slot_time} on {d_str} (hold expires {active_hold['expires_at'][-8:]}).",
+                    )
+                    return
+
+            slot_amount = compute_range_price(
+                court["price_per_hour"], court["peak_price_per_hour"], court["price_modifier"], req_start, duration_mins
             )
-            duration_mins = duration_hours * 60
             now_iso = datetime.now().isoformat(timespec="seconds")
             created_ids = []
             for d_str in target_dates:
@@ -1918,7 +2048,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     ) VALUES (?, 'venue', 'walkin', ?, ?, ?, ?, ?, ?, 1, ?, ?, 0, ?, 0, ?, ?, 'WALKIN', 'paid', 'direct', 'AT_VENUE', 'confirmed', ?)
                     """,
                     (
-                        code, court["venue_id"], court_id, d_str, slot_time,
+                        code, court["venue_id"], court_id, d_str, stored_slot_time,
                         f"Walk-In: {customer_name}", customer_phone, duration_mins, slot_amount, slot_amount,
                         slot_amount, payment_method, now_iso,
                     ),
