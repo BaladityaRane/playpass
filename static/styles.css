@@ -156,7 +156,7 @@ textarea {
 
 .container {
   width: 100%;
-  max-width: 1240px;
+  max-width: 1260px;
   margin: 0 auto;
   padding: 0 24px;
 }
@@ -239,11 +239,11 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 3px;
+  flex-wrap: nowrap;
+  gap: 2px;
   padding: 4px;
-  min-height: 40px;
-  border-radius: 20px;
+  height: 40px;
+  border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.10);
   border: 1px solid rgba(255, 255, 255, 0.16);
   min-width: 0;
@@ -254,9 +254,9 @@ textarea {
   background: transparent;
   color: rgba(241, 245, 249, 0.84);
   height: 30px;
-  padding: 0 11px;
+  padding: 0 10px;
   border-radius: var(--radius-pill);
-  font-size: 0.81rem;
+  font-size: 0.79rem;
   font-weight: 650;
   cursor: pointer;
   white-space: nowrap;
@@ -404,13 +404,11 @@ textarea {
   border-color: rgba(255, 255, 255, 0.38);
 }
 
-@media (max-width: 1240px) {
-  .city-select-wrap {
-    display: none;
-  }
+.city-select-wrap {
+  display: none;
 }
 
-@media (max-width: 1060px) and (min-width: 961px) {
+@media (max-width: 1280px) and (min-width: 961px) {
   .topbar-inner {
     flex-wrap: wrap;
     row-gap: 8px;
@@ -1194,8 +1192,8 @@ textarea {
 .filter-chips-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
+  align-items: stretch;
+  gap: 12px 14px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
 }
@@ -1205,11 +1203,21 @@ textarea {
   flex-wrap: wrap;
   align-items: center;
   gap: 7px;
-  padding: 6px 12px;
+  padding: 7px 12px;
   border-radius: var(--radius-md);
   background: var(--surface-2);
   border: 1px solid var(--border);
   max-width: 100%;
+  flex: 1 1 340px;
+}
+
+#facility-pills {
+  flex: 1.35 1 440px;
+}
+
+.chip-cluster .fchip {
+  flex: 1 1 auto;
+  text-align: center;
 }
 
 .cluster-label {
@@ -3940,6 +3948,12 @@ html[data-theme="dark"] {
     align-items: center;
     justify-content: space-between;
     margin-bottom: 10px;
+  }
+
+  .desktop-or-sheet.sheet-open .chip-cluster,
+  .desktop-or-sheet.sheet-open #facility-pills {
+    flex: 0 0 auto;
+    width: 100%;
   }
 
   .table-mobile-hint {
