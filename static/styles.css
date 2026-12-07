@@ -60,50 +60,50 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #090d16;
-  --surface: #111827;
-  --surface-2: #1a2335;
-  --surface-3: #243047;
-  --topbar-bg: rgba(17, 24, 39, 0.94);
+  --bg: #070b14;
+  --surface: #111928;
+  --surface-2: #192338;
+  --surface-3: #24324d;
+  --topbar-bg: rgba(10, 15, 28, 0.88);
 
   --ink: #f8fafc;
   --ink-2: #e2e8f0;
-  --muted: #94a3b8;
-  --muted-light: #64748b;
+  --muted: #9aa8be;
+  --muted-light: #7c8ca4;
 
-  --border: #1f2b3e;
-  --border-strong: #334155;
+  --border: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.28);
 
   --emerald: #10b981;
   --emerald-bright: #34d399;
-  --emerald-soft: rgba(16, 185, 129, 0.14);
-  --emerald-border: rgba(16, 185, 129, 0.34);
+  --emerald-soft: rgba(16, 185, 129, 0.16);
+  --emerald-border: rgba(52, 211, 153, 0.36);
   --emerald-ink: #6ee7b7;
 
-  --coral: #fb923c;
-  --coral-soft: rgba(249, 115, 22, 0.14);
-  --coral-border: rgba(249, 115, 22, 0.34);
+  --coral: #f97316;
+  --coral-soft: rgba(249, 115, 22, 0.16);
+  --coral-border: rgba(251, 146, 60, 0.38);
   --coral-ink: #fdba74;
 
-  --info-bg: rgba(56, 189, 248, 0.12);
-  --info-border: rgba(56, 189, 248, 0.30);
+  --info-bg: rgba(56, 189, 248, 0.13);
+  --info-border: rgba(56, 189, 248, 0.32);
   --info-ink: #7dd3fc;
 
   --amber-bg: rgba(245, 158, 11, 0.16);
-  --amber-border: rgba(245, 158, 11, 0.34);
+  --amber-border: rgba(245, 158, 11, 0.38);
   --amber-ink: #fcd34d;
 
   --danger: #f87171;
-  --danger-bg: rgba(239, 68, 68, 0.14);
-  --danger-border: rgba(239, 68, 68, 0.32);
+  --danger-bg: rgba(239, 68, 68, 0.15);
+  --danger-border: rgba(248, 113, 113, 0.34);
   --danger-ink: #fca5a5;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 8px 20px -4px rgba(0, 0, 0, 0.42);
-  --shadow-lg: 0 24px 48px -8px rgba(0, 0, 0, 0.65);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 10px 24px -6px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 24px 54px -10px rgba(0, 0, 0, 0.72);
 
   --dark-surface: #0b1120;
-  --dark-surface-2: #172033;
+  --dark-surface-2: #222f47;
 }
 
 *,
@@ -719,6 +719,17 @@ textarea {
   color: var(--danger);
   background: var(--danger-bg);
   border: 1px solid var(--danger-border);
+}
+
+.btn-ghost {
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.btn-ghost:hover {
+  color: var(--ink);
+  background: var(--surface-2);
 }
 
 /* =========================================================
@@ -2002,7 +2013,7 @@ input[type="checkbox"] {
 }
 
 .direct-upi-box {
-  background: var(--bg-soft);
+  background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 12px;
@@ -2702,10 +2713,15 @@ input[type="checkbox"] {
 }
 
 .slot-btn.held {
-  background: rgba(245, 158, 11, 0.14);
-  border-color: rgba(245, 158, 11, 0.45);
-  color: #b45309;
+  background: var(--amber-bg);
+  border-color: var(--amber-border);
+  color: var(--amber-ink);
   cursor: not-allowed;
+}
+
+.slot-btn.held span {
+  color: var(--amber-ink);
+  opacity: 0.9;
 }
 
 .arrivals-queue-wrap {
@@ -3303,9 +3319,10 @@ html[data-theme="dark"] .leaflet-map-host .leaflet-control-attribution {
 }
 
 .slot-btn.held {
-  opacity: 0.55;
+  opacity: 0.82;
   background: var(--amber-bg);
   border-color: var(--amber-border);
+  color: var(--amber-ink);
   cursor: not-allowed;
 }
 
@@ -3379,6 +3396,169 @@ html[data-theme="dark"] .leaflet-map-host .leaflet-control-attribution {
   align-items: flex-start;
   gap: 14px;
   flex-wrap: wrap;
+}
+
+/* =========================================================
+   POLISHED DARK MODE REFINEMENTS & ELEVATION
+   ========================================================= */
+html[data-theme="dark"] .topbar {
+  border-bottom-color: rgba(148, 163, 184, 0.16);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.36);
+}
+
+html[data-theme="dark"] .hero {
+  background:
+    radial-gradient(62% 85% at 10% 0%, rgba(16, 185, 129, 0.14), transparent 62%),
+    radial-gradient(50% 80% at 90% 10%, rgba(56, 189, 248, 0.08), transparent 60%);
+}
+
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .schedule-studio,
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .kpi-card,
+html[data-theme="dark"] .metric-pill,
+html[data-theme="dark"] .pass-card,
+html[data-theme="dark"] .sort-bar,
+html[data-theme="dark"] .load-more-bar,
+html[data-theme="dark"] .empty-state,
+html[data-theme="dark"] .modal-sheet,
+html[data-theme="dark"] .calendar-popover,
+html[data-theme="dark"] .map-preview-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), var(--shadow-sm);
+}
+
+html[data-theme="dark"] .card:hover,
+html[data-theme="dark"] .metric-pill:hover {
+  border-color: rgba(52, 211, 153, 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), var(--shadow-md);
+}
+
+html[data-theme="dark"] .spotlight-card {
+  border-color: rgba(148, 163, 184, 0.22);
+  box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.72);
+}
+
+html[data-theme="dark"] .main-nav .nav-btn.active,
+html[data-theme="dark"] .seg-btn.active,
+html[data-theme="dark"] .modal-tab-btn.active {
+  background: #25334e;
+  color: #f8fafc;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.32);
+}
+
+html[data-theme="dark"] .view-seg-btn.active {
+  background: var(--emerald);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .btn-primary:hover {
+  background: #059669;
+}
+
+html[data-theme="dark"] .btn-coral:hover {
+  background: #ea580c;
+}
+
+html[data-theme="dark"] .btn-dark {
+  background: #222f47;
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .btn-dark:hover {
+  background: #2b3b59;
+  border-color: rgba(148, 163, 184, 0.44);
+}
+
+html[data-theme="dark"] .date-card.active,
+html[data-theme="dark"] .date-pill.active {
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.28);
+}
+
+html[data-theme="dark"] .subtab.subtab-events.active {
+  box-shadow: 0 4px 14px rgba(249, 115, 22, 0.28);
+}
+
+html[data-theme="dark"] .pass-top {
+  background: linear-gradient(135deg, #17243b 0%, #0d1626 100%);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+html[data-theme="dark"] .checkout-summary {
+  background: linear-gradient(135deg, #142238 0%, #0d1728 100%);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+}
+
+html[data-theme="dark"] .modal-backdrop {
+  background: rgba(2, 6, 17, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+html[data-theme="dark"] .modal-sticky-bar {
+  background: rgba(11, 17, 32, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border-strong);
+}
+
+html[data-theme="dark"] .modal-close {
+  background: #1b263c;
+  border-color: var(--border-strong);
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .toast {
+  background: #182338;
+  border: 1px solid rgba(52, 211, 153, 0.36);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+}
+
+html[data-theme="dark"] .slot-btn.available {
+  border-color: rgba(16, 185, 129, 0.22);
+}
+
+html[data-theme="dark"] .slot-btn.walkin,
+html[data-theme="dark"] .slot-btn.booked {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(148, 163, 184, 0.12);
+}
+
+html[data-theme="dark"] .site-footer {
+  background: #0c1322;
+  border-top-color: rgba(148, 163, 184, 0.16);
+}
+
+html[data-theme="dark"] .mobile-nav {
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+html[data-theme="dark"] select option,
+html[data-theme="dark"] select optgroup {
+  background-color: #111928;
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .map-canvas {
+  background: #0c1322;
+  border-color: var(--border-strong);
+}
+
+html[data-theme="dark"] .leaflet-map-host .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(94%) saturate(85%);
+}
+
+html[data-theme="dark"] .map-pin {
+  background: #162238;
+  border-color: rgba(148, 163, 184, 0.34);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.52);
+}
+
+html[data-theme="dark"] {
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
 }
 
 /* =========================================================

@@ -230,6 +230,8 @@ const I18N = {
     min_word: "min",
     team_word: "Team",
     bib_id_word: "Bib/ID",
+    theme_switched_dark: "Switched to Dark theme.",
+    theme_switched_light: "Switched to Light theme.",
   },
   hi: {
     brand_tag: "टर्फ · कोर्ट · इवेंट्स",
@@ -422,6 +424,8 @@ const I18N = {
     min_word: "मिनट",
     team_word: "टीम",
     bib_id_word: "बिब/ID",
+    theme_switched_dark: "डार्क थीम चालू की गई।",
+    theme_switched_light: "लाइट थीम चालू की गई।",
   },
 };
 
@@ -1916,7 +1920,7 @@ function renderDiscover() {
     if (summaryEl) summaryEl.textContent = `${state.city} · ${t("coming_soon_word")}`;
     empty.classList.remove("hidden");
     empty.innerHTML = `
-      <div class="live-pill" style="margin-bottom:10px;background:rgba(244,63,94,0.12);color:#e11d48;border-color:rgba(244,63,94,0.3)">
+      <div class="live-pill" style="margin-bottom:10px;background:var(--coral-soft);color:var(--coral-ink);border-color:var(--coral-border)">
         ${esc(t("coming_soon_word"))} · ${esc(state.city.toUpperCase())}
       </div>
       <h3 style="margin:0 0 8px">${esc(t("launching_soon_prefix"))} ${esc(state.city)} ${esc(t("launching_soon_end"))}</h3>
@@ -2420,7 +2424,7 @@ async function refreshVenueModalSlots(skipFetch = false) {
   const reviewsHtml = (v.reviews || []).length
     ? v.reviews
         .map(
-          (rv) => `<div class="review-item"><strong>${esc(rv.user_name)}</strong> · <span style="color:#d97706">★ ${rv.rating}.0</span><div class="muted">${esc(rv.comment)}</div></div>`
+          (rv) => `<div class="review-item"><strong>${esc(rv.user_name)}</strong> · <span style="color:#f59e0b">★ ${rv.rating}.0</span><div class="muted">${esc(rv.comment)}</div></div>`
         )
         .join("")
     : `<div class="muted sm">No verified player reviews yet — be the first after your game!</div>`;
@@ -4811,7 +4815,7 @@ function applyTheme(theme) {
     btn.title = mode === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme";
   }
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", mode === "dark" ? "#0b1120" : "#f8fafc");
+  if (meta) meta.setAttribute("content", mode === "dark" ? "#070b14" : "#f6f8fb");
 }
 
 /* LISTENERS */
@@ -4825,7 +4829,7 @@ function initEventListeners() {
     const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
     const next = cur === "dark" ? "light" : "dark";
     applyTheme(next);
-    showToast(`Switched to ${next === "dark" ? "Dark" : "Light"} theme.`);
+    showToast(next === "dark" ? t("theme_switched_dark") : t("theme_switched_light"));
   });
 
   document.getElementById("btn-lang")?.addEventListener("click", () => {
