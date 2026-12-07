@@ -152,6 +152,16 @@ const I18N = {
     launching_soon_desc_2: "and onboarding Football, Cricket, Pickleball, and Padel turfs next in",
     explore_live_indore: "Explore Live Indore Turfs",
     own_turf_cta: "List Your Turf",
+    soon_spot_title_bhopal: "Bhopal Turfs, Courts & Cups",
+    soon_spot_title_dewas: "Dewas Turfs, Courts & Cups",
+    soon_spot_areas_bhopal: "Onboarding Arera Colony, Kolar & MP Nagar arenas",
+    soon_spot_areas_dewas: "Onboarding AB Road, Civil Lines & Station Road arenas",
+    soon_spot_sub: "0% Commission · Direct UPI to Owners",
+    soon_chip_1: "5v5 Football & Box Cricket",
+    soon_chip_2: "Pickleball & Padel Courts",
+    soon_chip_3: "Marathons, Run Clubs & Cups",
+    soon_chip_4: "₹0 Platform Fee · Direct UPI",
+    host_event_city_cta: "Host an Event",
     no_slots_tonight: "No slots open tonight for these filters.",
     no_slots_now: "No slots open right now for this sport or area.",
     no_turfs_matched: "No turfs or courts matched your filters.",
@@ -346,6 +356,16 @@ const I18N = {
     launching_soon_desc_2: "और जल्द ही फ़ुटबॉल, क्रिकेट, पिकलबॉल और पैडल टर्फ जोड़ रहे हैं:",
     explore_live_indore: "लाइव इंदौर टर्फ देखें",
     own_turf_cta: "अपना टर्फ लिस्ट करें",
+    soon_spot_title_bhopal: "भोपाल टर्फ, कोर्ट और टूर्नामेंट",
+    soon_spot_title_dewas: "देवास टर्फ, कोर्ट और टूर्नामेंट",
+    soon_spot_areas_bhopal: "अरेरा कॉलोनी, कोलार और MP नगर एरिना जोड़े जा रहे हैं",
+    soon_spot_areas_dewas: "AB रोड, सिविल लाइंस और स्टेशन रोड एरिना जोड़े जा रहे हैं",
+    soon_spot_sub: "0% कमीशन · ओनर को सीधा UPI",
+    soon_chip_1: "5v5 फ़ुटबॉल और बॉक्स क्रिकेट",
+    soon_chip_2: "पिकलबॉल और पैडल कोर्ट",
+    soon_chip_3: "मैराथन, रन क्लब और कप",
+    soon_chip_4: "₹0 शुल्क · सीधा UPI",
+    host_event_city_cta: "इवेंट होस्ट करें",
     no_slots_tonight: "इन फ़िल्टर के लिए आज रात कोई स्लॉट खाली नहीं है।",
     no_slots_now: "इस खेल या इलाके के लिए अभी कोई स्लॉट खाली नहीं है।",
     no_turfs_matched: "आपके फ़िल्टर से कोई टर्फ या कोर्ट मेल नहीं खाया।",
@@ -514,7 +534,7 @@ function applyLang(lang) {
 
   renderAuthChip();
   renderDiscoverDateStrip();
-  if (state.venues.length || state.events.length) {
+  if (state.venues.length || state.events.length || state.city === "Bhopal" || state.city === "Dewas") {
     renderHeroSpotlight();
     renderDiscover();
   }
@@ -1379,6 +1399,33 @@ function renderHeroSpotlight() {
   const el = document.getElementById("hero-spotlight");
   if (!el) return;
 
+  if (state.city === "Bhopal" || state.city === "Dewas") {
+    const isBhopal = state.city === "Bhopal";
+    const imgUrl = isBhopal ? "/static/images/football-turf-2.jpg" : "/static/images/cricket-turf-2.jpg";
+    const titleKey = isBhopal ? "soon_spot_title_bhopal" : "soon_spot_title_dewas";
+    const areaKey = isBhopal ? "soon_spot_areas_bhopal" : "soon_spot_areas_dewas";
+    el.innerHTML = `
+      <div class="spotlight-card spotlight-event-card" onclick="openListTurfModal()" style="cursor:pointer">
+        <img src="${imgUrl}" alt="${esc(t(titleKey))}" />
+        <div class="spotlight-scrim">
+          <div class="spotlight-top">
+            <span class="spotlight-badge">${esc(t("coming_soon_word"))} · ${esc(state.city.toUpperCase())}</span>
+            <span class="rating-pill">Indore Live</span>
+          </div>
+          <div class="spotlight-bottom">
+            <h3>${esc(t(titleKey))}</h3>
+            <div class="spotlight-meta">${esc(t(areaKey))}</div>
+            <div class="spotlight-actions">
+              <div><span style="color:#e2e8f0;font-size:0.8rem;font-weight:650">${esc(t("soon_spot_sub"))}</span></div>
+              <button type="button" class="btn btn-primary" onclick="event.stopPropagation();openListTurfModal()">+ ${esc(t("own_turf_cta"))}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
   if (state.tab === "events") {
     if (!state.events.length) {
       el.innerHTML = "";
@@ -1916,20 +1963,39 @@ function renderDiscover() {
     state.filterDate !== todayIso(0);
   if (resetBtn) resetBtn.classList.toggle("hidden", !hasCustomFilters);
 
-  if (state.city === "Bhopal" || state.city === "Dewas") {
+  const isSoonCity = state.city === "Bhopal" || state.city === "Dewas";
+  document.querySelector(".search-bar")?.classList.toggle("hidden", isSoonCity);
+  document.querySelector(".hero-metrics")?.classList.toggle("hidden", isSoonCity);
+  document.querySelector(".subtabs")?.classList.toggle("hidden", isSoonCity);
+  document.querySelector(".toolbar-top")?.classList.toggle("soon-toolbar", isSoonCity);
+  document.getElementById("sport-pills")?.classList.toggle("hidden", isSoonCity || state.tab !== "venues");
+  document.getElementById("event-cat-pills")?.classList.toggle("hidden", isSoonCity || state.tab !== "events");
+  document.getElementById("venue-filters")?.classList.toggle("hidden", isSoonCity || state.tab !== "venues");
+  document.getElementById("sort-bar")?.classList.toggle("hidden", isSoonCity || state.tab !== "venues");
+
+  if (isSoonCity) {
     if (summaryEl) summaryEl.textContent = `${state.city} · ${t("coming_soon_word")}`;
     empty.classList.remove("hidden");
     empty.innerHTML = `
-      <div class="live-pill" style="margin-bottom:10px;background:var(--coral-soft);color:var(--coral-ink);border-color:var(--coral-border)">
-        ${esc(t("coming_soon_word"))} · ${esc(state.city.toUpperCase())}
-      </div>
-      <h3 style="margin:0 0 8px">${esc(t("launching_soon_prefix"))} ${esc(state.city)} ${esc(t("launching_soon_end"))}</h3>
-      <p class="muted" style="max-width:520px;margin:0 auto 18px">
-        ${esc(t("launching_soon_desc_1"))} <strong>Indore</strong> ${esc(t("launching_soon_desc_2"))} ${esc(state.city)}.
-      </p>
-      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-        <button type="button" class="btn btn-primary" onclick="setCityFilter('Indore')">${esc(t("explore_live_indore"))}</button>
-        <button type="button" class="btn btn-outline" onclick="openListTurfModal()">${esc(t("own_turf_cta"))} (${esc(state.city)})</button>
+      <div class="coming-soon-panel">
+        <div class="live-pill" style="margin-bottom:12px;background:var(--coral-soft);color:var(--coral-ink);border-color:var(--coral-border)">
+          ${esc(t("coming_soon_word"))} · ${esc(state.city.toUpperCase())}
+        </div>
+        <h3 style="margin:0 0 8px;font-size:1.3rem">${esc(t("launching_soon_prefix"))} ${esc(state.city)} ${esc(t("launching_soon_end"))}</h3>
+        <p class="muted" style="max-width:540px;margin:0 auto 16px">
+          ${esc(t("launching_soon_desc_1"))} <strong>Indore</strong> ${esc(t("launching_soon_desc_2"))} ${esc(state.city)}.
+        </p>
+        <div class="soon-chips">
+          <span class="soon-chip">${esc(t("soon_chip_1"))}</span>
+          <span class="soon-chip">${esc(t("soon_chip_2"))}</span>
+          <span class="soon-chip">${esc(t("soon_chip_3"))}</span>
+          <span class="soon-chip">${esc(t("soon_chip_4"))}</span>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+          <button type="button" class="btn btn-primary" onclick="setCityFilter('Indore')">${esc(t("explore_live_indore"))}</button>
+          <button type="button" class="btn btn-outline" onclick="openListTurfModal()">+ ${esc(t("own_turf_cta"))} (${esc(state.city)})</button>
+          <button type="button" class="btn btn-outline" onclick="openHostEventModal()">+ ${esc(t("host_event_city_cta"))} (${esc(state.city)})</button>
+        </div>
       </div>
     `;
     return;
@@ -4810,8 +4876,8 @@ function applyTheme(theme) {
   if (btn) {
     btn.innerHTML =
       mode === "dark"
-        ? `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`
-        : `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+        ? `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2.5" x2="12" y2="4.5"/><line x1="12" y1="19.5" x2="12" y2="21.5"/><line x1="5.28" y1="5.28" x2="6.7" y2="6.7"/><line x1="17.3" y1="17.3" x2="18.72" y2="18.72"/><line x1="2.5" y1="12" x2="4.5" y2="12"/><line x1="19.5" y1="12" x2="21.5" y2="12"/><line x1="5.28" y1="18.72" x2="6.7" y2="17.3"/><line x1="17.3" y1="6.7" x2="18.72" y2="5.28"/></svg>`
+        : `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20.5 13A8.5 8.5 0 1 1 11 3.5 6.8 6.8 0 0 0 20.5 13z"/></svg>`;
     btn.title = mode === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme";
   }
   const meta = document.querySelector('meta[name="theme-color"]');
