@@ -156,7 +156,7 @@ textarea {
 
 .container {
   width: 100%;
-  max-width: 1200px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 0 24px;
 }
@@ -237,19 +237,15 @@ textarea {
 .main-nav {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px;
   padding: 4px;
-  height: 40px;
-  border-radius: var(--radius-pill);
+  min-height: 40px;
+  border-radius: 20px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.main-nav::-webkit-scrollbar {
-  display: none;
 }
 
 .nav-btn {
@@ -257,16 +253,16 @@ textarea {
   background: transparent;
   color: var(--muted);
   height: 30px;
-  padding: 0 13px;
+  padding: 0 11px;
   border-radius: var(--radius-pill);
-  font-size: 0.82rem;
+  font-size: 0.81rem;
   font-weight: 650;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   transition: all 0.16s ease;
 }
 
@@ -386,9 +382,23 @@ textarea {
   border-color: var(--border-strong);
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1240px) {
   .city-select-wrap {
     display: none;
+  }
+}
+
+@media (max-width: 1060px) and (min-width: 961px) {
+  .topbar-inner {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .main-nav {
+    order: 3;
+    flex-basis: 100%;
+    width: 100%;
+    justify-content: center;
   }
 }
 
