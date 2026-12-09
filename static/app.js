@@ -1293,6 +1293,8 @@ function renderSkeletonCards() {
 /* DATA LOADING */
 async function loadAllData() {
   renderSkeletonCards();
+  const grid = document.getElementById("discover-grid");
+  if (grid && state.venues.length) grid.classList.add("is-loading");
   const qs = new URLSearchParams();
   if (state.city !== "All") qs.set("city", state.city);
   if (state.sport !== "All") qs.set("sport", state.sport);
@@ -1320,6 +1322,7 @@ async function loadAllData() {
     state.bookings = bRes.bookings;
     state.notifications = nRes.notifications;
 
+    if (grid) grid.classList.remove("is-loading");
     updateCounts();
     renderHeroSpotlight();
     renderDiscover();
@@ -1328,9 +1331,11 @@ async function loadAllData() {
     if (state.view === "organizer") loadOrganizerOverview();
     if (state.view === "admin") loadAdminOverview();
   } catch (err) {
-    const grid = document.getElementById("discover-grid");
     const empty = document.getElementById("discover-empty");
-    if (grid) grid.innerHTML = "";
+    if (grid) {
+      grid.classList.remove("is-loading");
+      grid.innerHTML = "";
+    }
     if (empty) {
       empty.classList.remove("hidden");
       empty.innerHTML = `
@@ -1538,6 +1543,9 @@ function switchView(viewName) {
   if (viewName === "owner") loadOwnerOverview();
   if (viewName === "organizer") loadOrganizerOverview();
   if (viewName === "admin") loadAdminOverview();
+  if (window.scrollY > 120) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 }
 
 function setCityFilter(city) {
