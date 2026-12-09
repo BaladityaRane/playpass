@@ -978,6 +978,8 @@ function renderRoleNavigation() {
   if (ownerBtn) ownerBtn.classList.toggle("hidden", !canAccessOwner());
   if (orgBtn) orgBtn.classList.toggle("hidden", !canAccessOrganizer());
   if (adminBtn) adminBtn.classList.toggle("hidden", !canAccessAdmin());
+  const hasRoleNav = canAccessOwner() || canAccessOrganizer() || canAccessAdmin();
+  document.querySelector(".topbar-inner")?.classList.toggle("role-nav-active", hasRoleNav);
   if (state.view === "owner" && !canAccessOwner()) {
     switchView("discover");
   } else if (state.view === "organizer" && !canAccessOrganizer()) {

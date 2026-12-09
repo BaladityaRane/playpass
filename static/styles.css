@@ -239,14 +239,15 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
   flex-wrap: nowrap;
   gap: 2px;
   padding: 4px;
-  height: 40px;
+  min-height: 40px;
+  max-width: 100%;
   border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.10);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  min-width: 0;
 }
 
 .nav-btn {
@@ -408,7 +409,20 @@ textarea {
   display: none;
 }
 
-@media (max-width: 1280px) and (min-width: 961px) {
+@media (max-width: 1260px) and (min-width: 961px) {
+  .topbar-inner.role-nav-active {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .topbar-inner.role-nav-active .main-nav {
+    order: 3;
+    flex: 0 0 auto;
+    margin: 0 auto;
+  }
+}
+
+@media (max-width: 1040px) and (min-width: 961px) {
   .topbar-inner {
     flex-wrap: wrap;
     row-gap: 8px;
@@ -416,9 +430,8 @@ textarea {
 
   .main-nav {
     order: 3;
-    flex-basis: 100%;
-    width: 100%;
-    justify-content: center;
+    flex: 0 0 auto;
+    margin: 0 auto;
   }
 }
 
