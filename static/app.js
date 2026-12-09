@@ -1369,8 +1369,10 @@ function getVisibleMyBookings() {
 function updateCounts() {
   const vCount = state.venues.length;
   const eCount = state.events.length;
-  document.getElementById("stat-venues").textContent = vCount;
-  document.getElementById("stat-events").textContent = eCount;
+  const svHero = document.getElementById("stat-venues");
+  const seHero = document.getElementById("stat-events");
+  if (svHero) svHero.textContent = vCount;
+  if (seHero) seHero.textContent = eCount;
   const nv = document.getElementById("nav-venues-count");
   const ne = document.getElementById("nav-events-count");
   const sv = document.getElementById("subtab-venues-count");
