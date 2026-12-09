@@ -103,6 +103,17 @@
               <input type="search" id="search-input" data-i18n-placeholder="search_placeholder" placeholder="Search Vijay Nagar, AB Road, padel, marathon..." />
               <button class="btn btn-ghost-dark" id="search-clear" style="display:none" data-i18n="clear">Clear</button>
             </div>
+
+            <div class="hero-metrics">
+              <button type="button" class="metric-pill" data-jump-tab="venues">
+                <strong id="stat-venues">0</strong>
+                <span data-i18n="verified_turfs">Verified Turfs &amp; Courts</span>
+              </button>
+              <button type="button" class="metric-pill metric-coral" data-jump-tab="events">
+                <strong id="stat-events">0</strong>
+                <span data-i18n="runs_cups">Runs &amp; Competitions</span>
+              </button>
+            </div>
           </div>
 
           <div class="hero-spotlight" id="hero-spotlight"></div>
@@ -114,11 +125,9 @@
           <div class="subtabs" role="tablist" aria-label="Browse Mode">
             <button class="subtab active" data-tab="venues" role="tab" aria-selected="true">
               <span data-i18n="tab_venues">Turfs &amp; Courts</span>
-              <span class="subtab-count" id="subtab-venues-count">25</span>
             </button>
             <button class="subtab subtab-events" data-tab="events" role="tab" aria-selected="false">
               <span data-i18n="tab_events">Events &amp; Cups</span>
-              <span class="subtab-count" id="subtab-events-count">5</span>
             </button>
           </div>
 
