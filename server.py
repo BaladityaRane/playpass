@@ -20,6 +20,9 @@ from db import PEAK_SLOTS, SPORT_IMAGES, TIME_SLOTS, get_connection, init_db
 from integrations import (
     create_razorpay_order,
     create_session_token,
+    get_convenience_fee,
+    get_gateway_fee_pct,
+    get_payment_mode,
     get_public_config,
     razorpay_enabled,
     send_sms_otp,
@@ -1318,6 +1321,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
 
         now_iso = datetime.now().isoformat(timespec="seconds")
         rzp_live = razorpay_enabled()
+        rzp_active = rzp_live or get_payment_mode() == "razorpay_sandbox"
         utr_ref = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("utr_ref") or "").strip())[:32]
         is_pay_at_venue = "Pay at Venue" in payment_method
         is_direct_upi = "Direct UPI" in payment_method
@@ -1328,7 +1332,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             or ("AT_VENUE" if is_pay_at_venue else f"{gateway_prefix}_{random.randint(100000, 999999)}")
         ).strip()
         gateway_order_id = str(data.get("gateway_order_id") or "").strip()
-        convenience_fee = 29 if rzp_live else 0
+        convenience_fee = get_convenience_fee() if (rzp_active and not is_pay_at_venue and not is_direct_upi) else 0
 
         try:
             conn.execute("BEGIN IMMEDIATE")
@@ -1426,17 +1430,19 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     payout_status = "direct"
                     booking_status = "pending_owner"
                 else:
-                    commission = int(round(slot_amount * (venue["commission_pct"] / 100.0))) if rzp_live else 0
-                    net_payout = slot_amount - commission
+                    commission = int(round(slot_amount * (venue["commission_pct"] / 100.0))) if rzp_active else 0
                     if pay_mode == "advance":
                         paid_slot = int(round(slot_amount * 0.25 / 10.0) * 10)
                         due_at_venue = slot_amount - paid_slot
                         total_amount = paid_slot + convenience_fee
+                        collected_online_slot = paid_slot
                     else:
                         due_at_venue = 0
                         total_amount = slot_amount + convenience_fee
+                        collected_online_slot = slot_amount
+                    net_payout = max(0, collected_online_slot - commission) if rzp_active else slot_amount
                     payment_status = "paid"
-                    payout_status = "pending" if rzp_live else "direct"
+                    payout_status = "pending" if (rzp_active and net_payout > 0) else ("settled" if rzp_active else "direct")
                     booking_status = "confirmed"
 
                 code = generate_code(conn, "PP")
@@ -1553,11 +1559,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     ev_pay_status = "pay_at_venue"
                     ev_payout_status = "direct"
                 else:
-                    commission = int(round(slot_amount * 0.1)) if rzp_live else 0
-                    net_payout = slot_amount - commission
+                    commission = int(round(slot_amount * 0.1)) if rzp_active else 0
+                    net_payout = max(0, paid_now_slot - commission) if rzp_active else slot_amount
                     total_amount = paid_now_slot + convenience_fee
                     ev_pay_status = "upi_submitted" if (is_direct_upi and utr_ref) else ("upi_pending" if is_direct_upi else "paid")
-                    ev_payout_status = "pending" if rzp_live else "direct"
+                    ev_payout_status = "direct" if is_direct_upi else ("pending" if (rzp_active and net_payout > 0) else ("settled" if rzp_active else "direct"))
                 code = generate_code(conn, "EV")
                 approval_status = "pending" if (ev["category"] == "Competition" and entry_type in ("Squad", "Doubles")) else "approved"
 
@@ -2276,11 +2282,26 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 """
             ).fetchall()
         ]
+        gw_pct = get_gateway_fee_pct()
+        online_gw_gmv = sum(
+            b["total_amount"]
+            for b in bookings
+            if b["booking_source"] == "online"
+            and b["status"] != "cancelled"
+            and b["total_amount"] > 0
+            and "Direct UPI" not in (b.get("payment_method") or "")
+            and "Pay at Venue" not in (b.get("payment_method") or "")
+        )
+        platform_comm = sum(b["commission_amount"] for b in bookings if b["status"] != "cancelled")
+        est_gateway_fee = int(round(online_gw_gmv * gw_pct / 100.0))
         analytics = {
             "total_gmv": sum(b["total_amount"] for b in bookings if b["status"] != "cancelled"),
             "online_bookings": sum(1 for b in bookings if b["booking_source"] == "online" and b["status"] != "cancelled"),
             "walkin_bookings": sum(1 for b in bookings if b["booking_source"] == "walkin" and b["status"] != "cancelled"),
-            "platform_commission": sum(b["commission_amount"] for b in bookings if b["status"] != "cancelled"),
+            "platform_commission": platform_comm,
+            "gateway_fee_pct": gw_pct,
+            "est_gateway_fee": est_gateway_fee,
+            "net_platform_profit": platform_comm - est_gateway_fee,
             "pending_payouts": sum(b["net_venue_payout"] for b in bookings if b["payout_status"] == "pending" and b["status"] != "cancelled"),
             "settled_payouts": sum(b["net_venue_payout"] for b in bookings if b["payout_status"] == "settled"),
             "pending_approvals": sum(1 for v in venues if v["approval_status"] == "pending") + sum(1 for ev in events if ev.get("approval_status") == "pending"),

@@ -54,7 +54,7 @@ const I18N = {
     mob_profile: "Profile",
     hero_pill: "LIVE IN INDORE · BHOPAL & DEWAS COMING SOON",
     hero_title: "Book Indore Turfs, Courts, Events & Tournaments",
-    hero_sub: "Live 30-min turf & court slots · Join marathons, run clubs & cups · Direct UPI & instant QR passes",
+    hero_sub: "Live 30-min turf & court slots · Join marathons, run clubs & cups · Instant UPI & cards, QR passes",
     city_indore_live: "Indore (Live)",
     city_bhopal_soon: "Bhopal (Coming Soon)",
     city_dewas_soon: "Dewas (Coming Soon)",
@@ -116,8 +116,12 @@ const I18N = {
     book_another: "+ Book Another",
     passes_empty_title: "No active bookings or passes yet",
     passes_empty_sub: "Pick a turf, court, or event in Discover to lock your slot and get an instant QR pass.",
-    footer_brand: "PlayPass India · Direct UPI, Zero Commission Platform",
-    footer_sub: "Built for local Indore turf owners, sports clubs & athletes.",
+    footer_brand: "PlayPass India · Instant Turf, Court & Event Bookings",
+    footer_sub: "Secure UPI, Cards & Netbanking via Razorpay · Instant QR entry passes",
+    policy_refund: "Refund & Cancellation",
+    policy_privacy: "Privacy Policy",
+    policy_terms: "Terms of Use",
+    policy_contact: "Contact Support",
     footer_list_turf: "+ List Your Turf",
     footer_host_event: "+ Host an Event",
     footer_owner_login: "Turf Owner Login →",
@@ -156,11 +160,11 @@ const I18N = {
     soon_spot_title_dewas: "Dewas Turfs, Courts & Cups",
     soon_spot_areas_bhopal: "Onboarding Arera Colony, Kolar & MP Nagar arenas",
     soon_spot_areas_dewas: "Onboarding AB Road, Civil Lines & Station Road arenas",
-    soon_spot_sub: "0% Commission · Direct UPI to Owners",
+    soon_spot_sub: "Verified Venues · Instant QR Passes",
     soon_chip_1: "5v5 Football & Box Cricket",
     soon_chip_2: "Pickleball & Padel Courts",
     soon_chip_3: "Marathons, Run Clubs & Cups",
-    soon_chip_4: "₹0 Platform Fee · Direct UPI",
+    soon_chip_4: "Instant UPI, Cards & QR Passes",
     host_event_city_cta: "Host an Event",
     no_slots_tonight: "No slots open tonight for these filters.",
     no_slots_now: "No slots open right now for this sport or area.",
@@ -258,7 +262,7 @@ const I18N = {
     mob_profile: "प्रोफ़ाइल",
     hero_pill: "इंदौर में लाइव · भोपाल और देवास जल्द आ रहे हैं",
     hero_title: "इंदौर के टर्फ, कोर्ट, इवेंट्स और टूर्नामेंट बुक करें",
-    hero_sub: "लाइव 30-मिनट टर्फ/कोर्ट स्लॉट · मैराथन, रन क्लब और कप एंट्री · सीधा UPI और तुरंत QR पास",
+    hero_sub: "लाइव 30-मिनट टर्फ/कोर्ट स्लॉट · मैराथन, रन क्लब और कप · UPI/कार्ड भुगतान और तुरंत QR पास",
     city_indore_live: "इंदौर (लाइव)",
     city_bhopal_soon: "भोपाल (जल्द आ रहा है)",
     city_dewas_soon: "देवास (जल्द आ रहा है)",
@@ -320,8 +324,12 @@ const I18N = {
     book_another: "+ और बुक करें",
     passes_empty_title: "अभी कोई सक्रिय बुकिंग या पास नहीं है",
     passes_empty_sub: "स्लॉट लॉक करने और तुरंत QR पास पाने के लिए खोजें से कोई टर्फ, कोर्ट या इवेंट चुनें।",
-    footer_brand: "PlayPass इंडिया · सीधा UPI, ज़ीरो कमीशन प्लेटफ़ॉर्म",
-    footer_sub: "इंदौर के टर्फ मालिकों, स्पोर्ट्स क्लब और खिलाड़ियों के लिए बनाया गया।",
+    footer_brand: "PlayPass इंडिया · तुरंत टर्फ, कोर्ट और इवेंट बुकिंग",
+    footer_sub: "Razorpay द्वारा सुरक्षित UPI, कार्ड और नेटबैंकिंग · तुरंत QR एंट्री पास",
+    policy_refund: "रिफंड और रद्दीकरण",
+    policy_privacy: "गोपनीयता नीति",
+    policy_terms: "नियम और शर्तें",
+    policy_contact: "सहायता संपर्क",
     footer_list_turf: "+ अपना टर्फ लिस्ट करें",
     footer_host_event: "+ इवेंट होस्ट करें",
     footer_owner_login: "टर्फ ओनर लॉगिन →",
@@ -360,11 +368,11 @@ const I18N = {
     soon_spot_title_dewas: "देवास टर्फ, कोर्ट और टूर्नामेंट",
     soon_spot_areas_bhopal: "अरेरा कॉलोनी, कोलार और MP नगर एरिना जोड़े जा रहे हैं",
     soon_spot_areas_dewas: "AB रोड, सिविल लाइंस और स्टेशन रोड एरिना जोड़े जा रहे हैं",
-    soon_spot_sub: "0% कमीशन · ओनर को सीधा UPI",
+    soon_spot_sub: "सत्यापित वेन्यू · तुरंत QR पास",
     soon_chip_1: "5v5 फ़ुटबॉल और बॉक्स क्रिकेट",
     soon_chip_2: "पिकलबॉल और पैडल कोर्ट",
     soon_chip_3: "मैराथन, रन क्लब और कप",
-    soon_chip_4: "₹0 शुल्क · सीधा UPI",
+    soon_chip_4: "तुरंत UPI, कार्ड और QR पास",
     host_event_city_cta: "इवेंट होस्ट करें",
     no_slots_tonight: "इन फ़िल्टर के लिए आज रात कोई स्लॉट खाली नहीं है।",
     no_slots_now: "इस खेल या इलाके के लिए अभी कोई स्लॉट खाली नहीं है।",
@@ -641,7 +649,11 @@ function loadRazorpaySdk() {
 }
 
 function isPilotMode() {
-  return !state.config?.razorpay_enabled;
+  return Boolean(state.config?.is_pilot);
+}
+
+function getConvenienceFee() {
+  return isPilotMode() ? 0 : Number(state.config?.convenience_fee_inr ?? 0);
 }
 
 function buildUpiDeepLink({ upiId, payeeName, amount, note }) {
@@ -1090,7 +1102,7 @@ window.openListTurfModal = () => {
     <div class="modal-content" style="padding-top:26px">
       <div class="section-kicker">PARTNER WITH PLAYPASS</div>
       <h2 style="margin:0 0 6px">List Your Turf or Court</h2>
-      <p class="muted sm" style="margin:0 0 14px">Get a live slot calendar, counter sync, and ₹0 Direct UPI / Pay-at-Venue bookings for your players.</p>
+      <p class="muted sm" style="margin:0 0 14px">Get a live 30-min slot calendar, walk-in counter sync, online UPI/card bookings via Razorpay, and guaranteed 90% weekly payouts (₹0 setup fee).</p>
       <form id="public-list-turf-form" class="split-box" onsubmit="submitPublicListTurf(event)">
         <div class="form-row">
           <label>Turf Name <input type="text" name="name" placeholder="Apex Turf Vijay Nagar" required /></label>
@@ -1121,7 +1133,7 @@ window.openListTurfModal = () => {
           <label>Owner Name <input type="text" name="owner_name" placeholder="Rajesh Sharma" required /></label>
           <label>Owner WhatsApp Phone <input type="tel" name="owner_phone" placeholder="98260XXXXX" required /></label>
         </div>
-        <label>Owner UPI ID (for ₹0 Direct UPI Pay)
+        <label>Payout UPI ID (for Weekly Settlements)
           <input type="text" name="owner_upi_id" placeholder="turfname@okaxis" />
         </label>
         <button type="submit" class="btn btn-primary" style="margin-top:6px">Submit Turf for Onboarding →</button>
@@ -2534,7 +2546,7 @@ async function refreshVenueModalSlots(skipFetch = false) {
     const maxP = activeCourt?.max_players || 14;
     if (m.playersCount > maxP) m.playersCount = maxP;
 
-    const convFee = pilot ? 0 : 29;
+    const convFee = getConvenienceFee();
     const advanceSlotPay = Math.round((slotBasePrice * 0.25) / 10) * 10;
     const dueOnlineSlot = isPayAtVenue ? 0 : (m.payMode === "advance" ? advanceSlotPay : slotBasePrice);
     const dueAtVenue = isPayAtVenue ? slotBasePrice : (m.payMode === "advance" ? slotBasePrice - advanceSlotPay : 0);
@@ -3006,7 +3018,7 @@ window.submitVenueBooking = async (skipOtpGate = false) => {
       : m.selectedSlot.price;
   const isPayAtVenue = (m.paymentMethod || "").includes("Pay at Venue");
   const advPay = Math.round((slotBasePrice * 0.25) / 10) * 10;
-  const convFee = isPilotMode() ? 0 : 29;
+  const convFee = getConvenienceFee();
   const payNowAmt = isPayAtVenue ? 0 : (m.payMode === "advance" ? advPay : slotBasePrice) + convFee;
   const utrRef = document.getElementById("direct-utr-ref")?.value.trim() || "";
   const bookingPayload = {
@@ -3239,6 +3251,52 @@ window.openReceiptModal = (bookingId) => {
   `);
 };
 
+window.openPolicyModal = (kind = "refund") => {
+  const docs = {
+    refund: {
+      kicker: "RAZORPAY KYC · REFUND & CANCELLATION",
+      title: "Refund & Cancellation Policy",
+      body: `
+        <p><strong>Turf &amp; Court Slots:</strong> 100% refund when cancelled 4+ hours before the booked slot start time or if heavy rain makes the pitch unplayable. Cancellations under 4 hours receive a 50% refund.</p>
+        <p><strong>Events &amp; Tournaments:</strong> 100% refund up to 48 hours before event start time unless specified otherwise by the organizer.</p>
+        <p><strong>Refund Processing Time:</strong> Approved refunds are initiated immediately to the original UPI/card payment method and settle within 5–7 working days per banking rails.</p>
+      `,
+    },
+    privacy: {
+      kicker: "DATA PROTECTION · PRIVACY POLICY",
+      title: "Privacy Policy",
+      body: `
+        <p>PlayPass collects only the details required to generate and verify your slot or event entry pass (your name, mobile number, booking history, and optional tournament roster details).</p>
+        <p>All online card and UPI payments are processed securely by Razorpay using PCI-DSS encrypted checkout; PlayPass never stores your card CVV, PIN, or UPI password.</p>
+      `,
+    },
+    terms: {
+      kicker: "PLATFORM TERMS · TERMS OF USE",
+      title: "Terms & Conditions",
+      body: `
+        <p>PlayPass acts as a verified sports venue &amp; event booking platform connecting players in Indore (and upcoming MP cities) with venue owners and tournament organizers.</p>
+        <p>Booked slots include a guaranteed QR entry pass; arriving more than 15 minutes late without venue notice may reduce remaining play time. Venue equipment, footwear rules, and safety guidelines apply on-site.</p>
+      `,
+    },
+    contact: {
+      kicker: "SUPPORT & GRIEVANCE DESK",
+      title: "Contact PlayPass",
+      body: `
+        <p><strong>Operations City:</strong> Indore, Madhya Pradesh</p>
+        <p><strong>Booking &amp; Payout Support:</strong> Use the <em>Support</em> button inside any booking in <strong>My Bookings</strong> for immediate dispute tracking, or reach our partner onboarding desk via your Owner/Organizer portal.</p>
+      `,
+    },
+  };
+  const d = docs[kind] || docs.refund;
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">${d.kicker}</div>
+      <h2 style="margin:0 0 12px">${d.title}</h2>
+      <div class="split-box sm">${d.body}</div>
+    </div>
+  `);
+};
+
 window.openProfileSheet = () => {
   const isDark = document.documentElement.getAttribute("data-theme") === "dark";
   const curTheme = isDark ? t("theme_dark") : t("theme_light");
@@ -3391,7 +3449,7 @@ window.openHostEventModal = () => {
     <div class="modal-content" style="padding-top:26px">
       <div class="section-kicker">EVENT ORGANIZER ONBOARDING</div>
       <h2 style="margin:0 0 6px">Host a Run, Marathon or Cup</h2>
-      <p class="muted sm" style="margin:0 0 12px">Pick a template, add race distances or team divisions, collect entries at ₹0 fee via your UPI, and get your Organizer PIN.</p>
+      <p class="muted sm" style="margin:0 0 12px">Pick a template, add race distances or team divisions, accept instant UPI/Card registrations via Razorpay (90% weekly payout), and get your Organizer PIN.</p>
       <div class="org-preset-row">
         <button type="button" class="code-chip" onclick="applyEventPreset('marathon', 'public-host-event-form')">🏃 5K / 10K Run</button>
         <button type="button" class="code-chip" onclick="applyEventPreset('turf_cup', 'public-host-event-form')">⚽ Turf Cup</button>
@@ -3432,7 +3490,7 @@ window.openHostEventModal = () => {
         </div>
         <div class="form-row">
           <label>Timings <input type="text" name="event_time" value="06:00 AM - 09:00 AM" required /></label>
-          <label>Organizer UPI ID (₹0 Direct Pay) <input type="text" name="organizer_upi_id" placeholder="organizer@okaxis" /></label>
+          <label>Payout UPI ID (Weekly Settlement) <input type="text" name="organizer_upi_id" placeholder="organizer@okaxis" /></label>
         </div>
         <div class="form-row">
           <label>Organizer Name <input type="text" name="organizer_name" value="${esc(state.user?.name || "")}" placeholder="Malwa Runners Club" required /></label>
@@ -3573,7 +3631,7 @@ function renderEventModal() {
   const isEvPayAtVenue = em.payMethod.includes("Pay at Venue");
   const isEvDirectUpi = em.payMethod.includes("Direct UPI");
   const organizerUpi = e.organizer_upi_id || d.organizer_upi_id || (d.organizer_phone ? `${String(d.organizer_phone).replace(/\D/g, "").slice(-10)}@upi` : "");
-  const convFee = pilot ? 0 : 29;
+  const convFee = getConvenienceFee();
   const rosterCount = em.entryType === "Squad" ? 7 : em.entryType === "Doubles" ? 2 : 1;
   const payNowSlot = isEvPayAtVenue
     ? 0
@@ -3890,7 +3948,7 @@ window.submitEventBooking = async (eventId, expectedPayNow = 0) => {
     const res = isPilotMode()
       ? await api("/api/bookings", { method: "POST", body: JSON.stringify(payload) })
       : await runPaymentCheckout({
-          amountInr: expectedPayNow || e.price + 29,
+          amountInr: expectedPayNow || e.price + getConvenienceFee(),
           title: e.title,
           customerName: name,
           customerPhone: phone,
@@ -4774,9 +4832,20 @@ async function loadAdminOverview() {
 
   const intBox = document.getElementById("admin-integrations-box");
   if (intBox && cfg) {
+    const payModeLabel = cfg.razorpay_enabled
+      ? "RAZORPAY LIVE"
+      : cfg.is_pilot
+      ? "₹0 DIRECT UPI PILOT"
+      : "RAZORPAY SANDBOX";
+    const payStatusLabel = cfg.razorpay_enabled
+      ? "✓ Razorpay Live Checkout"
+      : cfg.is_pilot
+      ? "Pay at Venue + Direct UPI"
+      : "Razorpay Ready (Add .env keys)";
     intBox.innerHTML = `
-      <div class="kpi-card"><span>Runtime Mode</span><strong>${cfg.pilot_mode ? "₹0 PILOT MODE" : esc(cfg.mode.toUpperCase())}</strong></div>
-      <div class="kpi-card"><span>Payments</span><strong>${cfg.razorpay_enabled ? "✓ Razorpay Live" : "Pay at Venue + Direct UPI"}</strong></div>
+      <div class="kpi-card"><span>Payment Mode</span><strong>${payModeLabel}</strong></div>
+      <div class="kpi-card"><span>Gateway Status</span><strong>${payStatusLabel}</strong></div>
+      <div class="kpi-card"><span>Player Fee / MDR</span><strong>₹${Number(cfg.convenience_fee_inr || 0)} fee · ~${Number(cfg.gateway_fee_pct || 2.36)}% MDR</strong></div>
       <div class="kpi-card"><span>Verification (${esc(cfg.sms_provider)})</span><strong>${cfg.sms_enabled ? "✓ Live Carrier" : "QuickVerify (₹0)"}</strong></div>
       <div class="kpi-card"><span>WhatsApp Dispatch</span><strong>${cfg.whatsapp_enabled ? "✓ Cloud API Live" : "wa.me Direct Links (₹0)"}</strong></div>
     `;
@@ -4785,8 +4854,10 @@ async function loadAdminOverview() {
   document.getElementById("admin-kpis").innerHTML = `
     <div class="kpi-card"><span>Total Platform GMV</span><strong>₹${a.total_gmv.toLocaleString("en-IN")}</strong></div>
     <div class="kpi-card"><span>Online / Walk-In</span><strong>${a.online_bookings} / ${a.walkin_bookings}</strong></div>
-    <div class="kpi-card"><span>Commission Earned</span><strong>₹${a.platform_commission.toLocaleString("en-IN")}</strong></div>
-    <div class="kpi-card"><span>Pending Venue Payouts</span><strong>₹${a.pending_payouts.toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Gross Commission (10%)</span><strong>₹${a.platform_commission.toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Est. Razorpay MDR (${Number(a.gateway_fee_pct || 2.36)}%)</span><strong>- ₹${(a.est_gateway_fee || 0).toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Your Net Profit</span><strong style="color:var(--emerald)">₹${(a.net_platform_profit || 0).toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Pending Owner Payouts</span><strong>₹${a.pending_payouts.toLocaleString("en-IN")}</strong></div>
     <div class="kpi-card"><span>Pending Approvals / Disputes</span><strong>${a.pending_approvals} / ${a.open_disputes}</strong></div>
   `;
 

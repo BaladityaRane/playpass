@@ -46,6 +46,27 @@ def razorpay_enabled() -> bool:
     return bool(os.environ.get("RAZORPAY_KEY_ID") and os.environ.get("RAZORPAY_KEY_SECRET"))
 
 
+def get_payment_mode() -> str:
+    if razorpay_enabled():
+        return "razorpay"
+    mode = (os.environ.get("PLAYPASS_PAYMENT_MODE") or "razorpay_sandbox").strip().lower()
+    return "pilot" if mode == "pilot" else "razorpay_sandbox"
+
+
+def get_convenience_fee() -> int:
+    try:
+        return max(0, int(os.environ.get("PLAYPASS_CONVENIENCE_FEE", "0") or 0))
+    except ValueError:
+        return 0
+
+
+def get_gateway_fee_pct() -> float:
+    try:
+        return max(0.0, float(os.environ.get("PLAYPASS_GATEWAY_FEE_PCT", "2.36") or 2.36))
+    except ValueError:
+        return 2.36
+
+
 def sms_enabled() -> bool:
     return bool(
         os.environ.get("FAST2SMS_API_KEY")
@@ -60,13 +81,18 @@ def whatsapp_enabled() -> bool:
 def get_public_config() -> dict:
     """Return non-secret runtime capability flags for the SPA frontend & Admin checklist."""
     rzp_on = razorpay_enabled()
+    pay_mode = get_payment_mode()
     sms_on = sms_enabled()
     wa_on = whatsapp_enabled()
     return {
-        "mode": "live" if (rzp_on and sms_on) else ("hybrid" if (rzp_on or sms_on or wa_on) else "pilot"),
-        "pilot_mode": not rzp_on,
+        "mode": "live" if (rzp_on and sms_on) else ("hybrid" if (rzp_on or sms_on or wa_on) else "sandbox"),
+        "payment_mode": pay_mode,
+        "pilot_mode": pay_mode == "pilot",
+        "is_pilot": pay_mode == "pilot",
         "razorpay_enabled": rzp_on,
         "razorpay_key_id": os.environ.get("RAZORPAY_KEY_ID", "") if rzp_on else "",
+        "convenience_fee_inr": get_convenience_fee(),
+        "gateway_fee_pct": get_gateway_fee_pct(),
         "sms_enabled": sms_on,
         "sms_provider": "Fast2SMS" if os.environ.get("FAST2SMS_API_KEY") else ("Twilio" if os.environ.get("TWILIO_ACCOUNT_SID") else "QuickVerify"),
         "whatsapp_enabled": wa_on,

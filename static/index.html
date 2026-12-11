@@ -93,7 +93,7 @@
             </div>
             <h1 data-i18n="hero_title">Book Indore Turfs, Courts, Events &amp; Tournaments</h1>
             <p class="hero-sub" data-i18n="hero_sub">
-              Live 30-min turf &amp; court slots · Join marathons, run clubs &amp; cups · Direct UPI &amp; instant QR passes
+              Live 30-min turf &amp; court slots · Join marathons, run clubs &amp; cups · Instant UPI &amp; cards, QR passes
             </p>
 
             <div class="search-bar">
@@ -692,7 +692,7 @@
             <div>
               <div class="section-kicker">PRODUCTION &amp; GATEWAY READINESS</div>
               <h3 style="margin:0">Live Integrations Status</h3>
-              <p class="muted sm" style="margin:2px 0 0">Running in <strong>₹0 Pilot Mode</strong> (Pay at Venue + Direct Owner/Organizer UPI + Click-to-WhatsApp). Add keys in <code>.env</code> anytime to enable automated Razorpay &amp; SMS gateways.</p>
+              <p class="muted sm" style="margin:2px 0 0">Accepting UPI, Cards &amp; Netbanking via <strong>Razorpay Checkout</strong> (₹0 player surcharge · gateway MDR absorbed inside 10% platform commission · weekly settlements to partners). Add <code>RAZORPAY_KEY_ID</code> &amp; <code>RAZORPAY_KEY_SECRET</code> in <code>.env</code> for live Razorpay popups.</p>
             </div>
             <button type="button" class="btn btn-outline" onclick="switchView('organizer')">Open Event Organizer Studio →</button>
           </div>
@@ -704,8 +704,14 @@
     <footer class="site-footer">
       <div class="container site-footer-inner">
         <div>
-          <strong data-i18n="footer_brand">PlayPass · Indore Sports Marketplace</strong>
-          <div class="muted sm" data-i18n="footer_sub">Book turfs, pickleball, padel, marathons &amp; tournaments at ₹0 platform fee</div>
+          <strong data-i18n="footer_brand">PlayPass India · Instant Turf, Court &amp; Event Bookings</strong>
+          <div class="muted sm" data-i18n="footer_sub">Secure UPI, Cards &amp; Netbanking via Razorpay · Instant QR entry passes</div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:0.76rem">
+            <button type="button" class="btn-ghost" style="padding:2px 4px;border:0;cursor:pointer" onclick="openPolicyModal('refund')" data-i18n="policy_refund">Refund &amp; Cancellation</button>
+            <button type="button" class="btn-ghost" style="padding:2px 4px;border:0;cursor:pointer" onclick="openPolicyModal('privacy')" data-i18n="policy_privacy">Privacy Policy</button>
+            <button type="button" class="btn-ghost" style="padding:2px 4px;border:0;cursor:pointer" onclick="openPolicyModal('terms')" data-i18n="policy_terms">Terms of Use</button>
+            <button type="button" class="btn-ghost" style="padding:2px 4px;border:0;cursor:pointer" onclick="openPolicyModal('contact')" data-i18n="policy_contact">Contact Support</button>
+          </div>
         </div>
         <div class="site-footer-actions">
           <button type="button" class="btn btn-outline" onclick="openListTurfModal()" data-i18n="footer_list_turf">+ List Your Turf</button>
