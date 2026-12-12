@@ -57,18 +57,18 @@
           </select>
         </div>
 
-        <button class="icon-btn lang-btn" id="btn-lang" title="Switch English / Hindi (भाषा बदलें)" aria-label="Switch Language">
+        <button class="icon-btn lang-btn" id="btn-lang" title="Switch English / Hindi (भाषा बदलें)" aria-label="Switch language between English and Hindi">
           EN
         </button>
 
-        <button class="icon-btn" id="btn-theme" title="Switch Light / Dark Mode" aria-label="Toggle Light and Dark Theme">
-          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button class="icon-btn" id="btn-theme" title="Switch Light / Dark Mode" aria-label="Toggle dark and light theme">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
           </svg>
         </button>
 
-        <button class="icon-btn" id="btn-notifs" title="Notifications" aria-label="Notifications">
-          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button class="icon-btn" id="btn-notifs" title="Notifications" aria-label="Open notifications">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
             <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
           </svg>
@@ -91,16 +91,16 @@
               <span class="pulse-dot"></span>
               <span data-i18n="hero_pill">LIVE IN INDORE · BHOPAL &amp; DEWAS COMING SOON</span>
             </div>
-            <h1 data-i18n="hero_title">Book Indore Turfs, Courts, Events &amp; Tournaments</h1>
+            <h1 data-i18n="hero_title">Find a turf, court, or sports event</h1>
             <p class="hero-sub" data-i18n="hero_sub">
-              Live 30-min turf &amp; court slots · Join marathons, run clubs &amp; cups · Instant UPI &amp; cards, QR passes
+              Book Indore turfs &amp; courts or join local runs &amp; cups with instant QR passes
             </p>
 
             <div class="search-bar">
-              <svg class="icon-sm search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg class="icon-sm search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
               </svg>
-              <input type="search" id="search-input" data-i18n-placeholder="search_placeholder" placeholder="Search Vijay Nagar, AB Road, padel, marathon..." />
+              <input type="search" id="search-input" aria-label="Search turfs, courts, localities, or sports events" data-i18n-placeholder="search_placeholder" placeholder="Search Vijay Nagar, AB Road, padel, marathon..." />
               <button class="btn btn-ghost-dark" id="search-clear" style="display:none" data-i18n="clear">Clear</button>
             </div>
 
@@ -133,21 +133,23 @@
 
           <div class="city-quick-pills" id="city-quick-pills">
             <button class="qcity active" data-city="Indore" data-i18n="qcity_indore">Indore · Live</button>
-            <button class="qcity" data-city="Bhopal" data-i18n="qcity_bhopal">Bhopal · Soon</button>
-            <button class="qcity" data-city="Dewas" data-i18n="qcity_dewas">Dewas · Soon</button>
+            <button class="qcity qcity-soon" data-city="Bhopal" aria-label="Bhopal — Coming soon" data-i18n="qcity_bhopal">Bhopal · Soon</button>
+            <button class="qcity qcity-soon" data-city="Dewas" aria-label="Dewas — Coming soon" data-i18n="qcity_dewas">Dewas · Soon</button>
           </div>
         </div>
 
         <div class="filter-bars">
-          <div class="sport-pills" id="sport-pills">
-            <button class="pill active" data-sport="All" data-i18n="sport_all">All Sports</button>
-            <button class="pill" data-sport="Football" data-i18n="sport_football">Football</button>
-            <button class="pill" data-sport="Cricket" data-i18n="sport_cricket">Box Cricket</button>
-            <button class="pill" data-sport="Pickleball" data-i18n="sport_pickleball">Pickleball</button>
-            <button class="pill" data-sport="Padel" data-i18n="sport_padel">Padel</button>
+          <div class="sport-pills-wrap">
+            <div class="sport-pills" id="sport-pills" role="group" aria-label="Filter by sport">
+              <button class="pill active" data-sport="All" data-i18n="sport_all">All Sports</button>
+              <button class="pill" data-sport="Football" data-i18n="sport_football">Football</button>
+              <button class="pill" data-sport="Cricket" data-i18n="sport_cricket">Box Cricket</button>
+              <button class="pill" data-sport="Pickleball" data-i18n="sport_pickleball">Pickleball</button>
+              <button class="pill" data-sport="Padel" data-i18n="sport_padel">Padel</button>
+            </div>
           </div>
 
-          <div class="event-cat-pills hidden" id="event-cat-pills">
+          <div class="event-cat-pills hidden" id="event-cat-pills" role="group" aria-label="Filter events by category">
             <button class="cat-pill active" data-cat="All" data-i18n="ev_all">All Events</button>
             <button class="cat-pill" data-cat="Marathon" data-i18n="ev_marathon">Marathons</button>
             <button class="cat-pill" data-cat="Run Club" data-i18n="ev_runclub">Run Clubs</button>
@@ -160,31 +162,25 @@
           <div class="schedule-row">
             <div class="schedule-block">
               <div class="studio-label-row">
-                <div class="studio-label" style="margin-bottom:0" data-i18n="select_date">SELECT PLAY DATE</div>
+                <div class="studio-label" style="margin-bottom:0" data-i18n="select_date">PLAY DATE</div>
                 <span class="swipe-hint" data-i18n="swipe_hint">Swipe →</span>
               </div>
               <div class="date-strip-wrap">
                 <div class="date-cards-strip" id="discover-date-strip"></div>
                 <div class="calendar-anchor">
-                  <button type="button" class="custom-date-btn" id="btn-open-calendar" title="Choose any date in the month">
-                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <button type="button" class="custom-date-btn" id="btn-open-calendar" title="Choose any date in the month" aria-label="Choose date from monthly calendar">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                       <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
                     </svg>
                     <small data-i18n="month">Month</small>
                   </button>
                 </div>
-                <button type="button" class="mobile-filters-trigger" id="btn-mobile-filters">
-                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
-                  </svg>
-                  <span data-i18n="filters_btn">Filters</span>
-                </button>
               </div>
             </div>
 
-            <div class="schedule-block desktop-or-sheet" id="time-filter-block">
+            <div class="schedule-block" id="time-filter-block">
               <div class="studio-label" data-i18n="time_window">TIME WINDOW</div>
-              <div class="segmented-group segmented-group-5" id="time-pills">
+              <div class="segmented-group segmented-group-5" id="time-pills" role="group" aria-label="Filter by time window">
                 <button type="button" class="seg-btn active" data-time="All" data-i18n="time_any">Any</button>
                 <button type="button" class="seg-btn" data-time="now" data-i18n="time_now">Now</button>
                 <button type="button" class="seg-btn" data-time="morning" data-i18n="time_morning">Morning</button>
@@ -194,12 +190,8 @@
             </div>
           </div>
 
-          <div class="filter-chips-row desktop-or-sheet" id="advanced-filters-sheet">
-            <div class="sheet-head-mobile">
-              <strong data-i18n="filter_sheet_title">Filter Turfs &amp; Courts</strong>
-              <button type="button" class="btn btn-primary" id="btn-close-filter-sheet" data-i18n="apply">Apply</button>
-            </div>
-            <div class="chip-cluster" id="price-pills">
+          <div class="filter-chips-row mobile-collapsible" id="advanced-filters-sheet">
+            <div class="chip-cluster" id="price-pills" role="group" aria-label="Maximum hourly price">
               <span class="cluster-label" data-i18n="budget_label">Budget</span>
               <button type="button" class="fchip active" data-price="" data-i18n="budget_any">Any</button>
               <button type="button" class="fchip" data-price="700">≤ ₹700</button>
@@ -207,7 +199,7 @@
               <button type="button" class="fchip" data-price="1400">≤ ₹1,400</button>
             </div>
 
-            <div class="chip-cluster" id="facility-pills">
+            <div class="chip-cluster" id="facility-pills" role="group" aria-label="Venue amenities">
               <span class="cluster-label" data-i18n="amenities_label">Amenities</span>
               <button type="button" class="fchip" data-facility="Cafe" data-i18n="fac_cafe">Cafe</button>
               <button type="button" class="fchip" data-facility="Rental Gear" data-i18n="fac_gear">Rental Gear</button>
@@ -215,15 +207,25 @@
               <button type="button" class="fchip" data-facility="Floodlights" data-i18n="fac_lights">Floodlights</button>
             </div>
 
-            <button type="button" class="reset-filters-btn hidden" id="btn-reset-filters" data-i18n="reset_filters">Reset Filters</button>
+            <button type="button" class="reset-filters-btn hidden" id="btn-reset-filters" data-i18n="reset_filters">Clear filters</button>
           </div>
         </div>
 
         <div class="sort-bar" id="sort-bar">
           <div class="sort-bar-left">
             <div class="results-summary" id="results-summary">Showing turfs in Indore</div>
+            <div class="mobile-bar-actions">
+              <button type="button" class="mobile-clear-inline hidden" id="btn-mobile-clear-inline" data-i18n="reset_filters">Clear filters</button>
+              <button type="button" class="mobile-filters-trigger" id="btn-mobile-filters" aria-expanded="false" aria-controls="advanced-filters-sheet sort-pills">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+                </svg>
+                <span data-i18n="filters_btn">More filters</span>
+                <span class="badge-pill hidden" id="mobile-filters-count">0</span>
+              </button>
+            </div>
           </div>
-          <div class="sort-bar-controls" id="sort-pills">
+          <div class="sort-bar-controls mobile-collapsible" id="sort-pills">
             <label class="area-distance-pill">
               <span data-i18n="area_label">Area:</span>
               <select id="user-area-select" aria-label="Your Indore Location">
@@ -248,7 +250,7 @@
                 <option value="slots" data-i18n="sort_slots">Most Slots Open</option>
               </select>
             </label>
-            <div class="view-toggle-group" id="view-mode-toggle">
+            <div class="view-toggle-group" id="view-mode-toggle" role="group" aria-label="Results view mode">
               <button type="button" class="view-seg-btn active" data-view-mode="list" data-i18n="view_list">List</button>
               <button type="button" class="view-seg-btn" data-view-mode="map" data-i18n="view_map">Map</button>
             </div>

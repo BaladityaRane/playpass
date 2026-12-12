@@ -53,8 +53,8 @@ const I18N = {
     mob_events: "Events",
     mob_profile: "Profile",
     hero_pill: "LIVE IN INDORE · BHOPAL & DEWAS COMING SOON",
-    hero_title: "Book Indore Turfs, Courts, Events & Tournaments",
-    hero_sub: "Live 30-min turf & court slots · Join marathons, run clubs & cups · Instant UPI & cards, QR passes",
+    hero_title: "Find a turf, court, or sports event",
+    hero_sub: "Book Indore turfs & courts or join local runs & cups with instant QR passes",
     city_indore_live: "Indore (Live)",
     city_bhopal_soon: "Bhopal (Coming Soon)",
     city_dewas_soon: "Dewas (Coming Soon)",
@@ -78,10 +78,10 @@ const I18N = {
     ev_football: "Football Cups",
     ev_racket: "Pickleball & Padel",
     swipe_hint: "Swipe →",
-    filters_btn: "Filters",
-    filter_sheet_title: "Filters",
+    filters_btn: "More filters",
+    filter_sheet_title: "More filters",
     apply: "Apply",
-    select_date: "SELECT PLAY DATE",
+    select_date: "PLAY DATE",
     time_window: "TIME WINDOW",
     month: "Month",
     time_any: "Any Time",
@@ -98,7 +98,7 @@ const I18N = {
     fac_parking: "Parking",
     fac_showers: "Washrooms",
     fac_gear: "Rental Gear",
-    reset_filters: "Reset",
+    reset_filters: "Clear filters",
     area_label: "Area",
     use_gps: "Use GPS",
     sort_label: "Sort",
@@ -126,11 +126,22 @@ const I18N = {
     footer_host_event: "+ Host an Event",
     footer_owner_login: "Turf Owner Login →",
     footer_org_login: "Event Organizer Login →",
-    book_cta: "Book",
-    reserved_venue: "Reserved by venue",
+    book_cta: "Book Slot",
+    onwards_hr: "onwards / hr",
+    reviews_word: "reviews",
+    reserved_venue: "Reserved",
     available: "Available",
     booked: "Booked",
-    held: "Held (checkout)",
+    held: "Held",
+    tab_book_slot: "Book Slot",
+    tab_details: "Details",
+    step_date: "Choose date",
+    step_pitch: "Choose pitch",
+    step_time: "Choose time",
+    step_review: "Review booking",
+    choose_time_cta: "Choose a time",
+    review_booking_cta: "Review booking",
+    edit_slot_btn: "← Change time",
     today: "Today",
     tomorrow: "Tom",
     featured_turf: "FEATURED TURF",
@@ -261,8 +272,8 @@ const I18N = {
     mob_events: "इवेंट्स",
     mob_profile: "प्रोफ़ाइल",
     hero_pill: "इंदौर में लाइव · भोपाल और देवास जल्द आ रहे हैं",
-    hero_title: "इंदौर के टर्फ, कोर्ट, इवेंट्स और टूर्नामेंट बुक करें",
-    hero_sub: "लाइव 30-मिनट टर्फ/कोर्ट स्लॉट · मैराथन, रन क्लब और कप · UPI/कार्ड भुगतान और तुरंत QR पास",
+    hero_title: "टर्फ, कोर्ट या स्पोर्ट्स इवेंट खोजें",
+    hero_sub: "इंदौर के टर्फ और कोर्ट बुक करें या लोकल रन और कप से जुड़ें — तुरंत QR पास के साथ",
     city_indore_live: "इंदौर (लाइव)",
     city_bhopal_soon: "भोपाल (जल्द आ रहा है)",
     city_dewas_soon: "देवास (जल्द आ रहा है)",
@@ -286,10 +297,10 @@ const I18N = {
     ev_football: "फ़ुटबॉल कप",
     ev_racket: "पिकलबॉल और पैडल",
     swipe_hint: "स्वाइप →",
-    filters_btn: "फ़िल्टर",
-    filter_sheet_title: "फ़िल्टर",
+    filters_btn: "अधिक फ़िल्टर",
+    filter_sheet_title: "अधिक फ़िल्टर",
     apply: "लागू करें",
-    select_date: "खेलने की तारीख चुनें",
+    select_date: "तारीख चुनें",
     time_window: "समय चुनें",
     month: "महीना",
     time_any: "कोई भी समय",
@@ -306,7 +317,7 @@ const I18N = {
     fac_parking: "पार्किंग",
     fac_showers: "वॉशरूम",
     fac_gear: "रेंटल गियर",
-    reset_filters: "रीसेट",
+    reset_filters: "फ़िल्टर साफ़ करें",
     area_label: "इलाका",
     use_gps: "GPS उपयोग करें",
     sort_label: "क्रम",
@@ -334,11 +345,22 @@ const I18N = {
     footer_host_event: "+ इवेंट होस्ट करें",
     footer_owner_login: "टर्फ ओनर लॉगिन →",
     footer_org_login: "इवेंट ऑर्गनाइज़र लॉगिन →",
-    book_cta: "बुक करें",
-    reserved_venue: "वेन्यू द्वारा आरक्षित",
+    book_cta: "स्लॉट बुक करें",
+    onwards_hr: "से / घंटा",
+    reviews_word: "समीक्षाएं",
+    reserved_venue: "आरक्षित",
     available: "उपलब्ध",
     booked: "बुक है",
     held: "होल्ड पर",
+    tab_book_slot: "स्लॉट बुक करें",
+    tab_details: "विवरण",
+    step_date: "तारीख चुनें",
+    step_pitch: "पिच चुनें",
+    step_time: "समय चुनें",
+    step_review: "बुकिंग समीक्षा",
+    choose_time_cta: "समय चुनें",
+    review_booking_cta: "बुकिंग की समीक्षा करें",
+    edit_slot_btn: "← समय बदलें",
     today: "आज",
     tomorrow: "कल",
     featured_turf: "प्रमुख टर्फ",
@@ -1983,9 +2005,22 @@ function renderDiscover() {
     state.filterFacilities.length > 0 ||
     state.sport !== "All" ||
     state.venueKind !== "all" ||
+    state.sortBy !== "recommended" ||
     Boolean(state.q.trim()) ||
     state.filterDate !== todayIso(0);
   if (resetBtn) resetBtn.classList.toggle("hidden", !hasCustomFilters);
+  document.getElementById("btn-mobile-clear-inline")?.classList.toggle("hidden", !hasCustomFilters);
+
+  const advCount =
+    (state.filterPrice ? 1 : 0) +
+    state.filterFacilities.length +
+    (state.sortBy !== "recommended" ? 1 : 0) +
+    (state.viewMode === "map" ? 1 : 0);
+  const mfBadge = document.getElementById("mobile-filters-count");
+  if (mfBadge) {
+    mfBadge.textContent = String(advCount);
+    mfBadge.classList.toggle("hidden", advCount === 0);
+  }
 
   const isSoonCity = state.city === "Bhopal" || state.city === "Dewas";
   document.querySelector(".search-bar")?.classList.toggle("hidden", isSoonCity);
@@ -2107,9 +2142,9 @@ function formatAmenityLabel(a) {
 }
 
 function renderVenueCard(v) {
-  const amenitiesHtml = (v.amenities || []).slice(0, 2).map((a) => `<span class="mini-chip">${esc(formatAmenityLabel(a))}</span>`).join("");
   const openCount = Number(v.available_slots_count || 0);
   const availTagClass = openCount > 3 ? "tag-emerald" : "tag-coral";
+  const availIcon = openCount === 0 ? "✕" : openCount <= 3 ? "⚠" : "✓";
   const availText =
     openCount === 0
       ? t("full_today")
@@ -2119,42 +2154,40 @@ function renderVenueCard(v) {
   const nextSlotText = v.next_available_slot
     ? `${t("next_slot_prefix")} ${esc(v.next_available_slot)}`
     : t("check_tomorrow");
+  const revCount = Number(v.reviews_count || 0);
 
   return `
-    <article class="card" onclick="openVenueModal(${v.id})">
+    <article class="card card-turf" tabindex="0" role="button" aria-label="${esc(v.name)}, ${esc(v.sport)} in ${esc(v.area)}" onclick="openVenueModal(${v.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openVenueModal(${v.id});}">
       <div class="card-media">
-        <img src="${esc(v.image_url)}" alt="${esc(v.name)}" loading="lazy" />
+        <img src="${esc(v.image_url)}" alt="${esc(v.name)} — ${esc(v.sport)} arena in ${esc(v.area)}, ${esc(v.city)}" loading="lazy" />
         <div class="card-media-overlay">
           <div class="card-banner-top">
             <div class="card-banner-tags">
               <span class="tag">${esc(v.sport)}</span>
-              <span class="tag ${availTagClass}">${esc(availText)}</span>
+              <span class="tag ${availTagClass}">${availIcon} ${esc(availText)}</span>
             </div>
-            <span class="rating-pill">★ ${esc(v.rating)}</span>
+            <span class="rating-pill" aria-label="Rated ${esc(v.rating)} out of 5 from ${revCount} reviews">★ ${esc(v.rating)} (${revCount})</span>
           </div>
           <div class="card-media-bottom">
             <h3 class="card-title">${esc(v.name)}</h3>
             <div class="card-loc">
-              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
               </svg>
-              <span>${esc(v.area)} · ${esc(v.distance_km)} km · ~${esc(v.travel_mins)} ${esc(t("min_word"))}</span>
+              <span>${esc(v.area)} · ${esc(v.distance_km)} km</span>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="card-body">
-        <div class="card-spec-line">${esc(v.turf_size)} · ${esc(v.surface_spec)}</div>
-
+      <div class="card-body card-body-clean">
         <div class="card-avail-row">
-          <span class="next-slot-pill">${esc(nextSlotText)}</span>
-          <div class="chip-row">${amenitiesHtml}</div>
+          <span class="next-slot-pill">⏰ ${esc(nextSlotText)}</span>
         </div>
 
         <div class="card-footer">
           <div class="price-block">
-            <strong>₹${esc(v.price_per_hour)}</strong><span>${esc(t("hr_peak"))} ₹${esc(v.peak_price_per_hour)}</span>
+            <strong>₹${esc(v.price_per_hour)}</strong><span> ${esc(t("onwards_hr"))}</span>
           </div>
           <button type="button" class="btn btn-primary" onclick="event.stopPropagation();openVenueModal(${v.id})">${esc(t("book_cta"))}</button>
         </div>
@@ -2164,26 +2197,27 @@ function renderVenueCard(v) {
 }
 
 function renderEventCard(e) {
-  const pct = Math.min(100, Math.round((e.tickets_sold / Math.max(1, e.total_tickets)) * 100));
   const soldOut = e.tickets_left <= 0;
-  const highlightsHtml = (e.highlights || []).slice(0, 2).map((h) => `<span class="mini-chip">${esc(h)}</span>`).join("");
   const spotsTagClass = e.tickets_left <= 10 ? "tag-coral" : "tag-emerald";
+  const spotsIcon = soldOut ? "✕" : e.tickets_left <= 10 ? "⚠" : "✓";
   const spotsLabel = soldOut ? t("sold_out") : `${e.tickets_left} ${t("spots_left")}`;
+  const evPct = Math.min(100, Math.round((e.tickets_sold / Math.max(1, e.total_tickets)) * 100));
   return `
-    <article class="card" onclick="openEventModal(${e.id})">
+    <article class="card card-event" tabindex="0" role="button" aria-label="${esc(e.title)}, ${esc(e.category)} ${esc(e.sport)} at ${esc(e.venue_name)}" onclick="openEventModal(${e.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openEventModal(${e.id});}">
       <div class="card-media">
-        <img src="${esc(e.image_url)}" alt="${esc(e.title)}" loading="lazy" />
+        <img src="${esc(e.image_url)}" alt="${esc(e.title)} — ${esc(e.category)} ${esc(e.sport)} at ${esc(e.venue_name)}, ${esc(e.city)}" loading="lazy" />
         <div class="card-media-overlay">
           <div class="card-banner-top">
             <div class="card-banner-tags">
               <span class="tag">${esc(e.category)} · ${esc(e.sport)}</span>
-              <span class="tag ${spotsTagClass}">${esc(spotsLabel)}</span>
+              <span class="tag ${spotsTagClass}">${spotsIcon} ${esc(spotsLabel)}</span>
             </div>
+            <span class="rating-pill">${evPct}% ${esc(t("filled_label"))}</span>
           </div>
           <div class="card-media-bottom">
             <h3 class="card-title">${esc(e.title)}</h3>
             <div class="card-loc">
-              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
               </svg>
               <span>${esc(e.venue_name)} · ${esc(e.city)}</span>
@@ -2191,13 +2225,10 @@ function renderEventCard(e) {
           </div>
         </div>
       </div>
-      <div class="card-body">
-        <div class="card-spec-line">${esc(formatHumanDate(e.event_date))} · ${esc(e.event_time)}</div>
+      <div class="card-body card-body-clean">
         <div class="card-avail-row">
-          <span class="next-slot-pill">${e.tickets_sold} / ${e.total_tickets} ${esc(t("filled_label"))} (${pct}%)</span>
-          <div class="chip-row">${highlightsHtml}</div>
+          <span class="next-slot-pill next-slot-coral">📅 ${esc(formatHumanDate(e.event_date))} · ${esc(e.event_time)}</span>
         </div>
-        <div class="progress-bar"><div class="progress-fill coral" style="width:${pct}%"></div></div>
         <div class="card-footer">
           <div class="price-block"><strong>₹${esc(e.price)}</strong> <span>${esc(t("entry_pass_unit"))}</span></div>
           <button type="button" class="btn btn-coral" ${soldOut ? "disabled" : ""} onclick="event.stopPropagation();openEventModal(${e.id})">${esc(soldOut ? t("sold_out") : t("book_entry"))}</button>
@@ -2275,9 +2306,9 @@ function renderCalendarHtml(selectedIso, viewYear, viewMonth, scope) {
 
   return `
     <div class="cal-header">
-      <button type="button" class="cal-nav-btn" onclick="shiftCalendarMonth('${scope}', -1)">&lsaquo;</button>
+      <button type="button" class="cal-nav-btn" aria-label="Previous month" onclick="shiftCalendarMonth('${scope}', -1)">&lsaquo;</button>
       <span class="cal-title">${esc(monthLabel)}</span>
-      <button type="button" class="cal-nav-btn" onclick="shiftCalendarMonth('${scope}', 1)">&rsaquo;</button>
+      <button type="button" class="cal-nav-btn" aria-label="Next month" onclick="shiftCalendarMonth('${scope}', 1)">&rsaquo;</button>
     </div>
     <div class="cal-weekdays"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
     <div class="cal-grid">${cells}</div>
@@ -2339,6 +2370,7 @@ async function openVenueModal(venueId, presetDate = null, presetSlotTime = null)
     type: "venue",
     venue,
     activeTab: "book", // "book" | "details"
+    modalStep: "select", // "select" | "review"
     date: startDate,
     courtId: venue.courts[0]?.id || null,
     selectedSlot: null,
@@ -2361,6 +2393,8 @@ async function openVenueModal(venueId, presetDate = null, presetSlotTime = null)
     const match = activeCourt?.slots.find((s) => s.slot_time === presetSlotTime && s.status === "available");
     if (match) {
       await window.selectModalSlot(presetSlotTime);
+      state.bookingModal.modalStep = "review";
+      await refreshVenueModalSlots(true);
     }
   }
 }
@@ -2496,15 +2530,16 @@ async function refreshVenueModalSlots(skipFetch = false) {
       const disabled = s.status !== "available";
       const isPopular = s.status === "available" && s.is_peak;
       const timeLbl = s.start_label || String(s.slot_time).split("-")[0].trim();
-      let sub = `₹${s.price}/hr${s.is_peak ? " · Peak" : ""}`;
-      if (s.status === "past") sub = "Past";
-      else if (s.status === "closed") sub = "Closed";
-      else if (s.status === "booked") sub = `${t("booked")}${s.is_peak ? " · Peak" : ""}`;
-      else if (s.status === "walkin") sub = `${t("reserved_venue")}`;
-      else if (s.status === "held") sub = `${t("held")}`;
-      else if (s.status === "blocked") sub = s.meta.reason || "Blocked";
+      let sub = `✓ ₹${s.price}/hr${s.is_peak ? " · Peak" : ""}`;
+      if (isSel) sub = `✓ Selected · ₹${s.price}`;
+      else if (s.status === "past") sub = "— Past";
+      else if (s.status === "closed") sub = "— Closed";
+      else if (s.status === "booked") sub = `✕ ${t("booked")}`;
+      else if (s.status === "walkin") sub = `🔒 ${t("reserved_venue")}`;
+      else if (s.status === "held") sub = `⏱ ${t("held")}`;
+      else if (s.status === "blocked") sub = `⊘ ${s.meta.reason || "Blocked"}`;
       return `
-        <button type="button" class="slot-btn ${s.status} ${isSel ? "selected" : ""} ${isPopular ? "is-popular" : ""}" ${disabled ? "disabled" : `onclick="selectModalSlot('${s.slot_time}')"`}>
+        <button type="button" class="slot-btn ${s.status} ${isSel ? "selected" : ""} ${isPopular ? "is-popular" : ""}" aria-label="${esc(timeLbl)} — ${esc(sub)}" ${disabled ? "disabled" : `onclick="selectModalSlot('${s.slot_time}')"`}>
           <strong>${esc(timeLbl)}</strong>
           <span>${esc(sub)}</span>
         </button>`;
@@ -2529,9 +2564,22 @@ async function refreshVenueModalSlots(skipFetch = false) {
   const isDirectUpi = m.paymentMethod.includes("Direct UPI");
   const ownerUpi = v.owner_upi_id || `${String(v.owner_phone || "9826000000").replace(/\D/g, "").slice(-10)}@upi`;
 
-  let checkoutHtml = `<p class="muted sm">Tap any green slot above to hold it for 5 minutes and see full upfront pricing.</p>`;
+  let checkoutHtml = "";
   let stickyBarHtml = "";
-  if (m.selectedSlot) {
+  const isReviewMode = m.modalStep === "review" && Boolean(m.selectedSlot);
+
+  if (!m.selectedSlot) {
+    m.modalStep = "select";
+    stickyBarHtml = `
+      <div class="modal-sticky-bar modal-sticky-bar-prompt">
+        <div>
+          <div style="font-size:0.76rem;opacity:0.86">${esc(formatHumanDate(m.date))} · ${esc(activeCourt?.name || "Pitch")}</div>
+          <strong style="font-size:1.02rem">From ₹${esc(v.price_per_hour)}/hr</strong>
+        </div>
+        <button type="button" class="btn btn-dark" onclick="scrollToModalStep('modal-step-3')">${esc(t("choose_time_cta"))}</button>
+      </div>
+    `;
+  } else {
     const can90 = Boolean(m.selectedSlot.can_90min);
     const can120 = Boolean(m.selectedSlot.can_120min);
     if (m.durationMins === 120 && !can120) m.durationMins = can90 ? 90 : 60;
@@ -2553,7 +2601,17 @@ async function refreshVenueModalSlots(skipFetch = false) {
     const totalPayNow = dueOnlineSlot + (isPayAtVenue ? 0 : convFee);
     const perPlayer = Math.round(slotBasePrice / Math.max(1, m.playersCount));
 
-    if (m.payState === "confirmed" && m.confirmedBooking) {
+    if (!isReviewMode) {
+      stickyBarHtml = `
+        <div class="modal-sticky-bar">
+          <div>
+            <div style="font-size:0.75rem;opacity:0.88">${esc(formatHumanDate(m.date))} · ${esc(activeCourt?.name || "")} · ${esc(bookedRangeLabel)} · <span id="sticky-hold-timer">⏱ 05:00</span></div>
+            <strong style="font-size:1.12rem">₹${slotBasePrice} (${m.durationMins} min)</strong>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="setVenueModalStep('review')">${esc(t("review_booking_cta"))} →</button>
+        </div>
+      `;
+    } else if (m.payState === "confirmed" && m.confirmedBooking) {
       const b = m.confirmedBooking;
       const isPendingOwner = b.status === "pending_owner";
       const ownerWaHref = buildOwnerWhatsAppUrl({ ...b, owner_name: v.owner_name, owner_phone: v.owner_phone, venue_name: v.name, court_name: activeCourt?.name });
@@ -2633,7 +2691,10 @@ async function refreshVenueModalSlots(skipFetch = false) {
       checkoutHtml = `
         <div class="split-box" id="modal-checkout-section">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-            <div class="section-label" style="margin:0">4. Slot Details &amp; Upfront Price</div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              ${m.payState === "ready" ? `<button type="button" class="btn btn-outline" style="padding:5px 10px;font-size:0.78rem" onclick="setVenueModalStep('select')">${esc(t("edit_slot_btn"))}</button>` : ""}
+              <div class="section-label" style="margin:0">4. ${esc(t("step_review"))}</div>
+            </div>
             <span class="hold-pill" id="hold-timer-display">Held 05:00</span>
           </div>
 
@@ -2732,34 +2793,70 @@ async function refreshVenueModalSlots(skipFetch = false) {
     }
   }
 
-  const bookTabHtml = `
-    <div class="studio-label-row" style="margin-top:4px">
-      <div class="section-label" style="margin:0">1. Select Date</div>
-      <span class="swipe-hint">Swipe →</span>
+  const step1Done = Boolean(m.date);
+  const step2Done = Boolean(m.courtId);
+  const step3Done = Boolean(m.selectedSlot);
+  const step4Active = isReviewMode;
+  const step3Active = !step4Active;
+
+  const stepperHtml = `
+    <div class="booking-stepper" role="navigation" aria-label="Booking progress">
+      <button type="button" class="bstep ${step1Done ? "done" : "active"}" onclick="setVenueModalStep('select', 'modal-step-1')">
+        <span class="bstep-num">${step1Done ? "✓" : "1"}</span>
+        <span class="bstep-lbl">${esc(t("step_date"))}</span>
+      </button>
+      <button type="button" class="bstep ${step2Done ? "done" : ""}" onclick="setVenueModalStep('select', 'modal-step-2')">
+        <span class="bstep-num">${step2Done ? "✓" : "2"}</span>
+        <span class="bstep-lbl">${esc(t("step_pitch"))}</span>
+      </button>
+      <button type="button" class="bstep ${step3Done ? "done" : ""} ${step3Active ? "active" : ""}" onclick="setVenueModalStep('select', 'modal-step-3')">
+        <span class="bstep-num">${step3Done ? "✓" : "3"}</span>
+        <span class="bstep-lbl">${esc(t("step_time"))}</span>
+      </button>
+      <button type="button" class="bstep ${step4Active ? "active" : ""} ${m.payState === "confirmed" ? "done" : ""}" ${!step3Done ? "disabled" : ""} onclick="setVenueModalStep('review')">
+        <span class="bstep-num">${m.payState === "confirmed" ? "✓" : "4"}</span>
+        <span class="bstep-lbl">${esc(t("step_review"))}</span>
+      </button>
     </div>
-    <div class="date-strip-wrap" style="margin-bottom:10px">
-      <div class="date-strip" style="padding:2px 1px">${datePillsHtml}</div>
-      <div class="calendar-anchor">
-        <button type="button" class="custom-date-btn modal-cal-trigger" onclick="event.stopPropagation(); toggleCalendarPopover('modal', this)" title="Open full month calendar">
-          <span>📅</span>
-          <small>Month</small>
-        </button>
+  `;
+
+  const selectPhaseHtml = `
+    <div id="modal-step-1">
+      <div class="studio-label-row" style="margin-top:4px">
+        <div class="section-label" style="margin:0">1. ${esc(t("step_date"))}</div>
+        <span class="swipe-hint" data-i18n="swipe_hint">${esc(t("swipe_hint"))}</span>
+      </div>
+      <div class="date-strip-wrap" style="margin-bottom:10px">
+        <div class="date-strip" style="padding:2px 1px">${datePillsHtml}</div>
+        <div class="calendar-anchor">
+          <button type="button" class="custom-date-btn modal-cal-trigger" aria-label="Open full month calendar" onclick="event.stopPropagation(); toggleCalendarPopover('modal', this)" title="Open full month calendar">
+            <span>📅</span>
+            <small>${esc(t("month"))}</small>
+          </button>
+        </div>
       </div>
     </div>
 
-    <div class="section-label">2. Select Pitch / Court</div>
-    <div class="court-tabs">${courtsHtml}</div>
-
-    <div class="section-label">3. Live Availability Calendar (Peak Hours: 6:00 PM – 10:00 PM)</div>
-    <div class="slot-legend">
-      <span class="legend-item"><span class="dot dot-avail"></span> Available</span>
-      <span class="legend-item"><span class="dot dot-booked"></span> Booked</span>
-      <span class="legend-item"><span class="dot dot-open" style="background:#3b82f6"></span> Reserved by venue</span>
-      <span class="legend-item"><span class="dot dot-blocked"></span> Past / Closed / Blocked</span>
+    <div id="modal-step-2">
+      <div class="section-label">2. ${esc(t("step_pitch"))}</div>
+      <div class="court-tabs">${courtsHtml}</div>
     </div>
-    <div class="slots-grid">${slotsHtml}</div>
 
-    ${checkoutHtml}
+    <div id="modal-step-3">
+      <div class="section-label">3. ${esc(t("step_time"))} <span class="muted" style="font-weight:600;text-transform:none">(Peak: 6–10 PM)</span></div>
+      <div class="slot-legend">
+        <span class="legend-item"><span class="dot dot-avail"></span> ✓ ${esc(t("available"))}</span>
+        <span class="legend-item"><span class="dot dot-booked"></span> ✕ ${esc(t("booked"))}</span>
+        <span class="legend-item"><span class="dot dot-open" style="background:#3b82f6"></span> 🔒 ${esc(t("reserved_venue"))}</span>
+        <span class="legend-item"><span class="dot dot-blocked"></span> — Past</span>
+      </div>
+      <div class="slots-grid">${slotsHtml}</div>
+    </div>
+  `;
+
+  const bookTabHtml = `
+    ${stepperHtml}
+    ${isReviewMode ? checkoutHtml : selectPhaseHtml}
   `;
 
   const detailsTabHtml = `
@@ -2814,22 +2911,37 @@ async function refreshVenueModalSlots(skipFetch = false) {
   const activeSlide = gallerySlides[m.galleryIdx || 0];
   const sportEmoji = SPORT_ICONS[v.sport] || "🏟️";
 
+  const selectedRangeShort = m.selectedSlot
+    ? formatSlotRangeJS(m.selectedSlot.slot_time, m.durationMins)
+    : t("choose_time_cta");
+
   showModal(`
+    <div class="modal-sticky-venue">
+      <img src="${esc(v.image_url)}" alt="${esc(v.name)} — ${esc(v.sport)} venue in ${esc(v.area)}" />
+      <div class="modal-sticky-venue-meta">
+        <div class="msv-top">
+          <strong>${esc(v.name)}</strong>
+          <span class="rating-pill" style="padding:2px 8px;font-size:0.71rem">★ ${esc(v.rating)} (${esc(v.reviews_count)})</span>
+        </div>
+        <div class="msv-sub">${esc(v.area)}, ${esc(v.city)} · ${esc(formatHumanDate(m.date))} · ${esc(activeCourt?.name || "")} · <span class="msv-slot">${esc(selectedRangeShort)}</span></div>
+      </div>
+    </div>
+
     <div class="modal-hero modal-hero-compact">
-      <img src="${esc(activeSlide.img)}" alt="${esc(v.name)}" />
+      <img src="${esc(activeSlide.img)}" alt="${esc(v.name)} — ${esc(activeSlide.label)}" />
       <div class="modal-hero-scrim">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <span class="tag">${esc(v.sport)}</span>
-          <span class="rating-pill">★ ${esc(v.rating)} (${esc(v.reviews_count)} reviews)</span>
+          <span class="rating-pill">★ ${esc(v.rating)} (${esc(v.reviews_count)} ${esc(t("reviews_word"))})</span>
           <span class="tag">📍 ${esc(v.distance_km)} km · ~${esc(v.travel_mins)} min</span>
         </div>
         <div class="modal-gallery-bar">
-          <button type="button" class="gallery-arrow" onclick="cycleGallery(-1)" aria-label="Previous photo">‹</button>
+          <button type="button" class="gallery-arrow" onclick="cycleGallery(-1)" aria-label="Previous venue photo">‹</button>
           <div class="gallery-caption">${esc(activeSlide.label)} · <span style="opacity:0.85">${esc(activeSlide.sub)}</span></div>
-          <button type="button" class="gallery-arrow" onclick="cycleGallery(1)" aria-label="Next photo">›</button>
+          <button type="button" class="gallery-arrow" onclick="cycleGallery(1)" aria-label="Next venue photo">›</button>
         </div>
         <div class="modal-title-row">
-          <div class="modal-sport-emblem">${sportEmoji}</div>
+          <div class="modal-sport-emblem" aria-hidden="true">${sportEmoji}</div>
           <div>
             <h2 style="margin:0">${esc(v.name)}</h2>
             <div style="font-size:0.84rem;color:#cbd5e1">${esc(v.area)}, ${esc(v.city)} · Open ${esc(v.open_hours)}</div>
@@ -2839,14 +2951,9 @@ async function refreshVenueModalSlots(skipFetch = false) {
     </div>
 
     <div class="modal-content">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-        <div class="best-for-row">${bestForBadges}</div>
-        <div class="social-proof-strip" style="margin:0">🔥 ${esc(sp.last_booked_text || "Booked today")}</div>
-      </div>
-
-      <div class="modal-tabs">
-        <button type="button" class="modal-tab-btn ${m.activeTab === "book" ? "active" : ""}" onclick="switchVenueModalTab('book')">⚡ Book a Slot</button>
-        <button type="button" class="modal-tab-btn ${m.activeTab === "details" ? "active" : ""}" onclick="switchVenueModalTab('details')">🏟️ Specs, Facilities &amp; Reviews</button>
+      <div class="modal-tabs" role="tablist" aria-label="Venue sections">
+        <button type="button" role="tab" aria-selected="${m.activeTab === "book" ? "true" : "false"}" class="modal-tab-btn ${m.activeTab === "book" ? "active" : ""}" onclick="switchVenueModalTab('book')">${esc(t("tab_book_slot"))}</button>
+        <button type="button" role="tab" aria-selected="${m.activeTab === "details" ? "true" : "false"}" class="modal-tab-btn ${m.activeTab === "details" ? "active" : ""}" onclick="switchVenueModalTab('details')">${esc(t("tab_details"))}</button>
       </div>
 
       ${m.activeTab === "book" ? bookTabHtml : detailsTabHtml}
@@ -2856,6 +2963,27 @@ async function refreshVenueModalSlots(skipFetch = false) {
   if (m.holdExpiresAt && m.payState === "ready") startHoldCountdown();
 }
 
+window.scrollToModalStep = (targetId) => {
+  document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+};
+
+window.setVenueModalStep = async (step, scrollTargetId = null) => {
+  const m = state.bookingModal;
+  if (!m) return;
+  if (step === "review" && !m.selectedSlot) {
+    window.scrollToModalStep("modal-step-3");
+    showToast("Please pick a time slot first.");
+    return;
+  }
+  m.modalStep = step === "review" ? "review" : "select";
+  await refreshVenueModalSlots(true);
+  if (scrollTargetId) {
+    setTimeout(() => window.scrollToModalStep(scrollTargetId), 40);
+  } else {
+    document.getElementById("modal-sheet")?.scrollTo({ top: 0, behavior: "smooth" });
+  }
+};
+
 window.switchVenueModalTab = async (tab) => {
   state.bookingModal.activeTab = tab;
   await refreshVenueModalSlots();
@@ -2864,12 +2992,14 @@ window.switchVenueModalTab = async (tab) => {
 window.selectModalDate = async (iso) => {
   state.bookingModal.date = iso;
   state.bookingModal.selectedSlot = null;
+  state.bookingModal.modalStep = "select";
   await refreshVenueModalSlots();
 };
 
 window.selectModalCourt = async (courtId) => {
   state.bookingModal.courtId = courtId;
   state.bookingModal.selectedSlot = null;
+  state.bookingModal.modalStep = "select";
   await refreshVenueModalSlots();
 };
 
@@ -2897,7 +3027,7 @@ window.selectModalSlot = async (slotTime) => {
     m.holdExpiresAt = holdRes.expires_at;
     m.payState = "ready";
     await refreshVenueModalSlots(true);
-    document.getElementById("modal-checkout-section")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    document.querySelector(".modal-sticky-bar")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (err) {
     showToast(err.message);
     await refreshVenueModalSlots();
@@ -3038,6 +3168,7 @@ window.submitVenueBooking = async (skipOtpGate = false) => {
     session_id: state.sessionId,
   };
 
+  m.modalStep = "review";
   m.payState = "processing";
   await refreshVenueModalSlots(true);
   try {
@@ -5016,15 +5147,25 @@ function initEventListeners() {
 
   document.getElementById("m-nav-profile")?.addEventListener("click", openProfileSheet);
 
-  const toggleFilterSheet = (open) => {
-    document.getElementById("time-filter-block")?.classList.toggle("sheet-open", open);
-    document.getElementById("advanced-filters-sheet")?.classList.toggle("sheet-open", open);
+  const toggleMoreFilters = (open) => {
+    const vf = document.getElementById("venue-filters");
+    const sb = document.getElementById("sort-bar");
+    const adv = document.getElementById("advanced-filters-sheet");
+    const sp = document.getElementById("sort-pills");
+    const trigger = document.getElementById("btn-mobile-filters");
+    vf?.classList.toggle("mobile-more-open", open);
+    sb?.classList.toggle("mobile-more-open", open);
+    adv?.classList.toggle("mobile-open", open);
+    sp?.classList.toggle("mobile-open", open);
+    if (trigger) trigger.setAttribute("aria-expanded", open ? "true" : "false");
   };
   document.getElementById("btn-mobile-filters")?.addEventListener("click", () => {
-    const isOpen = document.getElementById("advanced-filters-sheet")?.classList.contains("sheet-open");
-    toggleFilterSheet(!isOpen);
+    const isOpen = document.getElementById("advanced-filters-sheet")?.classList.contains("mobile-open");
+    toggleMoreFilters(!isOpen);
   });
-  document.getElementById("btn-close-filter-sheet")?.addEventListener("click", () => toggleFilterSheet(false));
+  document.getElementById("btn-mobile-clear-inline")?.addEventListener("click", () => {
+    document.getElementById("btn-reset-filters")?.click();
+  });
 
   document.getElementById("view-mode-toggle")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-view-mode]");
@@ -5086,7 +5227,16 @@ function initEventListeners() {
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeCalendarPopover();
+    if (e.key !== "Escape") return;
+    const pop = document.getElementById("global-calendar-popover");
+    if (pop && !pop.classList.contains("hidden")) {
+      closeCalendarPopover();
+      return;
+    }
+    const mb = document.getElementById("modal-backdrop");
+    if (mb && !mb.classList.contains("hidden")) {
+      closeModal();
+    }
   });
 
   document.getElementById("time-pills").addEventListener("click", (e) => {
@@ -5160,6 +5310,7 @@ function initEventListeners() {
     state.filterFacilities = [];
     state.sport = "All";
     state.venueKind = "all";
+    state.eventCategory = "All";
     state.displayLimit = 8;
     state.sortBy = "recommended";
     state.q = "";
@@ -5170,6 +5321,9 @@ function initEventListeners() {
     document.querySelectorAll("#facility-pills .fchip").forEach((b) => b.classList.remove("active"));
     document.querySelectorAll("#sport-pills .pill").forEach((b) =>
       b.classList.toggle("active", b.dataset.sport === "All" && (b.dataset.kind || "all") === "all")
+    );
+    document.querySelectorAll("#event-cat-pills .cat-pill").forEach((b) =>
+      b.classList.toggle("active", b.dataset.cat === "All")
     );
     const sortSel = document.getElementById("sort-select");
     if (sortSel) sortSel.value = "recommended";
