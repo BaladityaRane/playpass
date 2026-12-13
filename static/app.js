@@ -77,7 +77,9 @@ const I18N = {
     ev_runclub: "Run Clubs",
     ev_football: "Football Cups",
     ev_racket: "Pickleball & Padel",
-    swipe_hint: "Swipe →",
+    swipe_hint: "‹ Scroll ›",
+    verified_badge: "Verified Venue",
+    verified_tooltip: "PlayPass Verified: On-site inspection for floodlights, surface quality, clean washrooms, QR check-in desk, and Razorpay refund protection.",
     filters_btn: "More filters",
     filter_sheet_title: "More filters",
     apply: "Apply",
@@ -142,6 +144,10 @@ const I18N = {
     choose_time_cta: "Choose a time",
     review_booking_cta: "Review booking",
     edit_slot_btn: "← Change time",
+    pay_razorpay_cta: "Pay securely with Razorpay",
+    refund_deadline_label: "Refund deadline",
+    support_title: "PlayPass Help & Support",
+    support_sla: "WhatsApp & Helpline: Under 15 mins (6 AM – 11:30 PM IST) · Email & Help Form: Under 4 hrs",
     today: "Today",
     tomorrow: "Tom",
     featured_turf: "FEATURED TURF",
@@ -296,7 +302,9 @@ const I18N = {
     ev_runclub: "रन क्लब्स",
     ev_football: "फ़ुटबॉल कप",
     ev_racket: "पिकलबॉल और पैडल",
-    swipe_hint: "स्वाइप →",
+    swipe_hint: "‹ स्क्रॉल ›",
+    verified_badge: "सत्यापित वेन्यू",
+    verified_tooltip: "PlayPass सत्यापित: फ्लडलाइट्स, पिच की गुणवत्ता, स्वच्छ वॉशरूम, QR चेक-इन डेस्क और Razorpay रिफंड सुरक्षा की ऑन-साइट जांच पूर्ण।",
     filters_btn: "अधिक फ़िल्टर",
     filter_sheet_title: "अधिक फ़िल्टर",
     apply: "लागू करें",
@@ -361,6 +369,10 @@ const I18N = {
     choose_time_cta: "समय चुनें",
     review_booking_cta: "बुकिंग की समीक्षा करें",
     edit_slot_btn: "← समय बदलें",
+    pay_razorpay_cta: "Razorpay से सुरक्षित भुगतान करें",
+    refund_deadline_label: "रिफंड समय-सीमा",
+    support_title: "PlayPass सहायता केंद्र",
+    support_sla: "WhatsApp और हेल्पलाइन: 15 मिनट से कम (सुबह 6 – रात 11:30) · ईमेल और फ़ॉर्म: 4 घंटे से कम",
     today: "आज",
     tomorrow: "कल",
     featured_turf: "प्रमुख टर्फ",
@@ -631,6 +643,70 @@ function renderDiscoverDateStrip() {
       `;
     })
     .join("");
+  requestAnimationFrame(() => updateStripChevronState(container));
+}
+
+window.updateStripChevronState = (stripEl) => {
+  const wrap = stripEl?.closest(".date-strip-scroller");
+  if (!wrap || !stripEl) return;
+  const leftBtn = wrap.querySelector('[data-strip-scroll="-1"]');
+  const rightBtn = wrap.querySelector('[data-strip-scroll="1"]');
+  const maxScroll = Math.max(0, stripEl.scrollWidth - stripEl.clientWidth - 2);
+  if (leftBtn) leftBtn.disabled = stripEl.scrollLeft <= 2;
+  if (rightBtn) rightBtn.disabled = stripEl.scrollLeft >= maxScroll;
+  wrap.classList.toggle("is-scrollable", maxScroll > 4);
+};
+
+window.scrollDateStrip = (btn, dir) => {
+  const wrap = btn?.closest(".date-strip-scroller");
+  const strip = wrap?.querySelector(".date-cards-strip, .date-strip");
+  if (!strip) return;
+  strip.scrollBy({ left: dir * 210, behavior: "smooth" });
+  setTimeout(() => updateStripChevronState(strip), 240);
+};
+
+window.toggleVerifiedTooltip = (btn, event) => {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  const wrap = btn?.closest(".verified-badge-wrap");
+  if (!wrap) return;
+  const wasOpen = wrap.classList.contains("is-open");
+  document.querySelectorAll(".verified-badge-wrap.is-open").forEach((el) => {
+    el.classList.remove("is-open");
+    el.querySelector("button")?.setAttribute("aria-expanded", "false");
+  });
+  if (!wasOpen) {
+    wrap.classList.add("is-open");
+    btn.setAttribute("aria-expanded", "true");
+  }
+};
+
+function computeRefundDeadline(dateIso, slotTime) {
+  if (!dateIso || !slotTime) {
+    return {
+      isPastCutoff: false,
+      summary: "100% free refund up to 4 hours before kickoff (plus 100% free rain reschedule).",
+    };
+  }
+  const [hh, mm] = String(slotTime).split(":").map(Number);
+  const startDt = new Date(`${dateIso}T${String(hh || 0).padStart(2, "0")}:${String(mm || 0).padStart(2, "0")}:00`);
+  const cutoffDt = new Date(startDt.getTime() - 4 * 60 * 60 * 1000);
+  const loc = state.lang === "hi" ? "hi-IN" : "en-IN";
+  const timeStr = cutoffDt.toLocaleTimeString(loc, { hour: "numeric", minute: "2-digit", hour12: true });
+  const dateStr = cutoffDt.toLocaleDateString(loc, { day: "numeric", month: "short" });
+  const isPastCutoff = cutoffDt.getTime() <= Date.now();
+  if (isPastCutoff) {
+    return {
+      isPastCutoff: true,
+      summary: `Booked within 4 hrs of start · 50% refund on cancellation (${dateStr}, ${timeStr} 100% cutoff passed) · 100% free rain reschedule.`,
+    };
+  }
+  return {
+    isPastCutoff: false,
+    summary: `100% full refund until ${dateStr}, ${timeStr} (4 hrs before slot). 50% refund after cutoff · 100% free reschedule in rain.`,
+  };
 }
 
 function showToast(msg) {
@@ -1999,7 +2075,7 @@ function renderDiscover() {
     loadMoreEl.classList.add("hidden");
   }
 
-  const hasCustomFilters =
+  const hasVenueCustomFilters =
     state.filterTime !== "All" ||
     Boolean(state.filterPrice) ||
     state.filterFacilities.length > 0 ||
@@ -2008,8 +2084,13 @@ function renderDiscover() {
     state.sortBy !== "recommended" ||
     Boolean(state.q.trim()) ||
     state.filterDate !== todayIso(0);
-  if (resetBtn) resetBtn.classList.toggle("hidden", !hasCustomFilters);
-  document.getElementById("btn-mobile-clear-inline")?.classList.toggle("hidden", !hasCustomFilters);
+  const hasEventCustomFilters =
+    state.eventCategory !== "All" || Boolean(state.q.trim());
+  const hasCustomFilters =
+    state.tab === "events" ? hasEventCustomFilters : hasVenueCustomFilters;
+  if (resetBtn) resetBtn.classList.toggle("hidden", !hasVenueCustomFilters);
+  document.getElementById("btn-mobile-clear-inline")?.classList.toggle("hidden", !hasVenueCustomFilters);
+  document.getElementById("btn-clear-events-bar")?.classList.toggle("hidden", !hasEventCustomFilters);
 
   const advCount =
     (state.filterPrice ? 1 : 0) +
@@ -2688,6 +2769,9 @@ async function refreshVenueModalSlots(skipFetch = false) {
           </div>
         `;
 
+      const refundInfo = computeRefundDeadline(m.date, m.selectedSlot.slot_time);
+      const durationLabel = m.durationMins === 60 ? "1 hour" : m.durationMins === 90 ? "1.5 hours" : "2 hours";
+
       checkoutHtml = `
         <div class="split-box" id="modal-checkout-section">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -2698,9 +2782,34 @@ async function refreshVenueModalSlots(skipFetch = false) {
             <span class="hold-pill" id="hold-timer-display">Held 05:00</span>
           </div>
 
+          <div class="review-summary-card" aria-label="Selected booking summary">
+            <div class="rsc-grid">
+              <div class="rsc-item">
+                <span class="rsc-lbl">Date</span>
+                <strong>${esc(formatHumanDate(m.date))}</strong>
+              </div>
+              <div class="rsc-item">
+                <span class="rsc-lbl">Pitch / Court</span>
+                <strong>${esc(activeCourt?.name || "Main Pitch")}</strong>
+              </div>
+              <div class="rsc-item">
+                <span class="rsc-lbl">Time Slot</span>
+                <strong>${esc(bookedRangeLabel)}</strong>
+              </div>
+              <div class="rsc-item">
+                <span class="rsc-lbl">Duration</span>
+                <strong>${esc(durationLabel)} (${m.durationMins} min)</strong>
+              </div>
+            </div>
+            <div class="rsc-refund ${refundInfo.isPastCutoff ? "is-late" : ""}">
+              <span class="rsc-refund-badge">${esc(t("refund_deadline_label"))}</span>
+              <span>${esc(refundInfo.summary)}</span>
+            </div>
+          </div>
+
           <div class="booking-options-grid">
             <div class="opt-card">
-              <span class="opt-label">Duration (${esc(bookedRangeLabel)})</span>
+              <span class="opt-label">Adjust Duration (${esc(bookedRangeLabel)})</span>
               <div class="segmented-group segmented-group-3" style="min-height:44px">
                 <button type="button" class="seg-btn ${m.durationMins === 60 ? "active" : ""}" onclick="setModalDuration(60)">1 hr · ₹${m.selectedSlot.price}</button>
                 <button type="button" class="seg-btn ${m.durationMins === 90 ? "active" : ""}" ${can90 ? `onclick="setModalDuration(90)"` : "disabled title='Next 30 mins unavailable'"}>1.5 hrs ${can90 ? `· ₹${m.selectedSlot.price_90min}` : "(N/A)"}</button>
@@ -2734,20 +2843,20 @@ async function refreshVenueModalSlots(skipFetch = false) {
           }
 
           <div class="price-breakdown-card">
-            <div class="pb-row"><span>Turf Slot (${m.durationMins} min · ${m.selectedSlot.is_peak ? "Peak rate" : "Standard rate"})</span><strong>₹${slotBasePrice}</strong></div>
-            <div class="pb-row"><span>Platform Booking Fee</span><strong style="color:${convFee === 0 ? "var(--emerald)" : "inherit"}">${convFee === 0 ? "₹0 (Free)" : `₹${convFee}`}</strong></div>
+            <div class="pb-row"><span>Turf Slot (${esc(durationLabel)} · ${m.selectedSlot.is_peak ? "Peak rate" : "Standard rate"})</span><strong>₹${slotBasePrice}</strong></div>
+            <div class="pb-row"><span>Platform &amp; Convenience Fee</span><strong style="color:${convFee === 0 ? "var(--emerald)" : "inherit"}">${convFee === 0 ? "₹0 (Free)" : `₹${convFee}`}</strong></div>
             <div class="pb-row"><span>Taxes &amp; GST</span><strong style="color:var(--emerald)">Included (₹0 extra)</strong></div>
-            ${dueAtVenue > 0 ? `<div class="pb-row"><span>Due at Turf Counter</span><strong>₹${dueAtVenue}</strong></div>` : ""}
+            ${dueAtVenue > 0 ? `<div class="pb-row"><span>Balance Due at Turf Counter</span><strong>₹${dueAtVenue}</strong></div>` : ""}
             <div class="pb-row pb-total"><span>${isPayAtVenue ? "Payable Online Now" : "Total Payable Now"}</span><strong>₹${totalPayNow}</strong></div>
           </div>
 
           <div class="policy-box" style="margin:0">
-            <strong>Plain Cancellation Policy:</strong> ${esc(v.cancellation_policy)}.
+            <strong>Venue Cancellation Terms:</strong> ${esc(v.cancellation_policy)}.
           </div>
 
           ${guestOtpGateHtml}
 
-          <div class="section-label" style="margin-bottom:4px">5. Payment Method</div>
+          <div class="section-label" style="margin-bottom:4px">5. Payment Method <span class="muted" style="font-weight:600;text-transform:none">(🔒 Secured by Razorpay)</span></div>
           <div class="payment-tabs">
             ${payMethods
               .map((pm) => `<button type="button" class="pay-tab ${m.paymentMethod === pm ? "active" : ""}" onclick="setPayMethod('${esc(pm)}')">${esc(pm)}</button>`)
@@ -2772,6 +2881,14 @@ async function refreshVenueModalSlots(skipFetch = false) {
                  </div>`
               : ""
           }
+          ${
+            !isPayAtVenue && !isDirectUpi
+              ? `<div class="rzp-trust-bar">
+                   <span>🔒 <strong>${esc(t("pay_razorpay_cta"))}</strong> · UPI, Cards &amp; Netbanking · Instant QR Pass</span>
+                   <button type="button" class="btn btn-primary rzp-inline-cta" onclick="submitVenueBooking()">${esc(t("pay_razorpay_cta"))} (₹${totalPayNow})</button>
+                 </div>`
+              : ""
+          }
         </div>
       `;
 
@@ -2779,7 +2896,7 @@ async function refreshVenueModalSlots(skipFetch = false) {
         ? "Reserve Slot (Pay at Venue) →"
         : isDirectUpi
         ? `Confirm & Send Pass (₹${totalPayNow}) →`
-        : `Pay ₹${totalPayNow} via ${esc(m.paymentMethod.split(" ")[0])}`;
+        : `${esc(t("pay_razorpay_cta"))} · ₹${totalPayNow}`;
 
       stickyBarHtml = `
         <div class="modal-sticky-bar">
@@ -2827,7 +2944,11 @@ async function refreshVenueModalSlots(skipFetch = false) {
         <span class="swipe-hint" data-i18n="swipe_hint">${esc(t("swipe_hint"))}</span>
       </div>
       <div class="date-strip-wrap" style="margin-bottom:10px">
-        <div class="date-strip" style="padding:2px 1px">${datePillsHtml}</div>
+        <div class="date-strip-scroller">
+          <button type="button" class="strip-chevron-btn" data-strip-scroll="-1" aria-label="Scroll dates left" onclick="scrollDateStrip(this, -1)">‹</button>
+          <div class="date-strip" style="padding:2px 1px" onscroll="updateStripChevronState(this)">${datePillsHtml}</div>
+          <button type="button" class="strip-chevron-btn" data-strip-scroll="1" aria-label="Scroll dates right" onclick="scrollDateStrip(this, 1)">›</button>
+        </div>
         <div class="calendar-anchor">
           <button type="button" class="custom-date-btn modal-cal-trigger" aria-label="Open full month calendar" onclick="event.stopPropagation(); toggleCalendarPopover('modal', this)" title="Open full month calendar">
             <span>📅</span>
@@ -2922,6 +3043,12 @@ async function refreshVenueModalSlots(skipFetch = false) {
         <div class="msv-top">
           <strong>${esc(v.name)}</strong>
           <span class="rating-pill" style="padding:2px 8px;font-size:0.71rem">★ ${esc(v.rating)} (${esc(v.reviews_count)})</span>
+          <span class="verified-badge-wrap verified-badge-modal">
+            <button type="button" class="verified-pill-btn" aria-expanded="false" aria-describedby="modal-verified-tip" onclick="toggleVerifiedTooltip(this, event)">
+              ✓ ${esc(t("verified_badge"))} <span class="v-info-i" aria-hidden="true">ⓘ</span>
+            </button>
+            <span class="pp-tooltip pp-tooltip-modal" id="modal-verified-tip" role="tooltip">${esc(t("verified_tooltip"))}</span>
+          </span>
         </div>
         <div class="msv-sub">${esc(v.area)}, ${esc(v.city)} · ${esc(formatHumanDate(m.date))} · ${esc(activeCourt?.name || "")} · <span class="msv-slot">${esc(selectedRangeShort)}</span></div>
       </div>
@@ -2960,6 +3087,10 @@ async function refreshVenueModalSlots(skipFetch = false) {
     </div>
     ${m.activeTab === "book" ? stickyBarHtml : ""}
   `);
+  requestAnimationFrame(() => {
+    const modalStrip = document.querySelector("#modal-step-1 .date-strip");
+    if (modalStrip) updateStripChevronState(modalStrip);
+  });
   if (m.holdExpiresAt && m.payState === "ready") startHoldCountdown();
 }
 
@@ -3382,7 +3513,113 @@ window.openReceiptModal = (bookingId) => {
   `);
 };
 
+window.openSupportModal = (prefillTopic = "") => {
+  const userName = state.user?.name || "";
+  const userPhone = state.user?.phone || "";
+  const waHref = `https://wa.me/919826077100?text=${encodeURIComponent(
+    `Hi PlayPass Support, I need help with${prefillTopic ? ` (${prefillTopic})` : " my booking / account"}.`
+  )}`;
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">PLAYPASS HELP &amp; GRIEVANCE DESK</div>
+      <h2 style="margin:0 0 8px">${esc(t("support_title"))}</h2>
+      <div class="support-sla-banner">
+        <strong>⚡ Expected response time:</strong> ${esc(t("support_sla"))}
+      </div>
+
+      <div class="support-channels-grid">
+        <a class="support-channel-card is-whatsapp" href="${waHref}" target="_blank" rel="noopener">
+          <span class="sc-title">💬 WhatsApp Live Help</span>
+          <span class="sc-meta">+91 98260 77100 · Fastest (&lt;15 min)</span>
+        </a>
+        <a class="support-channel-card" href="tel:+919826077100">
+          <span class="sc-title">📞 Call Player Helpline</span>
+          <span class="sc-meta">+91 98260 77100 · 6 AM – 11:30 PM IST</span>
+        </a>
+        <a class="support-channel-card" href="mailto:support@playpass.in?subject=PlayPass%20Support%20Request">
+          <span class="sc-title">✉️ Email Support</span>
+          <span class="sc-meta">support@playpass.in · Reply &lt;4 hrs</span>
+        </a>
+      </div>
+
+      <form class="split-box" id="support-help-form" onsubmit="submitSupportForm(event)">
+        <div class="section-label" style="margin:0">Send a Quick Support Request</div>
+        <div class="form-row">
+          <label>Your Name
+            <input type="text" id="sup-name" value="${esc(userName)}" placeholder="Full name" required />
+          </label>
+          <label>Mobile or Email
+            <input type="text" id="sup-contact" value="${esc(userPhone)}" placeholder="98260XXXXX or email" required />
+          </label>
+        </div>
+        <div class="form-row">
+          <label>Topic
+            <select id="sup-topic">
+              <option value="Booking / QR Pass Issue">Booking / QR Pass Issue</option>
+              <option value="Payment / Razorpay Refund">Payment / Razorpay Refund</option>
+              <option value="Rain Reschedule / Slot Problem">Rain Reschedule / Slot Problem</option>
+              <option value="List Turf / Host Event Onboarding">List Turf / Host Event Onboarding</option>
+              <option value="Other">Other</option>
+            </select>
+          </label>
+          <label>Booking Code (Optional)
+            <input type="text" id="sup-code" placeholder="e.g. PP-4821" />
+          </label>
+        </div>
+        <label>How can we help?
+          <textarea id="sup-message" rows="3" placeholder="Tell us your venue/event date and issue so we can resolve it fast..." required></textarea>
+        </label>
+        <div id="support-form-result" class="hidden"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+          <button type="submit" class="btn btn-primary" id="btn-submit-support">Send Support Request →</button>
+        </div>
+      </form>
+    </div>
+  `);
+  if (prefillTopic) {
+    const sel = document.getElementById("sup-topic");
+    if (sel) sel.value = prefillTopic;
+  }
+};
+
+window.submitSupportForm = async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("btn-submit-support");
+  const out = document.getElementById("support-form-result");
+  const name = document.getElementById("sup-name")?.value.trim();
+  const contact = document.getElementById("sup-contact")?.value.trim();
+  const topic = document.getElementById("sup-topic")?.value || "Other";
+  const booking_code = document.getElementById("sup-code")?.value.trim() || "";
+  const message = document.getElementById("sup-message")?.value.trim();
+  if (!name || !contact || !message) {
+    showToast("Please complete your name, contact details, and message.");
+    return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api("/api/support", {
+      method: "POST",
+      body: JSON.stringify({ name, contact, topic, booking_code, message }),
+    });
+    if (out) {
+      out.className = "confirm-screen";
+      out.innerHTML = `<strong>✓ Request Received — Ticket ${esc(res.ticket_code)}</strong><div class="sm" style="margin-top:4px">Expected response: ${esc(res.expected_response)}. Need urgent pitch-side help? <a href="tel:+919826077100" style="color:var(--emerald-ink);font-weight:700">Call +91 98260 77100</a>.</div>`;
+      out.classList.remove("hidden");
+    }
+    document.getElementById("sup-message").value = "";
+    showToast(`Support ticket ${res.ticket_code} submitted!`);
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
 window.openPolicyModal = (kind = "refund") => {
+  if (kind === "contact") {
+    openSupportModal();
+    return;
+  }
   const docs = {
     refund: {
       kicker: "RAZORPAY KYC · REFUND & CANCELLATION",
@@ -5207,6 +5444,12 @@ function initEventListeners() {
 
   document.addEventListener("click", (e) => {
     if (!e.target.isConnected) return;
+    if (!e.target.closest(".verified-badge-wrap")) {
+      document.querySelectorAll(".verified-badge-wrap.is-open").forEach((el) => {
+        el.classList.remove("is-open");
+        el.querySelector("button")?.setAttribute("aria-expanded", "false");
+      });
+    }
     if (
       !e.target.closest("#global-calendar-popover") &&
       !e.target.closest("#btn-open-calendar") &&
@@ -5221,6 +5464,7 @@ function initEventListeners() {
     if (pop && !pop.classList.contains("hidden") && state.calAnchorEl && state.calAnchorEl.isConnected) {
       positionCalendarPopover(pop, state.calAnchorEl);
     }
+    document.querySelectorAll(".date-cards-strip, .date-strip").forEach(updateStripChevronState);
     if (mapState.instance && state.viewMode === "map") {
       mapState.instance.invalidateSize();
     }
@@ -5228,6 +5472,12 @@ function initEventListeners() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    const openTip = document.querySelector(".verified-badge-wrap.is-open");
+    if (openTip) {
+      openTip.classList.remove("is-open");
+      openTip.querySelector("button")?.setAttribute("aria-expanded", "false");
+      return;
+    }
     const pop = document.getElementById("global-calendar-popover");
     if (pop && !pop.classList.contains("hidden")) {
       closeCalendarPopover();

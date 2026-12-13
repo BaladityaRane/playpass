@@ -530,6 +530,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 self._venue_ask_owner(conn, int(m_ask.group(1)), data)
                 return
 
+            if path == "/api/support":
+                self._submit_support_ticket(conn, data)
+                return
+
             # Owner endpoints
             if path == "/api/owner/venues":
                 self._owner_add_venue(conn, data)
@@ -1997,6 +2001,55 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self._send_json(
             HTTPStatus.CREATED,
             {"sent": True, "owner_name": v["owner_name"], "owner_phone": v["owner_phone"]},
+        )
+
+    def _submit_support_ticket(self, conn, data: dict) -> None:
+        name = str(data.get("name") or "").strip()[:80]
+        contact = str(data.get("contact") or "").strip()[:120]
+        topic = str(data.get("topic") or "General").strip()[:80]
+        booking_code = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("booking_code") or "").strip())[:32]
+        message = str(data.get("message") or "").strip()[:1000]
+        if not name or not contact or not message:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Please enter your name, phone/email, and a short message.")
+            return
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS support_tickets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ticket_code TEXT NOT NULL,
+                name TEXT NOT NULL,
+                contact TEXT NOT NULL,
+                topic TEXT NOT NULL,
+                booking_code TEXT,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        ticket_code = f"PP-SUP-{random.randint(1000, 9999)}"
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        conn.execute(
+            """
+            INSERT INTO support_tickets (ticket_code, name, contact, topic, booking_code, message, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (ticket_code, name, contact, topic, booking_code, message, now_iso),
+        )
+        log_notification(
+            conn,
+            "admin",
+            contact,
+            "Help Desk",
+            f"Support Ticket {ticket_code} · {topic}",
+            f"{name} ({contact}){f' [{booking_code}]' if booking_code else ''}: {message}",
+        )
+        conn.commit()
+        self._send_json(
+            HTTPStatus.CREATED,
+            {
+                "ticket_code": ticket_code,
+                "expected_response": "Under 15 mins on WhatsApp/Phone (6 AM – 11:30 PM) · under 4 hours by Email",
+            },
         )
 
     def _owner_update_pricing(self, conn, data: dict) -> None:

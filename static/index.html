@@ -105,10 +105,20 @@
             </div>
 
             <div class="hero-metrics">
-              <button type="button" class="metric-pill" data-jump-tab="venues">
-                <strong id="stat-venues">0</strong>
-                <span data-i18n="verified_turfs">Verified Turfs &amp; Courts</span>
-              </button>
+              <div class="metric-pill-group">
+                <button type="button" class="metric-pill" data-jump-tab="venues">
+                  <strong id="stat-venues">0</strong>
+                  <span data-i18n="verified_turfs">Verified Turfs &amp; Courts</span>
+                </button>
+                <div class="verified-badge-wrap">
+                  <button type="button" class="verified-info-btn" aria-label="What PlayPass Verified means" aria-describedby="hero-verified-tip" onclick="toggleVerifiedTooltip(this, event)">
+                    <span aria-hidden="true">ⓘ</span>
+                  </button>
+                  <div class="pp-tooltip" id="hero-verified-tip" role="tooltip" data-i18n="verified_tooltip">
+                    PlayPass Verified: On-site inspection for floodlights, surface quality, clean washrooms, QR check-in desk, and Razorpay refund protection.
+                  </div>
+                </div>
+              </div>
               <button type="button" class="metric-pill metric-coral" data-jump-tab="events">
                 <strong id="stat-events">0</strong>
                 <span data-i18n="runs_cups">Runs &amp; Competitions</span>
@@ -155,6 +165,7 @@
             <button class="cat-pill" data-cat="Run Club" data-i18n="ev_runclub">Run Clubs</button>
             <button class="cat-pill" data-cat="Football" data-i18n="ev_football">Football Cups</button>
             <button class="cat-pill" data-cat="Racket" data-i18n="ev_racket">Pickleball &amp; Padel</button>
+            <button type="button" class="clear-filters-pill hidden" id="btn-clear-events-bar" data-i18n="reset_filters" onclick="document.getElementById('btn-reset-filters').click()">Clear filters</button>
           </div>
         </div>
 
@@ -163,10 +174,14 @@
             <div class="schedule-block">
               <div class="studio-label-row">
                 <div class="studio-label" style="margin-bottom:0" data-i18n="select_date">PLAY DATE</div>
-                <span class="swipe-hint" data-i18n="swipe_hint">Swipe →</span>
+                <span class="swipe-hint" data-i18n="swipe_hint">‹ Scroll ›</span>
               </div>
               <div class="date-strip-wrap">
-                <div class="date-cards-strip" id="discover-date-strip"></div>
+                <div class="date-strip-scroller">
+                  <button type="button" class="strip-chevron-btn" data-strip-scroll="-1" aria-label="Scroll dates left" onclick="scrollDateStrip(this, -1)">‹</button>
+                  <div class="date-cards-strip" id="discover-date-strip" onscroll="updateStripChevronState(this)"></div>
+                  <button type="button" class="strip-chevron-btn" data-strip-scroll="1" aria-label="Scroll dates right" onclick="scrollDateStrip(this, 1)">›</button>
+                </div>
                 <div class="calendar-anchor">
                   <button type="button" class="custom-date-btn" id="btn-open-calendar" title="Choose any date in the month" aria-label="Choose date from monthly calendar">
                     <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -213,9 +228,11 @@
 
         <div class="sort-bar" id="sort-bar">
           <div class="sort-bar-left">
-            <div class="results-summary" id="results-summary">Showing turfs in Indore</div>
+            <div class="results-summary-wrap">
+              <div class="results-summary" id="results-summary">Showing turfs in Indore</div>
+              <button type="button" class="clear-filters-pill hidden" id="btn-mobile-clear-inline" data-i18n="reset_filters">Clear filters</button>
+            </div>
             <div class="mobile-bar-actions">
-              <button type="button" class="mobile-clear-inline hidden" id="btn-mobile-clear-inline" data-i18n="reset_filters">Clear filters</button>
               <button type="button" class="mobile-filters-trigger" id="btn-mobile-filters" aria-expanded="false" aria-controls="advanced-filters-sheet sort-pills">
                 <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
