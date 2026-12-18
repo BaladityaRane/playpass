@@ -1003,10 +1003,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         sig = self.headers.get("X-Razorpay-Signature", "")
         raw_body = getattr(self, "_last_raw_body", b"")
         wh_secret = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
-        if razorpay_enabled() and not wh_secret:
+        if not wh_secret:
             self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, "RAZORPAY_WEBHOOK_SECRET not configured.")
             return
-        if wh_secret and not verify_webhook_signature(raw_body, sig):
+        if not verify_webhook_signature(raw_body, sig):
             self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid webhook signature")
             return
         event_name = str(data.get("event") or "payment.captured")
@@ -1015,10 +1015,13 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if event_name == "payment.captured" and pay_entity:
             p_id = str(pay_entity.get("id") or "").strip()
             o_id = str(pay_entity.get("order_id") or "").strip()
-            if o_id or p_id:
+            p_amt = int(pay_entity.get("amount") or 0)
+            p_cur = str(pay_entity.get("currency") or "").strip().upper()
+            p_status = str(pay_entity.get("status") or "").strip().lower()
+            if (o_id or p_id) and p_cur == "INR" and p_status == "captured":
                 conn.execute(
-                    "UPDATE bookings SET payment_status = 'paid', status = CASE WHEN status = 'pending_owner' THEN 'confirmed' ELSE status END WHERE gateway_order_id = ? OR payment_ref = ?",
-                    (o_id, p_id),
+                    "UPDATE bookings SET payment_status = 'paid', status = CASE WHEN status = 'pending_owner' THEN 'confirmed' ELSE status END WHERE (gateway_order_id = ? OR payment_ref = ?) AND total_amount * 100 = ?",
+                    (o_id, p_id, p_amt),
                 )
         elif event_name in ("refund.processed", "refund.failed") and ref_entity:
             p_id = str(ref_entity.get("payment_id") or "").strip()
