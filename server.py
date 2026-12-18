@@ -18,16 +18,24 @@ from urllib.parse import parse_qs, urlparse
 
 from db import PEAK_SLOTS, SPORT_IMAGES, TIME_SLOTS, get_connection, init_db
 from integrations import (
+    check_rate_limit,
+    create_guest_pass_token,
     create_razorpay_order,
     create_session_token,
+    fetch_razorpay_payment,
     get_convenience_fee,
     get_gateway_fee_pct,
     get_payment_mode,
     get_public_config,
+    https_configured,
     razorpay_enabled,
+    razorpay_is_live_mode,
+    refund_razorpay_payment,
     send_sms_otp,
     send_whatsapp_message,
     sms_enabled,
+    verify_google_id_token,
+    verify_guest_pass_token,
     verify_razorpay_signature,
     verify_session_token,
     verify_webhook_signature,
@@ -259,17 +267,64 @@ class PlayPassHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args) -> None:
         print(f"[{self.log_date_time_string()}] {format % args}")
 
+    def _is_https_request(self) -> bool:
+        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+        return proto == "https" or https_configured()
+
+    def _client_ip(self) -> str:
+        fwd = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        return fwd or (self.client_address[0] if self.client_address else "unknown")
+
+    def _send_security_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Permissions-Policy", "camera=(self), geolocation=(self), microphone=()")
+        if self._is_https_request():
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+
     def _send_json(self, status: int, payload, extra_headers=None) -> None:
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self._send_security_headers()
         if extra_headers:
             for hk, hv in extra_headers:
                 self.send_header(hk, hv)
         self.end_headers()
         self.wfile.write(body)
+
+    def _extract_guest_booking_codes(self, query: dict = None) -> set:
+        raw_hdr = (self.headers.get("X-Guest-Tokens") or "").strip()
+        raw_q = ",".join((query or {}).get("guest_tokens") or [])
+        combined = f"{raw_hdr},{raw_q}"
+        codes = set()
+        for tok in combined.split(","):
+            tok = tok.strip()
+            if not tok:
+                continue
+            bc = verify_guest_pass_token(tok)
+            if bc:
+                codes.add(bc)
+        return codes
+
+    def _user_can_access_booking(self, conn, booking_row, query: dict = None) -> bool:
+        if not booking_row:
+            return False
+        user = self._extract_session_user(conn)
+        if user:
+            if user.get("role") == "admin":
+                return True
+            if booking_row["user_id"] and booking_row["user_id"] == user.get("id"):
+                return True
+            u_phone = re.sub(r"\D", "", str(user.get("phone") or ""))[-10:]
+            b_phone = re.sub(r"\D", "", str(booking_row["customer_phone"] or ""))[-10:]
+            if u_phone and b_phone and u_phone == b_phone:
+                return True
+        guest_codes = self._extract_guest_booking_codes(query)
+        return str(booking_row["booking_code"] or "").upper() in guest_codes
 
     def _resolve_user_role(self, conn, phone: str) -> str:
         clean_phone = re.sub(r"\D", "", str(phone or ""))[-10:]
@@ -356,6 +411,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if length <= 0:
             self._last_raw_body = b""
             return {}
+        if length > 1_048_576:
+            raise ValueError("Payload too large")
         raw = self.rfile.read(length)
         self._last_raw_body = raw
         return json.loads(raw.decode("utf-8"))
@@ -377,6 +434,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             return
         try:
             data = self._read_json_body()
+        except ValueError as exc:
+            status = HTTPStatus.REQUEST_ENTITY_TOO_LARGE if "large" in str(exc) else HTTPStatus.BAD_REQUEST
+            self._send_error_json(status, str(exc))
+            return
         except Exception:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Invalid JSON payload")
             return
@@ -410,6 +471,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(content)))
+        self._send_security_headers()
         self.end_headers()
         self.wfile.write(content)
 
@@ -483,10 +545,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 self._auth_google(conn, data)
                 return
             if path == "/api/auth/logout":
+                sec_flag = "; Secure" if self._is_https_request() else ""
                 self._send_json(
                     HTTPStatus.OK,
                     {"logged_out": True},
-                    extra_headers=[("Set-Cookie", "pp_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0")],
+                    extra_headers=[("Set-Cookie", f"pp_session=; HttpOnly; SameSite=Lax{sec_flag}; Path=/; Max-Age=0")],
                 )
                 return
             if path == "/api/payments/create-order":
@@ -603,7 +666,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
     def _issue_session_response(self, user_row) -> None:
         user_dict = dict(user_row)
         token = create_session_token(user_dict)
-        cookie = f"pp_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={86400 * 14}"
+        sec_flag = "; Secure" if self._is_https_request() else ""
+        cookie = f"pp_session={token}; HttpOnly; SameSite=Lax{sec_flag}; Path=/; Max-Age={86400 * 14}"
         self._send_json(
             HTTPStatus.OK,
             {"user": user_dict, "session_token": token},
@@ -611,9 +675,13 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         )
 
     def _auth_send_otp(self, conn, data: dict) -> None:
+        ip = self._client_ip()
         phone = re.sub(r"\D", "", str(data.get("phone") or ""))[-10:]
         if len(phone) != 10:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Enter a valid 10-digit mobile number.")
+            return
+        if not check_rate_limit("otp_send_ip", ip, 20, 600) or not check_rate_limit("otp_send_phone", phone, 5, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many OTP requests. Please wait a few minutes and try again.")
             return
         role = self._resolve_user_role(conn, phone)
         existing = conn.execute("SELECT name FROM users WHERE phone = ?", (phone,)).fetchone()
@@ -639,6 +707,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             "INSERT OR REPLACE INTO otp_codes (phone, code, created_at) VALUES (?, ?, ?)",
             (phone, code, now_iso),
         )
+        conn.commit()
         delivered_live, sms_note = send_sms_otp(phone, code)
         log_notification(
             conn,
@@ -646,8 +715,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             phone,
             "SMS",
             "PlayPass Login OTP",
-            f"Verification OTP dispatched ({sms_note})." if delivered_live else f"Your PlayPass verification OTP is {code}. Valid for 10 minutes.",
+            f"Verification OTP dispatched ({sms_note})." if delivered_live else "OTP generated (Quick Verify mode).",
         )
+        conn.commit()
         payload = {
             "sent": True,
             "phone": phone,
@@ -657,18 +727,29 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             "live_sms": delivered_live,
             "delivery_note": sms_note,
         }
-        if not delivered_live:
+        if not delivered_live and not razorpay_is_live_mode():
             payload["demo_otp"] = code
         self._send_json(HTTPStatus.OK, payload)
 
     def _auth_verify_otp(self, conn, data: dict) -> None:
+        ip = self._client_ip()
         phone = re.sub(r"\D", "", str(data.get("phone") or ""))[-10:]
         code = str(data.get("passcode") or data.get("code") or "").strip()
         name = str(data.get("name") or "").strip()
+        if len(phone) != 10:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Enter a valid 10-digit mobile number.")
+            return
+        if not check_rate_limit("otp_verify_ip", ip, 15, 600) or not check_rate_limit("otp_verify_phone", phone, 6, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many verification attempts. Please wait 10 minutes.")
+            return
         role = self._resolve_user_role(conn, phone)
 
         if role == "admin":
-            expected_admin = os.environ.get("ADMIN_PASSCODE", "Baladitya@2026").strip()
+            env_admin = os.environ.get("ADMIN_PASSCODE", "").strip()
+            if razorpay_is_live_mode() and not env_admin:
+                self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, "ADMIN_PASSCODE must be configured on the server in Live mode.")
+                return
+            expected_admin = env_admin or "Baladitya@2026"
             if not code or not hmac.compare_digest(code, expected_admin):
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid Admin Passcode.")
                 return
@@ -691,8 +772,20 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid Event Organizer PIN. Contact PlayPass Admin for your 6-digit PIN.")
                 return
         else:
-            row = conn.execute("SELECT code FROM otp_codes WHERE phone = ?", (phone,)).fetchone()
-            if not row or row["code"] != code:
+            row = conn.execute("SELECT code, created_at FROM otp_codes WHERE phone = ?", (phone,)).fetchone()
+            if not row:
+                self._send_error_json(HTTPStatus.UNAUTHORIZED, "Verification code missing or expired. Request a new OTP.")
+                return
+            try:
+                created_dt = datetime.fromisoformat(row["created_at"])
+                if (datetime.now() - created_dt).total_seconds() > 600:
+                    conn.execute("DELETE FROM otp_codes WHERE phone = ?", (phone,))
+                    conn.commit()
+                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "Verification code expired. Please request a fresh OTP.")
+                    return
+            except Exception:
+                pass
+            if not code or not hmac.compare_digest(str(row["code"]), code):
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid verification code.")
                 return
 
@@ -714,28 +807,129 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             user = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
 
         conn.execute("DELETE FROM otp_codes WHERE phone = ?", (phone,))
+        conn.commit()
         self._issue_session_response(user)
 
     def _auth_google(self, conn, data: dict) -> None:
-        name = str(data.get("name") or "Aarav Verma").strip()
-        phone = re.sub(r"\D", "", str(data.get("phone") or "9826099001"))[-10:]
-        user = conn.execute("SELECT * FROM users WHERE phone = ?", (phone,)).fetchone()
+        id_token = str(data.get("id_token") or data.get("credential") or "").strip()
+        if not os.environ.get("GOOGLE_CLIENT_ID", "").strip():
+            self._send_error_json(
+                HTTPStatus.NOT_IMPLEMENTED,
+                "Google Sign-In is disabled until GOOGLE_CLIENT_ID is configured. Please sign in with mobile OTP.",
+            )
+            return
+        info = verify_google_id_token(id_token)
+        if not info:
+            self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid or unverified Google ID token.")
+            return
+        email = str(info.get("email") or "").strip().lower()
+        name = str(info.get("name") or email.split("@")[0] or "Player").strip()[:80]
+        # Never match existing staff/owner phone accounts blindly; bind cleanly by Google subject/email pseudo-id if no phone
+        g_key = f"g_{hash(email) & 0xFFFFFFFF:08x}"[:15]
+        user = conn.execute("SELECT * FROM users WHERE phone = ?", (g_key,)).fetchone()
         now_iso = datetime.now().isoformat(timespec="seconds")
         if not user:
             cur = conn.execute(
                 "INSERT INTO users (phone, name, auth_provider, role, created_at) VALUES (?, ?, 'google', 'player', ?)",
-                (phone, name, now_iso),
+                (g_key, name, now_iso),
             )
             user = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
+        conn.commit()
         self._issue_session_response(user)
 
-    # ---------- LIVE RAZORPAY PAYMENTS & WEBHOOK ----------
+    # ---------- SERVER-SIDE BOOKING QUOTE + RAZORPAY PAYMENTS ----------
+    def _compute_booking_quote(self, conn, data: dict) -> dict:
+        """Authoritatively compute booking pricing on the server from DB state (never trust client amounts)."""
+        kind = str(data.get("kind") or "venue").strip()
+        payment_method = str(data.get("payment_method") or "GPay (UPI Intent)").strip()
+        is_pay_at_venue = "Pay at Venue" in payment_method
+        is_direct_upi = "Direct UPI" in payment_method
+        rzp_live = razorpay_enabled()
+        rzp_active = rzp_live or get_payment_mode() == "razorpay_sandbox"
+        conv_fee = get_convenience_fee() if (rzp_active and not is_pay_at_venue and not is_direct_upi) else 0
+
+        if kind == "venue":
+            venue_id = int(data["venue_id"])
+            court_id = int(data["court_id"])
+            booking_date = str(data["booking_date"])
+            raw_slot_time = str(data["slot_time"])
+            duration_mins = normalize_duration_mins(data.get("duration_mins"), data.get("duration_hours"))
+            pay_mode = "advance" if data.get("pay_mode") == "advance" else "full"
+            venue = conn.execute("SELECT * FROM venues WHERE id = ? AND approval_status = 'approved'", (venue_id,)).fetchone()
+            court = conn.execute("SELECT * FROM courts WHERE id = ? AND venue_id = ?", (court_id, venue_id)).fetchone()
+            if not venue or not court:
+                raise ValueError("Approved venue or court not found.")
+            req_start, _ = parse_slot_range(raw_slot_time)
+            close_min = parse_close_hour(venue["open_hours"]) * 60
+            if req_start + duration_mins > close_min:
+                raise ValueError(f"{duration_mins}-minute booking extends past closing hours.")
+            slot_amount = compute_range_price(
+                venue["price_per_hour"], venue["peak_price_per_hour"], court["price_modifier"], req_start, duration_mins
+            )
+            if is_pay_at_venue:
+                return {"slot_amount": slot_amount, "total_amount": 0, "due_at_venue": slot_amount, "convenience_fee": 0}
+            if is_direct_upi:
+                paid_slot = int(round(slot_amount * 0.25 / 10.0) * 10) if pay_mode == "advance" else slot_amount
+                return {"slot_amount": slot_amount, "total_amount": paid_slot, "due_at_venue": slot_amount - paid_slot, "convenience_fee": 0}
+            paid_slot = int(round(slot_amount * 0.25 / 10.0) * 10) if pay_mode == "advance" else slot_amount
+            return {
+                "slot_amount": slot_amount,
+                "total_amount": paid_slot + conv_fee,
+                "due_at_venue": slot_amount - paid_slot,
+                "convenience_fee": conv_fee,
+            }
+        elif kind == "event":
+            event_id = int(data["event_id"])
+            tickets = max(1, int(data.get("spots_booked") or 1))
+            ev = conn.execute("SELECT * FROM events WHERE id = ? AND COALESCE(approval_status, 'approved') = 'approved'", (event_id,)).fetchone()
+            if not ev:
+                raise ValueError("Approved event not found.")
+            cat_id = data.get("category_id")
+            cat_row = (
+                conn.execute("SELECT * FROM event_categories WHERE id = ? AND event_id = ?", (int(cat_id), event_id)).fetchone()
+                if cat_id
+                else conn.execute("SELECT * FROM event_categories WHERE event_id = ? ORDER BY id ASC LIMIT 1", (event_id,)).fetchone()
+            )
+            unit_price = cat_row["price"] if cat_row else ev["price"]
+            slot_amount = unit_price * tickets
+            roster_count = max(1, int(data.get("roster_count") or tickets))
+            split_mode = str(data.get("split_mode") or "captain_pays").strip()
+            if ev["category"] == "Competition" and split_mode == "split_per_player" and roster_count > 1:
+                paid_now_slot = int(round((slot_amount / roster_count) / 10.0) * 10)
+            else:
+                paid_now_slot = slot_amount
+            if is_pay_at_venue:
+                return {"slot_amount": slot_amount, "total_amount": 0, "due_at_venue": slot_amount, "convenience_fee": 0}
+            return {
+                "slot_amount": slot_amount,
+                "total_amount": paid_now_slot + conv_fee,
+                "due_at_venue": max(0, slot_amount - paid_now_slot),
+                "convenience_fee": conv_fee,
+            }
+        raise ValueError("Unsupported booking kind")
+
     def _payments_create_order(self, conn, data: dict) -> None:
-        amount_inr = max(1, int(data.get("amount_inr") or 1))
+        if not check_rate_limit("create_order", self._client_ip(), 25, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many payment attempts. Please wait a minute.")
+            return
+        booking_data = data.get("booking") if isinstance(data.get("booking"), dict) else None
+        if booking_data:
+            try:
+                quote = self._compute_booking_quote(conn, booking_data)
+                amount_inr = quote["total_amount"]
+            except (KeyError, ValueError) as exc:
+                self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+                return
+        elif razorpay_enabled():
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Booking details are required to create a verified Razorpay order.")
+            return
+        else:
+            amount_inr = max(0, int(data.get("amount_inr") or 0))
+
         receipt = str(data.get("receipt") or f"pp_{random.randint(100000, 999999)}")
         notes = data.get("notes") if isinstance(data.get("notes"), dict) else {}
 
-        if not razorpay_enabled():
+        if not razorpay_enabled() or amount_inr <= 0:
             self._send_json(
                 HTTPStatus.OK,
                 {
@@ -759,29 +953,80 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 },
             )
         except Exception as exc:
-            self._send_error_json(HTTPStatus.BAD_GATEWAY, f"Payment gateway unavailable: {exc}")
+            print(f"[Razorpay create-order error] {exc}")
+            self._send_error_json(HTTPStatus.BAD_GATEWAY, "Payment gateway unavailable right now. Please retry.")
 
     def _payments_verify_and_book(self, conn, data: dict) -> None:
+        if not check_rate_limit("verify_pay", self._client_ip(), 25, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many payment verification attempts.")
+            return
         order_id = str(data.get("razorpay_order_id") or "").strip()
         payment_id = str(data.get("razorpay_payment_id") or "").strip()
         signature = str(data.get("razorpay_signature") or "").strip()
-        if razorpay_enabled() and not verify_razorpay_signature(order_id, payment_id, signature):
-            self._send_error_json(HTTPStatus.UNAUTHORIZED, "Razorpay payment signature verification failed.")
-            return
         booking_payload = data.get("booking") if isinstance(data.get("booking"), dict) else dict(data)
+
+        if razorpay_enabled():
+            if not verify_razorpay_signature(order_id, payment_id, signature):
+                self._send_error_json(HTTPStatus.UNAUTHORIZED, "Razorpay payment signature verification failed.")
+                return
+            dup = conn.execute(
+                "SELECT id FROM bookings WHERE payment_ref = ? OR (gateway_order_id = ? AND gateway_order_id != '')",
+                (payment_id, order_id),
+            ).fetchone()
+            if dup:
+                self._send_error_json(HTTPStatus.CONFLICT, "This payment has already been applied to a booking.")
+                return
+            try:
+                quote = self._compute_booking_quote(conn, booking_payload)
+                rzp_pay = fetch_razorpay_payment(payment_id)
+            except Exception as exc:
+                print(f"[Razorpay verify fetch error] {exc}")
+                self._send_error_json(HTTPStatus.BAD_GATEWAY, "Unable to confirm payment status with Razorpay. Please contact support with your payment ID.")
+                return
+            if rzp_pay.get("order_id") != order_id or rzp_pay.get("currency") != "INR":
+                self._send_error_json(HTTPStatus.UNAUTHORIZED, "Razorpay order mismatch.")
+                return
+            if rzp_pay.get("status") not in ("captured", "authorized"):
+                self._send_error_json(HTTPStatus.PAYMENT_REQUIRED, "Razorpay payment was not captured.")
+                return
+            expected_paise = int(quote["total_amount"]) * 100
+            if int(rzp_pay.get("amount") or 0) != expected_paise:
+                self._send_error_json(HTTPStatus.UNAUTHORIZED, "Paid Razorpay amount does not match booking total.")
+                return
+
         if payment_id:
             booking_payload["payment_ref_override"] = payment_id
         booking_payload["gateway_order_id"] = order_id
-        self._create_booking(conn, booking_payload)
+        self._create_booking(conn, booking_payload, verified_gateway=True)
 
     def _razorpay_webhook(self, conn, data: dict) -> None:
         sig = self.headers.get("X-Razorpay-Signature", "")
         raw_body = getattr(self, "_last_raw_body", b"")
-        if os.environ.get("RAZORPAY_WEBHOOK_SECRET") and not verify_webhook_signature(raw_body, sig):
+        wh_secret = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
+        if razorpay_enabled() and not wh_secret:
+            self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, "RAZORPAY_WEBHOOK_SECRET not configured.")
+            return
+        if wh_secret and not verify_webhook_signature(raw_body, sig):
             self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid webhook signature")
             return
-        event_name = data.get("event", "payment.captured")
+        event_name = str(data.get("event") or "payment.captured")
+        pay_entity = ((data.get("payload") or {}).get("payment") or {}).get("entity") or {}
+        ref_entity = ((data.get("payload") or {}).get("refund") or {}).get("entity") or {}
+        if event_name == "payment.captured" and pay_entity:
+            p_id = str(pay_entity.get("id") or "").strip()
+            o_id = str(pay_entity.get("order_id") or "").strip()
+            if o_id or p_id:
+                conn.execute(
+                    "UPDATE bookings SET payment_status = 'paid', status = CASE WHEN status = 'pending_owner' THEN 'confirmed' ELSE status END WHERE gateway_order_id = ? OR payment_ref = ?",
+                    (o_id, p_id),
+                )
+        elif event_name in ("refund.processed", "refund.failed") and ref_entity:
+            p_id = str(ref_entity.get("payment_id") or "").strip()
+            new_r_stat = "processed" if event_name == "refund.processed" else "failed"
+            if p_id:
+                conn.execute("UPDATE bookings SET refund_status = ? WHERE payment_ref = ?", (new_r_stat, p_id))
         log_notification(conn, "admin", "Webhook", "Razorpay", f"Webhook · {event_name}", f"Verified gateway webhook payload: {event_name}")
+        conn.commit()
         self._send_json(HTTPStatus.OK, {"received": True, "event": event_name})
 
     # ---------- DISCOVERY ----------
@@ -1133,6 +1378,12 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         )
 
     def _get_event_participants_csv(self, conn, event_id: int) -> None:
+        user = self._require_role(conn, ("organizer", "owner", "admin"))
+        if not user:
+            return
+        if not self._organizer_owns_event(conn, user, event_id):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "You can only export participants for your own events.")
+            return
         regs = conn.execute(
             "SELECT booking_code, bib_number, category_name, participant_name, age, gender, phone, email, emergency_contact, blood_group, tshirt_size, entry_type, skill_level, team_name, roster_count, waiver_signature, waiver_timestamp, approval_status, payment_status FROM event_registrations WHERE event_id = ? ORDER BY id ASC",
             (event_id,),
@@ -1152,6 +1403,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/csv; charset=utf-8")
         self.send_header("Content-Disposition", f'attachment; filename="event-{event_id}-participants.csv"')
         self.send_header("Content-Length", str(len(body)))
+        self._send_security_headers()
         self.end_headers()
         self.wfile.write(body)
 
@@ -1234,6 +1486,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
 
     def _get_booking_splits(self, conn, booking_id: int) -> None:
+        b = conn.execute("SELECT id, user_id, customer_phone, booking_code FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        if not b or not self._user_can_access_booking(conn, b):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "Not authorized to access this booking's split details.")
+            return
         rows = [
             dict(r)
             for r in conn.execute(
@@ -1243,6 +1499,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, {"splits": rows})
 
     def _upsert_booking_split(self, conn, booking_id: int, data: dict) -> None:
+        b = conn.execute("SELECT id, user_id, customer_phone, booking_code FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        if not b or not self._user_can_access_booking(conn, b):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "Not authorized to modify this booking's splits.")
+            return
         action = str(data.get("action") or "add")
         if action == "toggle":
             split_id = int(data.get("split_id") or 0)
@@ -1254,11 +1514,12 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 return
             next_status = "pending" if row["status"] == "paid" else "paid"
             conn.execute("UPDATE booking_splits SET status = ? WHERE id = ?", (next_status, split_id))
+            conn.commit()
             self._get_booking_splits(conn, booking_id)
             return
 
-        player_name = str(data.get("player_name") or "").strip()
-        phone = str(data.get("phone") or "").strip()
+        player_name = str(data.get("player_name") or "").strip()[:80]
+        phone = str(data.get("phone") or "").strip()[:20]
         share_amount = max(1, int(data.get("share_amount") or 100))
         if not player_name:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Player name is required.")
@@ -1268,10 +1529,12 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             "INSERT INTO booking_splits (booking_id, player_name, phone, share_amount, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
             (booking_id, player_name, phone, share_amount, now_iso),
         )
+        conn.commit()
         self._get_booking_splits(conn, booking_id)
 
     def _get_bookings(self, conn, query: dict) -> None:
-        user_id = (query.get("user_id") or [""])[0].strip()
+        user = self._extract_session_user(conn)
+        guest_codes = self._extract_guest_booking_codes(query)
         sql = """
             SELECT b.*,
                    v.name AS venue_name, v.area AS venue_area, v.city AS venue_city,
@@ -1291,33 +1554,82 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             WHERE 1=1
         """
         params = []
-        if user_id.isdigit():
-            sql += " AND b.user_id = ?"
-            params.append(int(user_id))
+        if user and user.get("role") == "admin":
+            pass
+        else:
+            clauses = []
+            if user:
+                clauses.append("b.user_id = ?")
+                params.append(int(user["id"]))
+                u_phone = re.sub(r"\D", "", str(user.get("phone") or ""))[-10:]
+                if u_phone:
+                    clauses.append("b.customer_phone = ?")
+                    params.append(u_phone)
+            if guest_codes:
+                ph = ",".join("?" for _ in guest_codes)
+                clauses.append(f"b.booking_code IN ({ph})")
+                params.extend(sorted(guest_codes))
+            if not clauses:
+                self._send_json(HTTPStatus.OK, {"bookings": []})
+                return
+            sql += " AND (" + " OR ".join(clauses) + ")"
         sql += " ORDER BY b.id DESC"
         rows = conn.execute(sql, params).fetchall()
-        self._send_json(HTTPStatus.OK, {"bookings": [dict(r) for r in rows]})
+        out = []
+        for r in rows:
+            item = dict(r)
+            item["guest_token"] = create_guest_pass_token(item["booking_code"])
+            out.append(item)
+        self._send_json(HTTPStatus.OK, {"bookings": out})
 
     def _get_notifications(self, conn, query: dict) -> None:
         user = self._extract_session_user(conn)
-        role = (query.get("role") or ["all"])[0].strip()
+        if not user:
+            self._send_json(HTTPStatus.OK, {"notifications": []})
+            return
+        role = user.get("role", "player")
+        req_role = (query.get("role") or ["all"])[0].strip()
         sql = "SELECT * FROM notifications"
         params = []
-        if not user or user.get("role") == "player":
-            sql += " WHERE recipient_role = 'player'"
-        elif role != "all":
-            sql += " WHERE recipient_role = ?"
-            params.append(role)
+        if role == "admin":
+            if req_role != "all":
+                sql += " WHERE recipient_role = ?"
+                params.append(req_role)
+        elif role == "owner":
+            v_names = [
+                r["name"]
+                for r in conn.execute("SELECT name FROM venues WHERE owner_phone = ?", (user["phone"],)).fetchall()
+            ]
+            targets = [user["phone"], *v_names]
+            ph = ",".join("?" for _ in targets)
+            sql += f" WHERE recipient IN ({ph})"
+            params.extend(targets)
+        elif role == "organizer":
+            e_titles = [
+                r["title"]
+                for r in conn.execute("SELECT title FROM events WHERE organizer_phone = ?", (user["phone"],)).fetchall()
+            ]
+            targets = [user["phone"], *e_titles]
+            ph = ",".join("?" for _ in targets)
+            sql += f" WHERE recipient IN ({ph})"
+            params.extend(targets)
+        else:
+            sql += " WHERE recipient_role = 'player' AND recipient = ?"
+            params.append(user["phone"])
         sql += " ORDER BY id DESC LIMIT 30"
         rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
         self._send_json(HTTPStatus.OK, {"notifications": rows})
 
     # ---------- BOOKING + PAYMENT + CANCELLATION ----------
-    def _create_booking(self, conn, data: dict) -> None:
+    def _create_booking(self, conn, data: dict, verified_gateway: bool = False) -> None:
+        if not check_rate_limit("create_booking", self._client_ip(), 25, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many booking requests. Please wait a moment.")
+            return
         kind = data.get("kind", "venue")
-        customer_name = (data.get("customer_name") or "").strip()
+        customer_name = (data.get("customer_name") or "").strip()[:80]
         customer_phone = re.sub(r"\D", "", str(data.get("customer_phone") or ""))[-10:]
-        user_id = int(data["user_id"]) if str(data.get("user_id") or "").isdigit() else None
+        session_user = self._extract_session_user(conn)
+        user_id = int(session_user["id"]) if session_user else None
         payment_method = (data.get("payment_method") or "UPI (GPay)").strip()
         if not customer_name:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Please enter player name for the booking pass.")
@@ -1329,13 +1641,16 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         utr_ref = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("utr_ref") or "").strip())[:32]
         is_pay_at_venue = "Pay at Venue" in payment_method
         is_direct_upi = "Direct UPI" in payment_method
+        if rzp_live and not verified_gateway:
+            self._send_error_json(HTTPStatus.FORBIDDEN, "Verified Razorpay checkout is required to confirm online bookings.")
+            return
         gateway_prefix = "AT_VENUE" if is_pay_at_venue else ("UPI" if is_direct_upi else ("CF" if "Cashfree" in payment_method else "RZP"))
         payment_ref = str(
-            data.get("payment_ref_override")
+            (data.get("payment_ref_override") if verified_gateway else "")
             or utr_ref
             or ("AT_VENUE" if is_pay_at_venue else f"{gateway_prefix}_{random.randint(100000, 999999)}")
         ).strip()
-        gateway_order_id = str(data.get("gateway_order_id") or "").strip()
+        gateway_order_id = str(data.get("gateway_order_id") or "").strip() if verified_gateway else ""
         convenience_fee = get_convenience_fee() if (rzp_active and not is_pay_at_venue and not is_direct_upi) else 0
 
         try:
@@ -1641,13 +1956,16 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 """,
                 (booking_id,),
             ).fetchone()
-            self._send_json(HTTPStatus.CREATED, {"booking": dict(booking)})
+            booking_dict = dict(booking)
+            booking_dict["guest_token"] = create_guest_pass_token(booking_dict["booking_code"])
+            self._send_json(HTTPStatus.CREATED, {"booking": booking_dict})
         except KeyError as exc:
             conn.execute("ROLLBACK")
             self._send_error_json(HTTPStatus.BAD_REQUEST, f"Missing required field: {exc}")
         except Exception as exc:
             conn.execute("ROLLBACK")
-            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+            print(f"[Booking create error] {exc}")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not complete booking. Please retry.")
 
     def _cancel_booking(self, conn, booking_id: int) -> None:
         conn.execute("BEGIN IMMEDIATE")
@@ -1656,6 +1974,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             if not b:
                 conn.execute("ROLLBACK")
                 self._send_error_json(HTTPStatus.NOT_FOUND, "Booking not found")
+                return
+            if not self._user_can_access_booking(conn, b):
+                conn.execute("ROLLBACK")
+                self._send_error_json(HTTPStatus.FORBIDDEN, "You are not authorized to cancel this booking.")
                 return
             if b["status"] == "cancelled":
                 conn.execute("ROLLBACK")
@@ -1669,6 +1991,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             # Policy-driven refund calculation based on slot/advance amount paid online
             refund_amount = 0
             refund_status = "none"
+            refund_ref = b["payout_ref"] or ""
             if b["booking_source"] == "online":
                 refundable_base = max(0, b["total_amount"] - b["convenience_fee"])
                 today_str = datetime.now().date().isoformat()
@@ -1682,16 +2005,36 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                         refund_amount = refundable_base if hrs_left >= 4 else int(refundable_base * 0.5)
                     except Exception:
                         refund_amount = int(refundable_base * 0.5)
-                refund_status = "initiated"
+                refund_status = "initiated" if refund_amount > 0 else "none"
+
+            if (
+                refund_amount > 0
+                and b["payment_status"] == "paid"
+                and razorpay_enabled()
+                and str(b["payment_ref"] or "").startswith("pay_")
+            ):
+                try:
+                    rzp_ref = refund_razorpay_payment(
+                        b["payment_ref"],
+                        refund_amount,
+                        {"booking_code": b["booking_code"], "reason": "player_cancelled"},
+                    )
+                    refund_ref = str(rzp_ref.get("id") or refund_ref)
+                    refund_status = "processed" if rzp_ref.get("status") == "processed" else "initiated"
+                except Exception as exc:
+                    conn.execute("ROLLBACK")
+                    print(f"[Razorpay refund error] {exc}")
+                    self._send_error_json(HTTPStatus.BAD_GATEWAY, "Could not process refund with Razorpay right now. Your booking was not cancelled.")
+                    return
 
             conn.execute(
                 """
                 UPDATE bookings
                 SET status = 'cancelled', refund_amount = ?, refund_status = ?,
-                    net_venue_payout = 0, commission_amount = 0, payout_status = 'cancelled'
+                    net_venue_payout = 0, commission_amount = 0, payout_status = 'cancelled', payout_ref = ?
                 WHERE id = ?
                 """,
-                (refund_amount, refund_status, booking_id),
+                (refund_amount, refund_status, refund_ref, booking_id),
             )
             if b["kind"] == "event" and b["event_id"]:
                 conn.execute(
@@ -1716,20 +2059,22 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             if refund_amount > 0:
                 log_notification(
                     conn, "player", b["customer_phone"] or b["customer_name"], "SMS",
-                    f"Refund Initiated · {b['booking_code']}",
-                    f"₹{refund_amount} refund initiated to {b['payment_method']} per cancellation policy.",
+                    f"Refund {refund_status.title()} · {b['booking_code']}",
+                    f"₹{refund_amount} refund {refund_status} to {b['payment_method']} per cancellation policy.",
                 )
 
             conn.execute("COMMIT")
-            updated = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
-            self._send_json(HTTPStatus.OK, {"booking": dict(updated)})
+            updated = dict(conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone())
+            updated["guest_token"] = create_guest_pass_token(updated["booking_code"])
+            self._send_json(HTTPStatus.OK, {"booking": updated})
         except Exception as exc:
             conn.execute("ROLLBACK")
-            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+            print(f"[Cancel booking error] {exc}")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not cancel booking right now.")
 
     def _submit_review(self, conn, booking_id: int, data: dict) -> None:
         rating = max(1, min(5, int(data.get("rating") or 5)))
-        comment = (data.get("comment") or "").strip()
+        comment = (data.get("comment") or "").strip()[:500]
         if not comment:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Please write a short review comment.")
             return
@@ -1737,6 +2082,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         b = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
         if not b or not b["venue_id"]:
             self._send_error_json(HTTPStatus.NOT_FOUND, "Venue booking not found.")
+            return
+        if not self._user_can_access_booking(conn, b):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "You can only review your own completed bookings.")
             return
         if b["status"] != "checked_in":
             self._send_error_json(HTTPStatus.BAD_REQUEST, "You can rate a venue after completing your check-in.")
@@ -1766,13 +2114,17 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.CREATED, {"rating": round(agg["avg_r"], 1), "reviews_count": agg["cnt"]})
         except Exception as exc:
             conn.execute("ROLLBACK")
-            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+            print(f"[Review error] {exc}")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not save review.")
 
     def _flag_dispute(self, conn, booking_id: int, data: dict) -> None:
-        note = (data.get("note") or "Slot / turf quality issue reported").strip()
+        note = (data.get("note") or "Slot / turf quality issue reported").strip()[:500]
         b = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
         if not b:
             self._send_error_json(HTTPStatus.NOT_FOUND, "Booking not found.")
+            return
+        if not self._user_can_access_booking(conn, b):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "Not authorized to flag a dispute on this booking.")
             return
         conn.execute(
             "UPDATE bookings SET dispute_status = 'open', dispute_note = ? WHERE id = ?",
@@ -1783,6 +2135,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             f"Dispute Flagged · {b['booking_code']}",
             f"{b['customer_name']} reported: {note}",
         )
+        conn.commit()
         self._send_json(HTTPStatus.OK, {"dispute_status": "open"})
 
     # ---------- VENUE OWNER DASHBOARD ----------
@@ -1873,12 +2226,25 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         blocked_sql += " ORDER BY b.booking_date ASC, b.slot_time ASC"
         blocked = [dict(r) for r in conn.execute(blocked_sql, blocked_params).fetchall()]
 
-        notifs = [
-            dict(r)
-            for r in conn.execute(
-                "SELECT * FROM notifications WHERE recipient_role = 'owner' ORDER BY id DESC LIMIT 15"
-            ).fetchall()
-        ]
+        if is_admin:
+            notifs = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM notifications WHERE recipient_role = 'owner' ORDER BY id DESC LIMIT 15"
+                ).fetchall()
+            ]
+        elif venues:
+            v_names = [v["name"] for v in venues]
+            ph = ",".join("?" for _ in v_names)
+            notifs = [
+                dict(r)
+                for r in conn.execute(
+                    f"SELECT * FROM notifications WHERE recipient_role = 'owner' AND recipient IN ({ph}) ORDER BY id DESC LIMIT 15",
+                    v_names,
+                ).fetchall()
+            ]
+        else:
+            notifs = []
 
         self._send_json(
             HTTPStatus.OK,

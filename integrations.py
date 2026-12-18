@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -44,6 +45,14 @@ def _secret_key() -> bytes:
 
 def razorpay_enabled() -> bool:
     return bool(os.environ.get("RAZORPAY_KEY_ID") and os.environ.get("RAZORPAY_KEY_SECRET"))
+
+
+def razorpay_is_live_mode() -> bool:
+    return razorpay_enabled() and os.environ.get("RAZORPAY_KEY_ID", "").strip().startswith("rzp_live_")
+
+
+def https_configured() -> bool:
+    return os.environ.get("PLAYPASS_BASE_URL", "").strip().lower().startswith("https://")
 
 
 def get_payment_mode() -> str:
@@ -90,6 +99,7 @@ def get_public_config() -> dict:
         "pilot_mode": pay_mode == "pilot",
         "is_pilot": pay_mode == "pilot",
         "razorpay_enabled": rzp_on,
+        "is_live_gateway": razorpay_is_live_mode(),
         "razorpay_key_id": os.environ.get("RAZORPAY_KEY_ID", "") if rzp_on else "",
         "convenience_fee_inr": get_convenience_fee(),
         "gateway_fee_pct": get_gateway_fee_pct(),
@@ -97,6 +107,7 @@ def get_public_config() -> dict:
         "sms_provider": "Fast2SMS" if os.environ.get("FAST2SMS_API_KEY") else ("Twilio" if os.environ.get("TWILIO_ACCOUNT_SID") else "QuickVerify"),
         "whatsapp_enabled": wa_on,
         "google_client_id": os.environ.get("GOOGLE_CLIENT_ID", ""),
+        "google_signin_enabled": bool(os.environ.get("GOOGLE_CLIENT_ID", "").strip()),
         "base_url": os.environ.get("PLAYPASS_BASE_URL", "http://localhost:8080"),
     }
 
@@ -133,30 +144,130 @@ def verify_session_token(token: str):
         return None
 
 
-def create_razorpay_order(amount_inr: int, receipt: str, notes: dict) -> dict:
-    """Create a real Razorpay Order via REST API (amount in paise)."""
+def create_guest_pass_token(booking_code: str, ttl_seconds: int = 86400 * 60) -> str:
+    """Sign a compact HMAC-SHA256 guest pass token bound to a single booking_code."""
+    clean_code = str(booking_code or "").strip().upper()
+    payload = {"bc": clean_code, "exp": int(time.time()) + ttl_seconds}
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    sig = hmac.new(_secret_key(), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{b64}.{sig}"
+
+
+def verify_guest_pass_token(token: str):
+    """Verify guest booking pass token; returns booking_code or None."""
+    if not token or "." not in token:
+        return None
+    try:
+        b64, sig = token.strip().split(".", 1)
+        expected = hmac.new(_secret_key(), b64.encode("ascii"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return None
+        pad = "=" * (-len(b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(b64 + pad).decode("utf-8"))
+        if int(payload.get("exp", 0)) < int(time.time()):
+            return None
+        bc = str(payload.get("bc") or "").strip().upper()
+        return bc or None
+    except Exception:
+        return None
+
+
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS: dict = {}
+
+
+def check_rate_limit(bucket: str, key: str, max_hits: int, window_seconds: int) -> bool:
+    """Thread-safe sliding-window rate limiter. Returns True if allowed, False if throttled."""
+    now = time.time()
+    cutoff = now - window_seconds
+    composite = f"{bucket}:{key}"
+    with _RATE_LOCK:
+        hits = [t for t in _RATE_BUCKETS.get(composite, []) if t > cutoff]
+        if len(hits) >= max_hits:
+            _RATE_BUCKETS[composite] = hits
+            return False
+        hits.append(now)
+        _RATE_BUCKETS[composite] = hits
+        if len(_RATE_BUCKETS) > 5000:
+            stale_keys = [k for k, vals in _RATE_BUCKETS.items() if not vals or vals[-1] <= cutoff]
+            for k in stale_keys[:2500]:
+                _RATE_BUCKETS.pop(k, None)
+        return True
+
+
+def _razorpay_request(method: str, api_path: str, payload_dict=None) -> dict:
+    """Execute authenticated Razorpay REST API call using server-side Key ID & Secret."""
     key_id = os.environ["RAZORPAY_KEY_ID"]
     key_secret = os.environ["RAZORPAY_KEY_SECRET"]
     auth = base64.b64encode(f"{key_id}:{key_secret}".encode("utf-8")).decode("ascii")
-    payload = json.dumps(
+    body_bytes = json.dumps(payload_dict).encode("utf-8") if payload_dict is not None else None
+    headers = {"Authorization": f"Basic {auth}"}
+    if body_bytes is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(
+        f"https://api.razorpay.com{api_path}",
+        data=body_bytes,
+        headers=headers,
+        method=method.upper(),
+    )
+    with urllib.request.urlopen(req, timeout=12) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def create_razorpay_order(amount_inr: int, receipt: str, notes: dict) -> dict:
+    """Create a real Razorpay Order via REST API (amount in paise)."""
+    return _razorpay_request(
+        "POST",
+        "/v1/orders",
         {
             "amount": int(amount_inr) * 100,
             "currency": "INR",
             "receipt": receipt[:40],
             "notes": notes,
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        "https://api.razorpay.com/v1/orders",
-        data=payload,
-        headers={
-            "Authorization": f"Basic {auth}",
-            "Content-Type": "application/json",
         },
-        method="POST",
     )
-    with urllib.request.urlopen(req, timeout=12) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+
+
+def fetch_razorpay_order(order_id: str) -> dict:
+    """Fetch authoritative Razorpay Order state from api.razorpay.com."""
+    safe_id = urllib.parse.quote(str(order_id or "").strip(), safe="")
+    return _razorpay_request("GET", f"/v1/orders/{safe_id}")
+
+
+def fetch_razorpay_payment(payment_id: str) -> dict:
+    """Fetch authoritative Razorpay Payment state & amount from api.razorpay.com."""
+    safe_id = urllib.parse.quote(str(payment_id or "").strip(), safe="")
+    return _razorpay_request("GET", f"/v1/payments/{safe_id}")
+
+
+def refund_razorpay_payment(payment_id: str, amount_inr: int, notes: dict = None) -> dict:
+    """Issue a real refund via Razorpay Refunds API (amount in paise)."""
+    safe_id = urllib.parse.quote(str(payment_id or "").strip(), safe="")
+    payload = {"amount": int(amount_inr) * 100}
+    if notes:
+        payload["notes"] = notes
+    return _razorpay_request("POST", f"/v1/payments/{safe_id}/refund", payload)
+
+
+def verify_google_id_token(id_token: str):
+    """Verify Google Sign-In ID token via Google tokeninfo and check aud against GOOGLE_CLIENT_ID."""
+    client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    tok = str(id_token or "").strip()
+    if not client_id or not tok:
+        return None
+    try:
+        url = f"https://oauth2.googleapis.com/tokeninfo?id_token={urllib.parse.quote(tok)}"
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            info = json.loads(resp.read().decode("utf-8"))
+        if info.get("aud") != client_id:
+            return None
+        if str(info.get("email_verified")).lower() != "true":
+            return None
+        return info
+    except Exception:
+        return None
 
 
 def verify_razorpay_signature(order_id: str, payment_id: str, signature: str) -> bool:

@@ -717,10 +717,20 @@ function showToast(msg) {
   showToast._timer = setTimeout(() => el.classList.add("hidden"), 3500);
 }
 
+function getGuestSavedTokens() {
+  try {
+    return JSON.parse(localStorage.getItem("playpass_guest_tokens") || "[]");
+  } catch (e) {
+    return [];
+  }
+}
+
 async function api(url, options = {}) {
   let res;
   const hdrs = { "Content-Type": "application/json" };
   if (state.sessionToken) hdrs["X-Session-Token"] = state.sessionToken;
+  const gTokens = getGuestSavedTokens();
+  if (gTokens.length) hdrs["X-Guest-Tokens"] = gTokens.join(",");
   try {
     res = await fetch(url, {
       credentials: "same-origin",
@@ -795,6 +805,7 @@ async function runPaymentCheckout({ amountInr, title, customerName, customerPhon
       amount_inr: amountInr,
       receipt: `pp_${Date.now()}`,
       notes: { title, phone: customerPhone },
+      booking: bookingPayload,
     }),
   });
 
@@ -1166,7 +1177,7 @@ window.openAuthModal = (portalMode = "player") => {
         </label>
         <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
           <button type="button" class="btn btn-primary" onclick="sendOtp('${portalMode}')">Continue</button>
-          ${isStaff ? "" : `<button type="button" class="btn btn-outline" onclick="googleSignIn()">Continue with Google</button>`}
+          ${!isStaff && state.config?.google_signin_enabled ? `<button type="button" class="btn btn-outline" onclick="googleSignIn()">Continue with Google</button>` : ""}
         </div>
       </div>
 
@@ -1466,7 +1477,7 @@ function getGuestSavedCodes() {
   }
 }
 
-function rememberGuestBookingCode(code) {
+function rememberGuestBookingCode(code, guestToken) {
   if (!code) return;
   const list = getGuestSavedCodes();
   if (!list.includes(code)) {
@@ -1474,6 +1485,15 @@ function rememberGuestBookingCode(code) {
     try {
       localStorage.setItem("playpass_guest_codes", JSON.stringify(list.slice(0, 20)));
     } catch (e) {}
+  }
+  if (guestToken) {
+    const tList = getGuestSavedTokens();
+    if (!tList.includes(guestToken)) {
+      tList.unshift(guestToken);
+      try {
+        localStorage.setItem("playpass_guest_tokens", JSON.stringify(tList.slice(0, 20)));
+      } catch (e) {}
+    }
   }
 }
 
@@ -3318,7 +3338,7 @@ window.submitVenueBooking = async (skipOtpGate = false) => {
     }
     m.payState = "confirmed";
     m.confirmedBooking = res.booking;
-    rememberGuestBookingCode(res.booking.booking_code);
+    rememberGuestBookingCode(res.booking.booking_code, res.booking.guest_token);
     await loadAllData();
     await refreshVenueModalSlots(true);
     showToast(
@@ -4322,7 +4342,7 @@ window.submitEventBooking = async (eventId, expectedPayNow = 0) => {
           customerPhone: phone,
           bookingPayload: payload,
         });
-    rememberGuestBookingCode(res.booking.booking_code);
+    rememberGuestBookingCode(res.booking.booking_code, res.booking.guest_token);
     em.confirmedBooking = res.booking;
     await loadAllData();
     showToast(`Entry confirmed (${res.booking.bib_number || res.booking.booking_code})!`);
