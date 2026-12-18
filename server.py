@@ -342,7 +342,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         }
         if clean_phone and (
             clean_phone in owner_env
-            or conn.execute("SELECT 1 FROM venues WHERE owner_phone = ?", (clean_phone,)).fetchone()
+            or conn.execute("SELECT 1 FROM venues WHERE owner_phone = ? AND approval_status = 'approved'", (clean_phone,)).fetchone()
         ):
             return "owner"
         org_env = {
@@ -352,7 +352,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         }
         if clean_phone and (
             clean_phone in org_env
-            or conn.execute("SELECT 1 FROM events WHERE organizer_phone = ?", (clean_phone,)).fetchone()
+            or conn.execute("SELECT 1 FROM events WHERE organizer_phone = ? AND COALESCE(approval_status, 'approved') = 'approved'", (clean_phone,)).fetchone()
         ):
             return "organizer"
         return "player"
@@ -754,7 +754,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid Admin Passcode.")
                 return
         elif role == "owner":
-            owner_rows = conn.execute("SELECT owner_pin FROM venues WHERE owner_phone = ?", (phone,)).fetchall()
+            owner_rows = conn.execute("SELECT owner_pin FROM venues WHERE owner_phone = ? AND approval_status = 'approved'", (phone,)).fetchall()
             valid_pins = [str(r["owner_pin"] or "").strip() for r in owner_rows if str(r["owner_pin"] or "").strip()]
             env_owner_pin = os.environ.get("OWNER_PASSCODE", "").strip()
             if env_owner_pin:
@@ -763,7 +763,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid Turf Owner PIN. Contact PlayPass Admin for your 6-digit PIN.")
                 return
         elif role == "organizer":
-            org_rows = conn.execute("SELECT organizer_pin FROM events WHERE organizer_phone = ?", (phone,)).fetchall()
+            org_rows = conn.execute("SELECT organizer_pin FROM events WHERE organizer_phone = ? AND COALESCE(approval_status, 'approved') = 'approved'", (phone,)).fetchall()
             valid_pins = [str(r["organizer_pin"] or "").strip() for r in org_rows if str(r["organizer_pin"] or "").strip()]
             env_org_pin = os.environ.get("ORGANIZER_PASSCODE", "").strip()
             if env_org_pin:
@@ -838,6 +838,40 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self._issue_session_response(user)
 
     # ---------- SERVER-SIDE BOOKING QUOTE + RAZORPAY PAYMENTS ----------
+    def _validate_booking_date_and_slot(
+        self,
+        booking_date: str,
+        raw_slot_time: str,
+        duration_mins: int,
+        open_hours: str,
+        allow_started_today: bool = False,
+    ) -> tuple:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(booking_date or "")):
+            raise ValueError("Invalid booking date format (expected YYYY-MM-DD).")
+        try:
+            b_date = datetime.strptime(booking_date, "%Y-%m-%d").date()
+        except ValueError:
+            raise ValueError("Invalid calendar booking date.")
+        now_dt = datetime.now()
+        today = now_dt.date()
+        if b_date < today:
+            raise ValueError("Cannot book a date in the past.")
+        if b_date > today + timedelta(days=120):
+            raise ValueError("Bookings are open up to 120 days in advance.")
+        req_start, _ = parse_slot_range(raw_slot_time)
+        req_end = req_start + duration_mins
+        close_min = parse_close_hour(open_hours) * 60
+        if req_start < 5 * 60 or req_end > min(24 * 60, close_min):
+            raise ValueError(f"{duration_mins}-minute booking extends past closing hours.")
+        if b_date == today:
+            now_min = now_dt.hour * 60 + now_dt.minute
+            if allow_started_today:
+                if req_end <= now_min:
+                    raise ValueError("That slot has already ended today.")
+            elif req_start <= now_min:
+                raise ValueError("Cannot book a time slot that has already started.")
+        return b_date, req_start, req_end
+
     def _compute_booking_quote(self, conn, data: dict) -> dict:
         """Authoritatively compute booking pricing on the server from DB state (never trust client amounts)."""
         kind = str(data.get("kind") or "venue").strip()
@@ -859,10 +893,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             court = conn.execute("SELECT * FROM courts WHERE id = ? AND venue_id = ?", (court_id, venue_id)).fetchone()
             if not venue or not court:
                 raise ValueError("Approved venue or court not found.")
-            req_start, _ = parse_slot_range(raw_slot_time)
-            close_min = parse_close_hour(venue["open_hours"]) * 60
-            if req_start + duration_mins > close_min:
-                raise ValueError(f"{duration_mins}-minute booking extends past closing hours.")
+            _, req_start, _ = self._validate_booking_date_and_slot(
+                booking_date, raw_slot_time, duration_mins, venue["open_hours"]
+            )
             slot_amount = compute_range_price(
                 venue["price_per_hour"], venue["peak_price_per_hour"], court["price_modifier"], req_start, duration_mins
             )
@@ -880,7 +913,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             }
         elif kind == "event":
             event_id = int(data["event_id"])
-            tickets = max(1, int(data.get("spots_booked") or 1))
+            tickets = max(1, min(20, int(data.get("spots_booked") or 1)))
             ev = conn.execute("SELECT * FROM events WHERE id = ? AND COALESCE(approval_status, 'approved') = 'approved'", (event_id,)).fetchone()
             if not ev:
                 raise ValueError("Approved event not found.")
@@ -890,21 +923,22 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 if cat_id
                 else conn.execute("SELECT * FROM event_categories WHERE event_id = ? ORDER BY id ASC LIMIT 1", (event_id,)).fetchone()
             )
-            unit_price = cat_row["price"] if cat_row else ev["price"]
+            unit_price = max(0, int(cat_row["price"] if cat_row else ev["price"]))
             slot_amount = unit_price * tickets
-            roster_count = max(1, int(data.get("roster_count") or tickets))
+            roster_count = max(1, min(14, int(data.get("roster_count") or tickets)))
             split_mode = str(data.get("split_mode") or "captain_pays").strip()
-            if ev["category"] == "Competition" and split_mode == "split_per_player" and roster_count > 1:
-                paid_now_slot = int(round((slot_amount / roster_count) / 10.0) * 10)
+            if ev["category"] == "Competition" and split_mode == "split_per_player" and roster_count > 1 and slot_amount > 0:
+                per_share = int(round((slot_amount / roster_count) / 10.0) * 10)
+                paid_now_slot = max(min(slot_amount, 100), per_share)
             else:
                 paid_now_slot = slot_amount
             if is_pay_at_venue:
                 return {"slot_amount": slot_amount, "total_amount": 0, "due_at_venue": slot_amount, "convenience_fee": 0}
             return {
                 "slot_amount": slot_amount,
-                "total_amount": paid_now_slot + conv_fee,
+                "total_amount": paid_now_slot + (conv_fee if slot_amount > 0 else 0),
                 "due_at_venue": max(0, slot_amount - paid_now_slot),
-                "convenience_fee": conv_fee,
+                "convenience_fee": conv_fee if slot_amount > 0 else 0,
             }
         raise ValueError("Unsupported booking kind")
 
@@ -1412,12 +1446,15 @@ class PlayPassHandler(BaseHTTPRequestHandler):
 
     # ---------- SLOT HOLDS & GROUP SPLITS ----------
     def _hold_slot(self, conn, data: dict) -> None:
+        if not check_rate_limit("hold_slot", self._client_ip(), 35, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many slot lock attempts. Please wait a minute.")
+            return
         try:
             court_id = int(data["court_id"])
             booking_date = str(data["booking_date"])
             slot_time = str(data["slot_time"])
             duration_mins = normalize_duration_mins(data.get("duration_mins"), data.get("duration_hours"))
-            session_id = str(data.get("session_id") or "").strip() or "anon"
+            session_id = str(data.get("session_id") or "").strip()[:64] or "anon"
             req_start, _ = parse_slot_range(slot_time)
             req_end = req_start + duration_mins
             hold_slot_str = format_slot_range(req_start, duration_mins)
@@ -1432,9 +1469,12 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if not court_row:
             self._send_error_json(HTTPStatus.NOT_FOUND, "Court not found.")
             return
-        close_min = parse_close_hour(court_row["open_hours"]) * 60
-        if req_end > close_min:
-            self._send_error_json(HTTPStatus.CONFLICT, f"{duration_mins}-minute booking extends past closing hours.")
+        try:
+            self._validate_booking_date_and_slot(
+                booking_date, slot_time, duration_mins, court_row["open_hours"]
+            )
+        except ValueError as exc:
+            self._send_error_json(HTTPStatus.CONFLICT, str(exc))
             return
 
         now_dt = datetime.now()
@@ -1486,7 +1526,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"held": True, "slot_time": hold_slot_str, "duration_mins": duration_mins, "expires_at": expires_iso, "hold_seconds": 300})
         except Exception as exc:
             conn.execute("ROLLBACK")
-            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+            print(f"[Hold slot error] {exc}")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not hold slot right now.")
 
     def _get_booking_splits(self, conn, booking_id: int) -> None:
         b = conn.execute("SELECT id, user_id, customer_phone, booking_code FROM bookings WHERE id = ?", (booking_id,)).fetchone()
@@ -1644,17 +1685,25 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         utr_ref = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("utr_ref") or "").strip())[:32]
         is_pay_at_venue = "Pay at Venue" in payment_method
         is_direct_upi = "Direct UPI" in payment_method
-        if rzp_live and not verified_gateway:
-            self._send_error_json(HTTPStatus.FORBIDDEN, "Verified Razorpay checkout is required to confirm online bookings.")
+        try:
+            quote = self._compute_booking_quote(conn, data)
+        except (KeyError, ValueError) as exc:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+            return
+        if rzp_live and (is_pay_at_venue or is_direct_upi):
+            self._send_error_json(HTTPStatus.FORBIDDEN, "Verified Razorpay checkout is required when Razorpay is enabled.")
+            return
+        if rzp_live and quote["slot_amount"] > 0 and not verified_gateway:
+            self._send_error_json(HTTPStatus.FORBIDDEN, "Verified Razorpay checkout is required to confirm paid bookings.")
             return
         gateway_prefix = "AT_VENUE" if is_pay_at_venue else ("UPI" if is_direct_upi else ("CF" if "Cashfree" in payment_method else "RZP"))
         payment_ref = str(
             (data.get("payment_ref_override") if verified_gateway else "")
             or utr_ref
-            or ("AT_VENUE" if is_pay_at_venue else f"{gateway_prefix}_{random.randint(100000, 999999)}")
+            or ("FREE" if quote["slot_amount"] == 0 else ("AT_VENUE" if is_pay_at_venue else f"{gateway_prefix}_{random.randint(100000, 999999)}"))
         ).strip()
         gateway_order_id = str(data.get("gateway_order_id") or "").strip() if verified_gateway else ""
-        convenience_fee = get_convenience_fee() if (rzp_active and not is_pay_at_venue and not is_direct_upi) else 0
+        convenience_fee = quote["convenience_fee"]
 
         try:
             conn.execute("BEGIN IMMEDIATE")
@@ -1665,7 +1714,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 booking_date = str(data["booking_date"])
                 raw_slot_time = str(data["slot_time"])
                 duration_mins = normalize_duration_mins(data.get("duration_mins"), data.get("duration_hours"))
-                players_count = max(1, int(data.get("players_count") or 10))
+                players_count = max(1, min(50, int(data.get("players_count") or 10)))
                 pay_mode = "advance" if data.get("pay_mode") == "advance" else "full"
 
                 venue = conn.execute(
@@ -1679,14 +1728,15 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     self._send_error_json(HTTPStatus.NOT_FOUND, "Approved venue or court not found.")
                     return
 
-                req_start, _ = parse_slot_range(raw_slot_time)
-                req_end = req_start + duration_mins
-                slot_time = format_slot_range(req_start, duration_mins)
-                close_min = parse_close_hour(venue["open_hours"]) * 60
-                if req_end > close_min:
+                try:
+                    _, req_start, req_end = self._validate_booking_date_and_slot(
+                        booking_date, raw_slot_time, duration_mins, venue["open_hours"]
+                    )
+                except ValueError as exc:
                     conn.execute("ROLLBACK")
-                    self._send_error_json(HTTPStatus.CONFLICT, f"{duration_mins}-minute booking extends past closing hours.")
+                    self._send_error_json(HTTPStatus.CONFLICT, str(exc))
                     return
+                slot_time = format_slot_range(req_start, duration_mins)
 
                 existing_rows = conn.execute(
                     """
@@ -1752,7 +1802,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     payout_status = "direct"
                     booking_status = "pending_owner"
                 else:
-                    commission = int(round(slot_amount * (venue["commission_pct"] / 100.0))) if rzp_active else 0
+                    raw_commission = int(round(slot_amount * (venue["commission_pct"] / 100.0))) if rzp_active else 0
                     if pay_mode == "advance":
                         paid_slot = int(round(slot_amount * 0.25 / 10.0) * 10)
                         due_at_venue = slot_amount - paid_slot
@@ -1762,6 +1812,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                         due_at_venue = 0
                         total_amount = slot_amount + convenience_fee
                         collected_online_slot = slot_amount
+                    commission = min(collected_online_slot, raw_commission) if rzp_active else 0
                     net_payout = max(0, collected_online_slot - commission) if rzp_active else slot_amount
                     payment_status = "paid"
                     payout_status = "pending" if (rzp_active and net_payout > 0) else ("settled" if rzp_active else "direct")
@@ -1802,7 +1853,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
 
             elif kind == "event":
                 event_id = int(data["event_id"])
-                tickets = max(1, int(data.get("spots_booked") or 1))
+                tickets = max(1, min(20, int(data.get("spots_booked") or 1)))
                 ev = conn.execute(
                     "SELECT * FROM events WHERE id = ? AND COALESCE(approval_status, 'approved') = 'approved'",
                     (event_id,),
@@ -1860,16 +1911,16 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 entry_type = (data.get("entry_type") or "Solo").strip()
                 skill_level = (data.get("skill_level") or "Open").strip()
                 team_name = (data.get("team_name") or "").strip()
-                roster_count = max(1, int(data.get("roster_count") or tickets))
-                roster_members = (data.get("roster_members") or "").strip()
+                roster_count = max(1, min(14, int(data.get("roster_count") or tickets)))
+                roster_members = (data.get("roster_members") or "").strip()[:400]
                 split_mode = (data.get("split_mode") or "captain_pays").strip()
 
-                slot_amount = unit_price * tickets
+                slot_amount = max(0, unit_price) * tickets
                 due_at_venue = 0
-                if ev["category"] == "Competition" and split_mode == "split_per_player" and roster_count > 1:
+                if ev["category"] == "Competition" and split_mode == "split_per_player" and roster_count > 1 and slot_amount > 0:
                     per_share = int(round((slot_amount / roster_count) / 10.0) * 10)
-                    due_at_venue = max(0, slot_amount - per_share)
-                    paid_now_slot = per_share
+                    paid_now_slot = max(min(slot_amount, 100), per_share)
+                    due_at_venue = max(0, slot_amount - paid_now_slot)
                 else:
                     paid_now_slot = slot_amount
 
@@ -1881,10 +1932,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     ev_pay_status = "pay_at_venue"
                     ev_payout_status = "direct"
                 else:
-                    commission = int(round(slot_amount * 0.1)) if rzp_active else 0
+                    raw_ev_comm = int(round(slot_amount * 0.1)) if (rzp_active and slot_amount > 0) else 0
+                    commission = min(paid_now_slot, raw_ev_comm) if rzp_active else 0
                     net_payout = max(0, paid_now_slot - commission) if rzp_active else slot_amount
-                    total_amount = paid_now_slot + convenience_fee
-                    ev_pay_status = "upi_submitted" if (is_direct_upi and utr_ref) else ("upi_pending" if is_direct_upi else "paid")
+                    total_amount = paid_now_slot + (convenience_fee if slot_amount > 0 else 0)
+                    ev_pay_status = "paid" if slot_amount == 0 else ("upi_submitted" if (is_direct_upi and utr_ref) else ("upi_pending" if is_direct_upi else "paid"))
                     ev_payout_status = "direct" if is_direct_upi else ("pending" if (rzp_active and net_payout > 0) else ("settled" if rzp_active else "direct"))
                 code = generate_code(conn, "EV")
                 approval_status = "pending" if (ev["category"] == "Competition" and entry_type in ("Squad", "Doubles")) else "approved"
@@ -1991,27 +2043,47 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 self._send_error_json(HTTPStatus.BAD_REQUEST, "Completed bookings cannot be cancelled.")
                 return
 
+            # Prevent self-cancellation after slot kickoff & prevent double refunds
+            session_user = self._extract_session_user(conn)
+            is_admin = bool(session_user and session_user.get("role") == "admin")
+            now_dt = datetime.now()
+            hrs_left = 0.0
+            slot_dt = None
+            try:
+                b_date = datetime.strptime(b["booking_date"], "%Y-%m-%d").date()
+                start_hm = str(b["slot_time"] or "00:00").split("-")[0].strip()
+                if re.fullmatch(r"\d{1,2}:\d{2}", start_hm):
+                    slot_dt = datetime.strptime(f"{b_date.isoformat()} {start_hm}", "%Y-%m-%d %H:%M")
+                else:
+                    slot_dt = datetime.combine(b_date, datetime.min.time())
+                hrs_left = (slot_dt - now_dt).total_seconds() / 3600.0
+            except Exception:
+                b_date = None
+
+            if not is_admin and slot_dt is not None and hrs_left <= 0:
+                conn.execute("ROLLBACK")
+                self._send_error_json(HTTPStatus.BAD_REQUEST, "Bookings cannot be self-cancelled after the scheduled start time. Contact support for disputes.")
+                return
+
             # Policy-driven refund calculation based on slot/advance amount paid online
             refund_amount = 0
-            refund_status = "none"
+            refund_status = b["refund_status"] or "none"
             refund_ref = b["payout_ref"] or ""
-            if b["booking_source"] == "online":
+            already_refunded = refund_status in ("processed", "initiated")
+            if b["booking_source"] == "online" and not already_refunded:
                 refundable_base = max(0, b["total_amount"] - b["convenience_fee"])
-                today_str = datetime.now().date().isoformat()
-                if b["booking_date"] > today_str:
+                if b["kind"] == "event":
+                    refund_amount = refundable_base if hrs_left >= 48 else int(refundable_base * 0.5)
+                elif b_date and b_date > now_dt.date():
                     refund_amount = refundable_base
                 else:
-                    try:
-                        start_hm = b["slot_time"].split("-")[0].strip()
-                        slot_dt = datetime.strptime(f"{b['booking_date']} {start_hm}", "%Y-%m-%d %H:%M")
-                        hrs_left = (slot_dt - datetime.now()).total_seconds() / 3600.0
-                        refund_amount = refundable_base if hrs_left >= 4 else int(refundable_base * 0.5)
-                    except Exception:
-                        refund_amount = int(refundable_base * 0.5)
+                    refund_amount = refundable_base if hrs_left >= 4 else int(refundable_base * 0.5)
+                refund_amount = min(refundable_base, max(0, refund_amount))
                 refund_status = "initiated" if refund_amount > 0 else "none"
 
             if (
-                refund_amount > 0
+                not already_refunded
+                and refund_amount > 0
                 and b["payment_status"] == "paid"
                 and razorpay_enabled()
                 and str(b["payment_ref"] or "").startswith("pay_")
@@ -2249,6 +2321,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         else:
             notifs = []
 
+        if not is_admin:
+            for vv in venues:
+                vv.pop("owner_pin", None)
+
         self._send_json(
             HTTPStatus.OK,
             {
@@ -2273,15 +2349,18 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         )
 
     def _owner_add_venue(self, conn, data: dict) -> None:
-        name = (data.get("name") or "").strip()
-        city = (data.get("city") or "Indore").strip()
-        area = (data.get("area") or "").strip()
-        sport = (data.get("sport") or "Football").strip()
-        price = int(data.get("price_per_hour") or 1000)
-        peak_price = int(data.get("peak_price_per_hour") or int(price * 1.25))
-        court_name = (data.get("court_name") or "Pitch A (5v5)").strip()
-        surface = (data.get("surface") or "Artificial Turf (Soft)").strip()
-        max_players = max(2, int(data.get("max_players") or 10))
+        if not check_rate_limit("submit_venue", self._client_ip(), 5, 3600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many venue submissions. Please wait before submitting again.")
+            return
+        name = (data.get("name") or "").strip()[:100]
+        city = (data.get("city") or "Indore").strip()[:40]
+        area = (data.get("area") or "").strip()[:80]
+        sport = (data.get("sport") or "Football").strip()[:40]
+        price = max(100, min(50000, int(data.get("price_per_hour") or 1000)))
+        peak_price = max(price, min(50000, int(data.get("peak_price_per_hour") or int(price * 1.25))))
+        court_name = (data.get("court_name") or "Pitch A (5v5)").strip()[:60]
+        surface = (data.get("surface") or "Artificial Turf (Soft)").strip()[:80]
+        max_players = max(2, min(50, int(data.get("max_players") or 10)))
         turf_size = (data.get("turf_size") or "105 × 65 ft · 5v5").strip()
         lighting_spec = (data.get("lighting_spec") or "Bright Night Floodlights").strip()
         owner_name = (data.get("owner_name") or "Partner Owner").strip()
@@ -2350,15 +2429,19 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.CREATED, {"venue_id": vid, "approval_status": "pending"})
         except Exception as exc:
             conn.execute("ROLLBACK")
-            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+            print(f"[Add venue error] {exc}")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not submit venue right now.")
 
     def _venue_ask_owner(self, conn, venue_id: int, data: dict) -> None:
+        if not check_rate_limit("ask_owner", self._client_ip(), 10, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many messages sent. Please wait a few minutes.")
+            return
         v = conn.execute("SELECT id, name, owner_name, owner_phone FROM venues WHERE id = ?", (venue_id,)).fetchone()
         if not v:
             self._send_error_json(HTTPStatus.NOT_FOUND, "Venue not found.")
             return
-        sender = (data.get("sender_name") or "Player").strip()
-        question = (data.get("question") or "").strip()
+        sender = (data.get("sender_name") or "Player").strip()[:80]
+        question = (data.get("question") or "").strip()[:500]
         if not question:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Please enter your question for the turf owner.")
             return
@@ -2373,6 +2456,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         )
 
     def _submit_support_ticket(self, conn, data: dict) -> None:
+        if not check_rate_limit("support_ticket", self._client_ip(), 10, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many support requests submitted. Please wait a few minutes or call our helpline.")
+            return
         name = str(data.get("name") or "").strip()[:80]
         contact = str(data.get("contact") or "").strip()[:120]
         topic = str(data.get("topic") or "General").strip()[:80]
@@ -2784,11 +2870,34 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.NOT_FOUND, "Booking not found.")
             return
         refund_amt = data.get("refund_amount")
-        new_refund = int(refund_amt) if refund_amt is not None else b["refund_amount"]
-        refund_stat = "processed" if new_refund > 0 else b["refund_status"]
+        max_refundable = max(0, int(b["total_amount"] or 0))
+        new_refund = max(0, min(max_refundable, int(refund_amt))) if refund_amt is not None else int(b["refund_amount"] or 0)
+        refund_stat = b["refund_status"] or "none"
+        refund_ref = b["payout_ref"] or ""
+        if (
+            new_refund > 0
+            and refund_stat != "processed"
+            and b["payment_status"] == "paid"
+            and razorpay_enabled()
+            and str(b["payment_ref"] or "").startswith("pay_")
+        ):
+            try:
+                rzp_ref = refund_razorpay_payment(
+                    b["payment_ref"],
+                    new_refund,
+                    {"booking_code": b["booking_code"], "reason": "admin_dispute_resolution"},
+                )
+                refund_ref = str(rzp_ref.get("id") or refund_ref)
+                refund_stat = "processed"
+            except Exception as exc:
+                print(f"[Razorpay admin dispute refund error] {exc}")
+                self._send_error_json(HTTPStatus.BAD_GATEWAY, "Failed to issue dispute refund via Razorpay.")
+                return
+        elif new_refund > 0:
+            refund_stat = "processed"
         conn.execute(
-            "UPDATE bookings SET dispute_status = 'resolved', refund_amount = ?, refund_status = ? WHERE id = ?",
-            (new_refund, refund_stat, booking_id),
+            "UPDATE bookings SET dispute_status = 'resolved', refund_amount = ?, refund_status = ?, payout_ref = ? WHERE id = ?",
+            (new_refund, refund_stat, refund_ref, booking_id),
         )
         log_notification(
             conn, "player", b["customer_phone"] or b["customer_name"], "WhatsApp",
@@ -2815,11 +2924,14 @@ class PlayPassHandler(BaseHTTPRequestHandler):
     def _add_event(self, conn, data: dict) -> None:
         user = self._extract_session_user(conn)
         is_verified_creator = bool(user and user.get("role") in ("admin", "organizer", "owner"))
-        title = (data.get("title") or "").strip()
-        sport = (data.get("sport") or "Running").strip()
-        category = (data.get("category") or ("Marathon" if sport == "Running" else "Competition")).strip()
-        city = (data.get("city") or "Indore").strip()
-        venue_name = (data.get("venue_name") or "").strip()
+        if not is_verified_creator and not check_rate_limit("submit_event", self._client_ip(), 5, 3600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many event submissions. Please wait before submitting again.")
+            return
+        title = (data.get("title") or "").strip()[:120]
+        sport = (data.get("sport") or "Running").strip()[:40]
+        category = (data.get("category") or ("Marathon" if sport == "Running" else "Competition")).strip()[:40]
+        city = (data.get("city") or "Indore").strip()[:40]
+        venue_name = (data.get("venue_name") or "").strip()[:120]
         event_date = (data.get("event_date") or datetime.now().date().isoformat()).strip()
         event_time = (data.get("event_time") or "06:30 AM - 09:00 AM").strip()
         description = (data.get("description") or f"Live {sport} {category.lower()} in {city}.").strip()
@@ -2850,19 +2962,20 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             ))
 
         if not parsed_cats:
-            price = max(0, int(data.get("price") or 499))
-            total_tickets = max(5, int(data.get("total_tickets") or 80))
+            price = max(0, min(50000, int(data.get("price") or 499)))
+            total_tickets = max(5, min(20000, int(data.get("total_tickets") or 80)))
             default_cat = "5K / Open Entry" if sport == "Running" else "Open Championship"
             parsed_cats = [(default_cat, price, total_tickets, "14+ yrs", "Standard", 1001)]
         else:
             price = min(c[1] for c in parsed_cats)
-            total_tickets = sum(c[2] for c in parsed_cats)
+            total_tickets = min(20000, sum(c[2] for c in parsed_cats))
 
         approval_status = "approved" if is_verified_creator else "pending"
         existing_org = conn.execute(
             "SELECT organizer_pin FROM events WHERE organizer_phone = ? AND organizer_pin != '' LIMIT 1",
             (organizer_phone,),
         ).fetchone()
+        is_new_org_phone = not bool(existing_org)
         organizer_pin = existing_org["organizer_pin"] if existing_org else f"{random.randint(100000, 999999)}"
 
         image_url = (
@@ -2873,7 +2986,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         highlights = json.dumps([category, city, "Instant QR Entry", "₹0 Fee Direct UPI" if organizer_upi else "Counter Desk"])
         details_json = json.dumps({
             "organizer_name": organizer_name,
-            "organizer_verified": True,
+            "organizer_verified": is_verified_creator,
             "organizer_phone": organizer_phone,
             "organizer_upi_id": organizer_upi,
             "organizer_email": "events@playpass.in",
@@ -2936,7 +3049,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             {
                 "event_id": eid,
                 "approval_status": approval_status,
-                "organizer_pin": organizer_pin if approval_status == "pending" else "",
+                "organizer_pin": organizer_pin if (approval_status == "pending" and is_new_org_phone) else "",
             },
         )
 
