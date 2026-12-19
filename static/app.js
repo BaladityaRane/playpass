@@ -42,15 +42,21 @@ const I18N = {
   en: {
     brand_tag: "TURFS · COURTS · EVENTS",
     nav_discover: "Discover",
+    nav_explore: "Explore",
+    nav_events: "Events",
     nav_bookings: "My Bookings",
+    nav_list_venue: "List Your Venue",
+    nav_profile: "Profile",
     nav_owner: "Owner Panel",
     nav_organizer: "Organizer Studio",
     nav_admin: "Admin",
     tab_venues: "Turfs & Courts",
     tab_events: "Events & Cups",
     mob_discover: "Turfs",
+    mob_explore: "Explore",
     mob_bookings: "Bookings",
     mob_events: "Events",
+    mob_list_venue: "List Venue",
     mob_profile: "Profile",
     hero_pill: "LIVE IN INDORE · BHOPAL & DEWAS COMING SOON",
     hero_title: "Find a turf, court, or sports event",
@@ -267,15 +273,21 @@ const I18N = {
   hi: {
     brand_tag: "टर्फ · कोर्ट · इवेंट्स",
     nav_discover: "खोजें",
+    nav_explore: "खोजें",
+    nav_events: "इवेंट्स",
     nav_bookings: "मेरी बुकिंग",
+    nav_list_venue: "वेन्यू जोड़ें",
+    nav_profile: "प्रोफ़ाइल",
     nav_owner: "ओनर पैनल",
     nav_organizer: "ऑर्गनाइज़र स्टूडियो",
     nav_admin: "एडमिन",
     tab_venues: "टर्फ और कोर्ट",
     tab_events: "इवेंट्स और कप",
     mob_discover: "टर्फ",
+    mob_explore: "खोजें",
     mob_bookings: "बुकिंग",
     mob_events: "इवेंट्स",
+    mob_list_venue: "जोड़ें",
     mob_profile: "प्रोफ़ाइल",
     hero_pill: "इंदौर में लाइव · भोपाल और देवास जल्द आ रहे हैं",
     hero_title: "टर्फ, कोर्ट या स्पोर्ट्स इवेंट खोजें",
@@ -544,9 +556,11 @@ const state = {
   bookings: [],
   notifications: [],
   owner: null,
+  ownerTab: "overview",
   ownerVenueFilter: "",
   ownerBoardCourtId: null,
   ownerBoardDate: "",
+  organizerTab: "overview",
   admin: null,
   bookingModal: null,
   holdTimerId: null,
@@ -1092,22 +1106,26 @@ function canAccessAdmin() {
   return state.user?.role === "admin";
 }
 
+function syncPortalGates() {
+  const ownOk = canAccessOwner();
+  document.getElementById("owner-auth-gate")?.classList.toggle("hidden", ownOk);
+  document.getElementById("owner-workspace")?.classList.toggle("hidden", !ownOk);
+
+  const orgOk = canAccessOrganizer();
+  document.getElementById("organizer-auth-gate")?.classList.toggle("hidden", orgOk);
+  document.getElementById("organizer-workspace")?.classList.toggle("hidden", !orgOk);
+
+  const admOk = canAccessAdmin();
+  document.getElementById("admin-auth-gate")?.classList.toggle("hidden", admOk);
+  document.getElementById("admin-workspace")?.classList.toggle("hidden", !admOk);
+}
+
 function renderRoleNavigation() {
-  const ownerBtn = document.getElementById("nav-owner-btn");
-  const orgBtn = document.getElementById("nav-organizer-btn");
-  const adminBtn = document.getElementById("nav-admin-btn");
-  if (ownerBtn) ownerBtn.classList.toggle("hidden", !canAccessOwner());
-  if (orgBtn) orgBtn.classList.toggle("hidden", !canAccessOrganizer());
-  if (adminBtn) adminBtn.classList.toggle("hidden", !canAccessAdmin());
-  const hasRoleNav = canAccessOwner() || canAccessOrganizer() || canAccessAdmin();
-  document.querySelector(".topbar-inner")?.classList.toggle("role-nav-active", hasRoleNav);
-  if (state.view === "owner" && !canAccessOwner()) {
-    switchView("discover");
-  } else if (state.view === "organizer" && !canAccessOrganizer()) {
-    switchView("discover");
-  } else if (state.view === "admin" && !canAccessAdmin()) {
-    switchView("discover");
-  }
+  syncPortalGates();
+  // Keep consumer navigation strictly focused on Explore, Events, My Bookings, List Your Venue, Profile.
+  const isPortal = state.view === "owner" || state.view === "organizer" || state.view === "admin";
+  document.querySelector(".main-nav")?.classList.toggle("hidden", isPortal);
+  document.querySelector(".mobile-nav")?.classList.toggle("hidden", isPortal);
 }
 
 function renderAuthChip() {
@@ -1448,9 +1466,9 @@ async function loadAllData() {
     renderHeroSpotlight();
     renderDiscover();
     if (state.view === "passes") renderPasses();
-    if (state.view === "owner") loadOwnerOverview();
-    if (state.view === "organizer") loadOrganizerOverview();
-    if (state.view === "admin") loadAdminOverview();
+    if (state.view === "owner" && canAccessOwner()) loadOwnerOverview();
+    if (state.view === "organizer" && canAccessOrganizer()) loadOrganizerOverview();
+    if (state.view === "admin" && canAccessAdmin()) loadAdminOverview();
   } catch (err) {
     const empty = document.getElementById("discover-empty");
     if (grid) {
@@ -1642,23 +1660,41 @@ function renderHeroSpotlight() {
   `;
 }
 
-/* NAVIGATION */
-function switchView(viewName) {
-  if (viewName === "owner" && !canAccessOwner()) {
-    window.openPartnerLoginModal("owner");
-    return;
+/* NAVIGATION & ROUTE SEPARATION */
+function resolveRoutePath(pathname = window.location.pathname) {
+  const p = String(pathname || "/").replace(/\/+$/, "") || "/";
+  if (p === "/owner") return { view: "owner" };
+  if (p === "/organizer" || p === "/organiser") return { view: "organizer" };
+  if (p === "/admin") return { view: "admin" };
+  if (p === "/bookings" || p === "/passes") return { view: "passes" };
+  if (p === "/events") return { view: "discover", tab: "events" };
+  return { view: "discover", tab: "venues" };
+}
+
+function syncUrlForView(viewName, push = true) {
+  let target = "/";
+  if (viewName === "owner") target = "/owner";
+  else if (viewName === "organizer") target = "/organizer";
+  else if (viewName === "admin") target = "/admin";
+  else if (viewName === "passes") target = "/bookings";
+  else if (viewName === "discover" && state.tab === "events") target = "/events";
+
+  const curPath = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (push && curPath !== target) {
+    try {
+      window.history.pushState({ view: viewName, tab: state.tab }, "", target + window.location.search);
+    } catch (e) {}
   }
-  if (viewName === "organizer" && !canAccessOrganizer()) {
-    window.openPartnerLoginModal("organizer");
-    return;
-  }
-  if (viewName === "admin" && !canAccessAdmin()) {
-    window.openPartnerLoginModal("admin");
-    return;
-  }
+}
+
+function switchView(viewName, options = {}) {
+  const pushUrl = options.push !== false;
   state.view = viewName;
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-  document.getElementById(`view-${viewName}`).classList.add("active");
+  document.getElementById(`view-${viewName}`)?.classList.add("active");
+  renderRoleNavigation();
+  syncUrlForView(viewName, pushUrl);
+
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     const isDisc = viewName === "discover" && btn.dataset.view === "discover";
     const active = isDisc ? btn.dataset.jumpTab === state.tab : btn.dataset.view === viewName;
@@ -1669,10 +1705,11 @@ function switchView(viewName) {
     const active = isDisc ? btn.dataset.mobTab === state.tab : btn.dataset.view === viewName;
     btn.classList.toggle("active", active);
   });
+
   if (viewName === "passes") renderPasses();
-  if (viewName === "owner") loadOwnerOverview();
-  if (viewName === "organizer") loadOrganizerOverview();
-  if (viewName === "admin") loadAdminOverview();
+  if (viewName === "owner" && canAccessOwner()) loadOwnerOverview();
+  if (viewName === "organizer" && canAccessOrganizer()) loadOrganizerOverview();
+  if (viewName === "admin" && canAccessAdmin()) loadAdminOverview();
   if (window.scrollY > 120) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -1706,6 +1743,7 @@ function setDiscoverTab(tab) {
   });
   renderHeroSpotlight();
   renderDiscover();
+  if (state.view === "discover") syncUrlForView("discover", true);
 }
 
 window.tryTomorrowQuick = () => {
@@ -4522,7 +4560,50 @@ window.submitDispute = async (bookingId) => {
 };
 
 /* OWNER DASHBOARD */
+window.switchOwnerTab = (tabKey = "overview") => {
+  state.ownerTab = tabKey;
+  document.querySelectorAll("#owner-sidebar [data-owner-tab]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.ownerTab === tabKey);
+  });
+  document.querySelectorAll("#view-owner .owner-tab-pane").forEach((pane) => {
+    pane.classList.toggle("active", pane.dataset.ownerPane === tabKey);
+  });
+  if (tabKey === "availability") renderOwnerDayBoard().catch(() => {});
+  if (tabKey === "bookings") window.renderOwnerBookingsManage();
+};
+
+window.renderOwnerBookingsManage = () => {
+  const host = document.getElementById("owner-manage-bookings-list");
+  if (!host || !state.owner) return;
+  const f = document.getElementById("owner-bookings-status-filter")?.value || "all";
+  const rows = (state.owner.bookings || []).filter((b) => f === "all" || b.status === f);
+  host.innerHTML = rows.length
+    ? rows
+        .map((b) => {
+          const isPending = b.status === "pending_owner";
+          const wa = buildPlayerPassWhatsAppUrl(b);
+          return `
+            <div class="stack-row">
+              <div>
+                <strong>${esc(b.booking_code)} · ${esc(b.customer_name)}</strong>
+                <span class="mini-chip">${esc(b.booking_source.toUpperCase())}</span>
+                <span class="pass-status status-${esc(b.status)}">${esc(isPending ? "Pending Confirm" : b.status.replace("_", " "))}</span>
+                <div class="muted sm">${esc(b.venue_name)} (${esc(b.court_name || "")}) · ${esc(formatHumanDate(b.booking_date))} ${esc(b.slot_time)} · ₹${b.slot_amount} (${esc(b.payment_method)})</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                ${isPending ? `<button type="button" class="btn btn-primary" onclick="ownerConfirmBooking(${b.id}, 'confirm')">✓ Confirm</button>` : ""}
+                ${isPending ? `<button type="button" class="btn btn-danger-outline" onclick="ownerConfirmBooking(${b.id}, 'reject')">✕ Reject</button>` : ""}
+                ${b.status === "confirmed" ? `<button type="button" class="btn btn-outline" onclick="quickOwnerCheckin('${esc(b.booking_code)}')">✓ Check In</button>` : ""}
+                ${wa ? `<a class="btn btn-outline" href="${wa}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}
+              </div>
+            </div>`;
+        })
+        .join("")
+    : `<div class="muted sm">No bookings match this filter.</div>`;
+};
+
 async function loadOwnerOverview() {
+  if (!canAccessOwner()) return;
   const qs = state.ownerVenueFilter ? `?venue_id=${state.ownerVenueFilter}` : "";
   const ov = await api(`/api/owner/overview${qs}`);
   state.owner = ov;
@@ -4561,8 +4642,61 @@ async function loadOwnerOverview() {
   if (!document.getElementById("block-date").value) document.getElementById("block-date").value = todayIso(0);
 
   const pricingSel = document.getElementById("pricing-venue-id");
-  pricingSel.innerHTML = ov.venues.map((v) => `<option value="${v.id}">${esc(v.name)} (${esc(v.city)})</option>`).join("");
+  const venueOpts = ov.venues.map((v) => `<option value="${v.id}">${esc(v.name)} (${esc(v.city)})</option>`).join("");
+  if (pricingSel) pricingSel.innerHTML = venueOpts;
+  const settingsSel = document.getElementById("settings-venue-id");
+  if (settingsSel) settingsSel.innerHTML = venueOpts;
   syncPricingInputs();
+
+  const ovSumEl = document.getElementById("owner-overview-summary");
+  if (ovSumEl) {
+    const todayStrOv = todayIso(0);
+    const todayCount = ov.bookings.filter((b) => b.booking_date === todayStrOv && b.status !== "cancelled").length;
+    const pendingConfirmCount = ov.bookings.filter((b) => b.status === "pending_owner").length;
+    ovSumEl.innerHTML = `
+      <div class="stack-row"><div><strong>Active Venues &amp; Courts</strong><div class="muted sm">${ov.venues.length} venue(s) · ${ov.courts.length} pitch(es) / court(s)</div></div><button type="button" class="btn btn-outline" onclick="switchOwnerTab('venues')">Manage →</button></div>
+      <div class="stack-row"><div><strong>Today's Scheduled Sessions</strong><div class="muted sm">${todayCount} booking(s) scheduled today</div></div><button type="button" class="btn btn-outline" onclick="switchOwnerTab('checkin')">Check-In Desk →</button></div>
+      <div class="stack-row"><div><strong>Pending Owner Confirmations</strong><div class="muted sm">${pendingConfirmCount} booking(s) awaiting confirmation</div></div><button type="button" class="btn btn-outline" onclick="switchOwnerTab('bookings')">Review →</button></div>
+    `;
+  }
+
+  const venuesGridEl = document.getElementById("owner-venues-grid");
+  if (venuesGridEl) {
+    venuesGridEl.innerHTML = ov.venues.length
+      ? ov.venues
+          .map((v) => {
+            const vCourts = ov.courts.filter((c) => c.venue_id === v.id);
+            return `
+              <div class="stack-row">
+                <div>
+                  <strong>${esc(v.name)}</strong> <span class="mini-chip">${esc(v.sport)} · ${esc(v.city)}</span>
+                  <span class="pass-status status-${esc(v.approval_status)}">${esc(v.approval_status)}</span>
+                  <div class="muted sm">${esc(v.area)} · Off-Peak ₹${v.price_per_hour}/hr · Peak ₹${v.peak_price_per_hour}/hr · ${vCourts.length} court(s): ${esc(vCourts.map((c) => c.name).join(", ") || "Main Pitch")}</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-outline" onclick="switchOwnerTab('pricing')">Edit Pricing</button>
+                  <button type="button" class="btn btn-outline" onclick="switchOwnerTab('availability')">Slot Board</button>
+                </div>
+              </div>`;
+          })
+          .join("")
+      : `<div class="muted sm">No venues linked to this account yet. Submit a new venue below.</div>`;
+  }
+
+  const revSumEl = document.getElementById("owner-revenue-summary");
+  if (revSumEl) {
+    const grossTotal = (k.online_gross || 0) + (k.walkin_gross || 0);
+    const settledNet = Math.max(0, (k.online_gross || 0) - (k.commission_total || 0) - (k.pending_settlement || 0));
+    revSumEl.innerHTML = `
+      <div class="kpi-card"><span>Gross Slot Volume</span><strong>₹${grossTotal.toLocaleString("en-IN")}</strong></div>
+      <div class="kpi-card"><span>Online Razorpay Share</span><strong>₹${(k.online_gross || 0).toLocaleString("en-IN")}</strong></div>
+      <div class="kpi-card"><span>Walk-In / Counter (0% Fee)</span><strong>₹${(k.walkin_gross || 0).toLocaleString("en-IN")}</strong></div>
+      <div class="kpi-card"><span>Platform Commission (10%)</span><strong>₹${(k.commission_total || 0).toLocaleString("en-IN")}</strong></div>
+      <div class="kpi-card"><span>Pending Settlement</span><strong>₹${(k.pending_settlement || 0).toLocaleString("en-IN")}</strong></div>
+      <div class="kpi-card"><span>Settled Online Payout</span><strong style="color:var(--emerald)">₹${settledNet.toLocaleString("en-IN")}</strong></div>
+    `;
+  }
+  window.renderOwnerBookingsManage();
 
   const cleanPhone = (p) => String(p || "").replace(/\D/g, "").slice(-10);
   const regularsMap = new Map();
@@ -4965,7 +5099,26 @@ window.ownerQuickBlock = async (slotTime) => {
 };
 
 /* DEDICATED EVENT ORGANIZER STUDIO */
+window.switchOrganizerTab = (tabKey = "overview") => {
+  state.organizerTab = tabKey;
+  document.querySelectorAll("#organizer-sidebar [data-org-tab]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.orgTab === tabKey);
+  });
+  document.querySelectorAll("#view-organizer .org-tab-pane").forEach((pane) => {
+    pane.classList.toggle("active", pane.dataset.orgPane === tabKey);
+  });
+};
+
+window.selectOrganizerEvent = (eventId) => {
+  const sel = document.getElementById("org-event-select");
+  if (sel) {
+    sel.value = String(eventId);
+    loadOrganizerEventDesk();
+  }
+};
+
 async function loadOrganizerOverview() {
+  if (!canAccessOrganizer()) return;
   const ov = await api("/api/organizer/overview");
   state.organizerOverview = ov;
   const k = ov.kpis || {};
@@ -5003,6 +5156,25 @@ async function loadOrganizerOverview() {
     }
     const currentId = evs.some((x) => String(x.id) === sel.value) ? sel.value : String(evs[0].id);
     sel.innerHTML = evs.map((ev) => `<option value="${ev.id}" ${String(ev.id) === currentId ? "selected" : ""}>${esc(ev.title)} (${ev.tickets_sold}/${ev.total_tickets})</option>`).join("");
+    const manageEl = document.getElementById("org-manage-events-list");
+    if (manageEl) {
+      manageEl.innerHTML = evs
+        .map(
+          (ev) => `
+          <div class="stack-row">
+            <div>
+              <strong>${esc(ev.title)}</strong> <span class="mini-chip">${esc(ev.category)} · ${esc(ev.sport)}</span>
+              <span class="pass-status status-${esc(ev.approval_status || "approved")}">${esc(ev.approval_status || "approved")}</span>
+              <div class="muted sm">${esc(ev.venue_name)}, ${esc(ev.city)} · ${esc(formatHumanDate(ev.event_date))} · ${ev.tickets_sold}/${ev.total_tickets} spots filled</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn ${String(ev.id) === currentId ? "btn-primary" : "btn-outline"}" onclick="selectOrganizerEvent(${ev.id})">${String(ev.id) === currentId ? "✓ Active Event" : "Select Event"}</button>
+              <button type="button" class="btn btn-outline" onclick="selectOrganizerEvent(${ev.id}); switchOrganizerTab('participants')">Roster &amp; Check-In</button>
+            </div>
+          </div>`
+        )
+        .join("");
+    }
   }
   await loadOrganizerEventDesk();
 }
@@ -5176,6 +5348,80 @@ async function loadOrganizerEventDesk() {
       <button type="button" class="btn btn-dark" onclick="orgSaveFixture(${eventId})">+ Add Match &amp; Publish Results</button>
     </div>
   `;
+
+  const regAppEl = document.getElementById("org-registrations-approvals");
+  if (regAppEl) {
+    regAppEl.innerHTML = org.registrations.length
+      ? org.registrations
+          .map(
+            (r) => `
+            <div class="stack-row">
+              <div>
+                <strong>${esc(r.participant_name)}</strong> ${r.team_name ? `· <span class="mini-chip">${esc(r.team_name)} (${r.roster_count})</span>` : ""}
+                <span class="pass-status status-${esc(r.approval_status)}">${esc(r.approval_status)}</span>
+                <div class="muted sm"><code>${esc(r.bib_number || r.booking_code)}</code> · ${esc(r.category_name)} · ${esc(r.entry_type)} (${esc(r.skill_level)}) · ${esc(r.phone)}</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                ${r.approval_status !== "approved" ? `<button type="button" class="btn btn-primary" onclick="orgApproveTeam(${r.id}, 'approved')">✓ Approve</button>` : ""}
+                ${r.approval_status !== "rejected" ? `<button type="button" class="btn btn-danger-outline" onclick="orgApproveTeam(${r.id}, 'rejected')">Reject</button>` : ""}
+              </div>
+            </div>`
+          )
+          .join("")
+      : `<div class="muted sm">No registrations for this event yet.</div>`;
+  }
+
+  const payBodyEl = document.getElementById("org-payments-body");
+  if (payBodyEl) {
+    payBodyEl.innerHTML = org.registrations.length
+      ? org.registrations
+          .map(
+            (r) => `
+            <tr>
+              <td><code>${esc(r.booking_code)}</code><div class="muted sm">${esc(r.bib_number || "—")}</div></td>
+              <td><strong>${esc(r.participant_name)}</strong><div class="muted sm">${esc(r.phone)}</div></td>
+              <td>${esc(r.category_name)}</td>
+              <td><span class="pass-status status-${esc(r.payment_status)}">${esc(r.payment_status)}</span></td>
+              <td>${r.due_at_desk > 0 ? `<strong>₹${r.due_at_desk}</strong>` : "₹0"}</td>
+              <td><span class="pass-status status-${esc(r.booking_status === "checked_in" ? "checked_in" : r.approval_status)}">${esc(r.booking_status === "checked_in" ? "Checked In" : r.approval_status)}</span></td>
+            </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="6" class="muted">No payment entries for this event yet.</td></tr>`;
+  }
+
+  const analyticsEl = document.getElementById("org-analytics-box");
+  if (analyticsEl) {
+    const totalCap = Math.max(1, Number(org.event.total_tickets || 0));
+    const totalSold = Number(org.event.tickets_sold || 0);
+    const fillPct = Math.min(100, Math.round((totalSold / totalCap) * 100));
+    const regs = org.registrations || [];
+    const checkedCount = regs.filter((r) => r.booking_status === "checked_in").length;
+    const paidCount = regs.filter((r) => r.payment_status === "paid").length;
+    const checkinRate = regs.length ? Math.round((checkedCount / regs.length) * 100) : 0;
+    const catBars = (org.categories || [])
+      .map((c) => {
+        const pct = Math.min(100, Math.round(((c.sold || 0) / Math.max(1, c.capacity || 1)) * 100));
+        return `
+          <div class="analytics-bar-row">
+            <div class="analytics-bar-head"><span>${esc(c.name)} (₹${c.price})</span><span>${c.sold}/${c.capacity} (${pct}%)</span></div>
+            <div class="analytics-bar-track"><div class="analytics-bar-fill" style="width:${pct}%"></div></div>
+          </div>`;
+      })
+      .join("");
+    analyticsEl.innerHTML = `
+      <div class="kpi-grid">
+        <div class="kpi-card"><span>Event Fill Rate</span><strong>${fillPct}% (${totalSold}/${totalCap})</strong></div>
+        <div class="kpi-card"><span>Confirmed Paid Entries</span><strong>${paidCount} / ${regs.length}</strong></div>
+        <div class="kpi-card"><span>Gate Check-In Rate</span><strong>${checkinRate}% (${checkedCount})</strong></div>
+        <div class="kpi-card"><span>Categories Active</span><strong>${(org.categories || []).length}</strong></div>
+      </div>
+      <div class="panel">
+        <h3>Category Capacity Breakdown · ${esc(org.event.title)}</h3>
+        <div class="stack-list">${catBars || `<div class="muted sm">No categories defined.</div>`}</div>
+      </div>
+    `;
+  }
 }
 
 window.orgApproveTeam = async (regId, status) => {
@@ -5200,12 +5446,18 @@ window.orgSaveFixture = async (eventId) => {
   await loadAllData();
 };
 
-function syncPricingInputs() {
-  const vid = parseInt(document.getElementById("pricing-venue-id").value || "0", 10);
+function syncPricingInputs(source = "pricing") {
+  const pricingSel = document.getElementById("pricing-venue-id");
+  const settingsSel = document.getElementById("settings-venue-id");
+  const vid = parseInt((source === "settings" ? settingsSel?.value : pricingSel?.value) || pricingSel?.value || settingsSel?.value || "0", 10);
+  if (pricingSel && vid) pricingSel.value = String(vid);
+  if (settingsSel && vid) settingsSel.value = String(vid);
   const v = state.owner?.venues.find((x) => x.id === vid);
   if (v) {
-    document.getElementById("pricing-offpeak").value = v.price_per_hour;
-    document.getElementById("pricing-peak").value = v.peak_price_per_hour;
+    const offEl = document.getElementById("pricing-offpeak");
+    const pkEl = document.getElementById("pricing-peak");
+    if (offEl) offEl.value = v.price_per_hour;
+    if (pkEl) pkEl.value = v.peak_price_per_hour;
     const pEl = document.getElementById("pricing-owner-phone");
     const uEl = document.getElementById("pricing-owner-upi");
     if (pEl) pEl.value = v.owner_phone || "";
@@ -5215,6 +5467,7 @@ function syncPricingInputs() {
 
 /* ADMIN CONSOLE */
 async function loadAdminOverview() {
+  if (!canAccessAdmin()) return;
   const [adm, cfg] = await Promise.all([api("/api/admin/overview"), state.config ? Promise.resolve(state.config) : api("/api/config")]);
   state.admin = adm;
   state.config = cfg;
@@ -5385,6 +5638,7 @@ function initEventListeners() {
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (!btn.dataset.view && !btn.dataset.jumpTab) return;
       if (btn.dataset.jumpTab) {
         state.tab = btn.dataset.jumpTab;
         switchView("discover");
@@ -5393,6 +5647,21 @@ function initEventListeners() {
       }
       switchView(btn.dataset.view);
     });
+  });
+
+  document.querySelectorAll("#owner-sidebar [data-owner-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => window.switchOwnerTab(btn.dataset.ownerTab));
+  });
+
+  document.querySelectorAll("#organizer-sidebar [data-org-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => window.switchOrganizerTab(btn.dataset.orgTab));
+  });
+
+  window.addEventListener("popstate", () => {
+    const route = resolveRoutePath();
+    if (route.tab) state.tab = route.tab;
+    switchView(route.view, { push: false });
+    if (route.view === "discover") setDiscoverTab(state.tab);
   });
 
   document.querySelectorAll(".m-nav-btn[data-view]").forEach((btn) => {
@@ -5674,7 +5943,8 @@ function initEventListeners() {
   });
   document.getElementById("org-event-select").addEventListener("change", () => loadOrganizerEventDesk());
   document.getElementById("org-cat-filter").addEventListener("change", () => loadOrganizerEventDesk());
-  document.getElementById("pricing-venue-id").addEventListener("change", syncPricingInputs);
+  document.getElementById("pricing-venue-id").addEventListener("change", () => syncPricingInputs("pricing"));
+  document.getElementById("settings-venue-id")?.addEventListener("change", () => syncPricingInputs("settings"));
 
   document.getElementById("walkin-phone")?.addEventListener("input", (e) => {
     autoFillRegularName(e.target.value, "walkin-name");
@@ -5715,18 +5985,42 @@ function initEventListeners() {
 
   document.getElementById("pricing-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const vid = parseInt(document.getElementById("pricing-venue-id").value, 10);
+    const v = state.owner?.venues.find((x) => x.id === vid);
     try {
       await api("/api/owner/pricing", {
         method: "POST",
         body: JSON.stringify({
-          venue_id: parseInt(document.getElementById("pricing-venue-id").value, 10),
+          venue_id: vid,
           price_per_hour: parseInt(document.getElementById("pricing-offpeak").value, 10),
           peak_price_per_hour: parseInt(document.getElementById("pricing-peak").value, 10),
+          owner_phone: document.getElementById("pricing-owner-phone")?.value.trim() || v?.owner_phone || "",
+          owner_upi_id: document.getElementById("pricing-owner-upi")?.value.trim() || v?.owner_upi_id || "",
+        }),
+      });
+      showToast("Hourly peak & off-peak pricing updated live!");
+      await loadAllData();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById("owner-settings-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const vid = parseInt(document.getElementById("settings-venue-id")?.value || document.getElementById("pricing-venue-id").value, 10);
+    const v = state.owner?.venues.find((x) => x.id === vid);
+    try {
+      await api("/api/owner/pricing", {
+        method: "POST",
+        body: JSON.stringify({
+          venue_id: vid,
+          price_per_hour: v?.price_per_hour || parseInt(document.getElementById("pricing-offpeak").value, 10) || 1000,
+          peak_price_per_hour: v?.peak_price_per_hour || parseInt(document.getElementById("pricing-peak").value, 10) || 1300,
           owner_phone: document.getElementById("pricing-owner-phone")?.value.trim() || "",
           owner_upi_id: document.getElementById("pricing-owner-upi")?.value.trim() || "",
         }),
       });
-      showToast("Turf rates, WhatsApp & UPI details updated live!");
+      showToast("Partner contact & payout UPI settings saved!");
       await loadAllData();
     } catch (err) {
       showToast(err.message);
@@ -5811,12 +6105,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   } catch (e) {}
   renderAuthChip();
+  const initialRoute = resolveRoutePath();
+  if (initialRoute.tab) state.tab = initialRoute.tab;
+  if (initialRoute.view !== "discover" || initialRoute.tab === "events") {
+    switchView(initialRoute.view, { push: false });
+    if (initialRoute.view === "discover") setDiscoverTab(state.tab);
+  }
   await loadAllData().catch((err) => showToast(err.message));
 
   const urlParams = new URLSearchParams(window.location.search);
   const deepCheckin = urlParams.get("checkin");
   if (deepCheckin && canAccessOwner()) {
     switchView("owner");
+    window.switchOwnerTab("checkin");
     const inp = document.getElementById("checkin-code");
     if (inp) inp.value = deepCheckin.toUpperCase();
     await performOwnerCheckin(deepCheckin);
