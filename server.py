@@ -2,6 +2,7 @@
 
 import csv
 import difflib
+import hashlib
 import hmac
 import io
 import json
@@ -824,8 +825,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             return
         email = str(info.get("email") or "").strip().lower()
         name = str(info.get("name") or email.split("@")[0] or "Player").strip()[:80]
-        # Never match existing staff/owner phone accounts blindly; bind cleanly by Google subject/email pseudo-id if no phone
-        g_key = f"g_{hash(email) & 0xFFFFFFFF:08x}"[:15]
+        # Never match existing staff/owner phone accounts blindly; bind cleanly by deterministic SHA-256 Google email key
+        g_key = f"g_{hashlib.sha256(email.encode('utf-8')).hexdigest()[:12]}"
         user = conn.execute("SELECT * FROM users WHERE phone = ?", (g_key,)).fetchone()
         now_iso = datetime.now().isoformat(timespec="seconds")
         if not user:
@@ -1020,7 +1021,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             if rzp_pay.get("order_id") != order_id or rzp_pay.get("currency") != "INR":
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Razorpay order mismatch.")
                 return
-            if rzp_pay.get("status") not in ("captured", "authorized"):
+            allowed_statuses = ("captured",) if razorpay_is_live_mode() else ("captured", "authorized")
+            if rzp_pay.get("status") not in allowed_statuses:
                 self._send_error_json(HTTPStatus.PAYMENT_REQUIRED, "Razorpay payment was not captured.")
                 return
             expected_paise = int(quote["total_amount"]) * 100
@@ -1947,15 +1949,15 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                         booking_code, kind, booking_source, user_id, event_id,
                         booking_date, slot_time, customer_name, customer_phone, spots_booked,
                         pay_mode, amount_due_at_venue, slot_amount, convenience_fee, total_amount,
-                        commission_amount, net_venue_payout, payment_method, payment_ref,
+                        commission_amount, net_venue_payout, payment_method, payment_ref, gateway_order_id,
                         payment_status, payout_status, status, created_at
-                    ) VALUES (?, 'event', 'online', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)
+                    ) VALUES (?, 'event', 'online', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)
                     """,
                     (
                         code, user_id, event_id, ev["event_date"], ev["event_time"],
                         customer_name, customer_phone, tickets, split_mode, due_at_venue,
                         slot_amount, convenience_fee, total_amount, commission, net_payout,
-                        payment_method, payment_ref, ev_pay_status, ev_payout_status, now_iso,
+                        payment_method, payment_ref, gateway_order_id, ev_pay_status, ev_payout_status, now_iso,
                     ),
                 )
                 b_id = cur.lastrowid
@@ -2515,8 +2517,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if not self._owner_owns_venue(conn, user, venue_id):
             self._send_error_json(HTTPStatus.FORBIDDEN, "You can only update your own turf.")
             return
-        off_peak = max(100, int(data["price_per_hour"]))
-        peak = max(off_peak, int(data["peak_price_per_hour"]))
+        off_peak = min(50000, max(100, int(data["price_per_hour"])))
+        peak = min(50000, max(off_peak, int(data["peak_price_per_hour"])))
         owner_phone = re.sub(r"\D", "", str(data.get("owner_phone") or ""))[-10:]
         owner_upi_id = str(data.get("owner_upi_id") or "").strip()
         if owner_phone and owner_upi_id:
@@ -2672,7 +2674,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             )
         except Exception as exc:
             conn.execute("ROLLBACK")
-            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+            print(f"[Walk-in create error] {exc}")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not lock walk-in slot. Please retry.")
 
     def _owner_toggle_block(self, conn, data: dict) -> None:
         user = self._require_role(conn, ("owner", "admin"))
@@ -2742,6 +2745,12 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.FORBIDDEN, "You can only manage bookings for your own venue.")
             return
         if action == "reject":
+            if b["payment_status"] == "paid" and b["booking_source"] == "online" and str(b["payment_ref"] or "").startswith("pay_"):
+                self._send_error_json(
+                    HTTPStatus.BAD_REQUEST,
+                    "Paid Razorpay bookings cannot be rejected here without refunding. Ask the player to cancel or raise an Admin dispute refund.",
+                )
+                return
             conn.execute("UPDATE bookings SET status = 'cancelled', refund_status = 'none' WHERE id = ?", (booking_id,))
             log_notification(
                 conn,

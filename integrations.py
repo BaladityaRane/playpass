@@ -39,8 +39,14 @@ def load_env_file() -> None:
 load_env_file()
 
 
+_EPHEMERAL_FALLBACK_SECRET = os.urandom(32)
+
+
 def _secret_key() -> bytes:
-    return (os.environ.get("PLAYPASS_SESSION_SECRET") or "playpass-dev-secret-change-in-prod").encode("utf-8")
+    env_secret = os.environ.get("PLAYPASS_SESSION_SECRET", "").strip()
+    if env_secret:
+        return env_secret.encode("utf-8")
+    return _EPHEMERAL_FALLBACK_SECRET
 
 
 def razorpay_enabled() -> bool:
