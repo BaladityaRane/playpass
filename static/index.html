@@ -96,11 +96,15 @@
           <div class="hero-copy">
             <div class="live-pill">
               <span class="pulse-dot"></span>
-              <span data-i18n="hero_pill">LIVE IN INDORE · BHOPAL &amp; DEWAS COMING SOON</span>
+              <span data-i18n="hero_pill">LIVE IN INDORE · INSTANT QR BOOKING</span>
             </div>
-            <h1 data-i18n="hero_title">Find a turf, court, or sports event</h1>
+            <h1>
+              <span data-i18n="hero_title_1">Book your</span>
+              <span class="hero-accent" data-i18n="hero_title_accent">next game</span>
+              <span data-i18n="hero_title_2">in seconds.</span>
+            </h1>
             <p class="hero-sub" data-i18n="hero_sub">
-              Book Indore turfs &amp; courts or join local runs &amp; cups with instant QR passes
+              Live turf &amp; court availability across Indore, local tournaments &amp; runs, and instant Razorpay QR passes.
             </p>
 
             <div class="search-bar">
@@ -108,7 +112,16 @@
                 <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
               </svg>
               <input type="search" id="search-input" aria-label="Search turfs, courts, localities, or sports events" data-i18n-placeholder="search_placeholder" placeholder="Search Vijay Nagar, AB Road, padel, marathon..." />
-              <button class="btn btn-ghost-dark" id="search-clear" style="display:none" data-i18n="clear">Clear</button>
+              <button class="btn btn-ghost-dark btn-sm" id="search-clear" style="display:none" data-i18n="clear">Clear</button>
+              <button type="button" class="btn btn-primary hero-search-cta" id="btn-hero-search" data-i18n="hero_search_btn">Find Slots</button>
+            </div>
+
+            <div class="hero-quick-chips" id="hero-quick-chips" aria-label="Quick game shortcuts">
+              <button type="button" class="hero-qchip is-hot" onclick="heroQuickFilter({ time: 'now' })" data-i18n="quick_now">⚡ Next 2 Hrs</button>
+              <button type="button" class="hero-qchip" onclick="heroQuickFilter({ time: 'tonight' })" data-i18n="quick_tonight">🌙 Tonight 6–10 PM</button>
+              <button type="button" class="hero-qchip" onclick="heroQuickFilter({ sport: 'Football' })" data-i18n="sport_football">Football</button>
+              <button type="button" class="hero-qchip" onclick="heroQuickFilter({ sport: 'Cricket' })" data-i18n="sport_cricket">Box Cricket</button>
+              <button type="button" class="hero-qchip" onclick="heroQuickFilter({ sport: 'Pickleball' })" data-i18n="sport_pickleball">Pickleball</button>
             </div>
 
             <div class="hero-metrics">

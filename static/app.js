@@ -58,9 +58,15 @@ const I18N = {
     mob_events: "Events",
     mob_list_venue: "List Venue",
     mob_profile: "Profile",
-    hero_pill: "LIVE IN INDORE · BHOPAL & DEWAS COMING SOON",
-    hero_title: "Find a turf, court, or sports event",
-    hero_sub: "Book Indore turfs & courts or join local runs & cups with instant QR passes",
+    hero_pill: "LIVE IN INDORE · INSTANT QR BOOKING",
+    hero_title: "Book your next game in seconds.",
+    hero_title_1: "Book your",
+    hero_title_accent: "next game",
+    hero_title_2: "in seconds.",
+    hero_sub: "Live turf & court availability across Indore, local tournaments & runs, and instant Razorpay QR passes.",
+    hero_search_btn: "Find Slots",
+    quick_now: "⚡ Next 2 Hrs",
+    quick_tonight: "🌙 Tonight 6–10 PM",
     city_indore_live: "Indore (Live)",
     city_bhopal_soon: "Bhopal (Coming Soon)",
     city_dewas_soon: "Dewas (Coming Soon)",
@@ -289,9 +295,15 @@ const I18N = {
     mob_events: "इवेंट्स",
     mob_list_venue: "जोड़ें",
     mob_profile: "प्रोफ़ाइल",
-    hero_pill: "इंदौर में लाइव · भोपाल और देवास जल्द आ रहे हैं",
-    hero_title: "टर्फ, कोर्ट या स्पोर्ट्स इवेंट खोजें",
-    hero_sub: "इंदौर के टर्फ और कोर्ट बुक करें या लोकल रन और कप से जुड़ें — तुरंत QR पास के साथ",
+    hero_pill: "इंदौर में लाइव · तुरंत QR बुकिंग",
+    hero_title: "अपना अगला मैच सेकंडों में बुक करें।",
+    hero_title_1: "अपना",
+    hero_title_accent: "अगला मैच",
+    hero_title_2: "सेकंडों में बुक करें।",
+    hero_sub: "इंदौर के टर्फ और कोर्ट की लाइव उपलब्धता, लोकल टूर्नामेंट और तुरंत Razorpay QR पास।",
+    hero_search_btn: "स्लॉट खोजें",
+    quick_now: "⚡ अगले 2 घंटे",
+    quick_tonight: "🌙 आज रात 6–10 बजे",
     city_indore_live: "इंदौर (लाइव)",
     city_bhopal_soon: "भोपाल (जल्द आ रहा है)",
     city_dewas_soon: "देवास (जल्द आ रहा है)",
@@ -1668,7 +1680,7 @@ function renderHeroSpotlight() {
         </div>
         <div class="spotlight-bottom">
           <h3>${esc(v.name)}</h3>
-          <div class="spotlight-meta">${esc(v.sport)} · ${esc(v.area)} · ${esc(v.turf_size)} · ${esc(v.available_slots_count)} ${esc(t("slots_open_word"))}</div>
+          <div class="spotlight-meta">★ ${esc(v.rating)} · ${esc(v.sport)} · ${esc(v.area)} · ${esc(v.available_slots_count)} ${esc(t("slots_open_word"))}</div>
           <div class="spotlight-actions">
             <div><strong>₹${esc(v.price_per_hour)}</strong> <span style="color:#cbd5e1;font-size:0.78rem">${esc(t("off_peak_word"))} · ₹${esc(v.peak_price_per_hour)} ${esc(t("peak_word"))}</span></div>
             <button type="button" class="btn btn-primary" onclick="event.stopPropagation();openVenueModal(${v.id})">${esc(t("view_book_cta"))}</button>
@@ -1775,6 +1787,28 @@ window.clearTimeFilterQuick = () => {
   state.filterTime = "All";
   document.querySelectorAll("#time-pills .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.time === "All"));
   loadAllData();
+};
+
+window.heroQuickFilter = ({ time = null, sport = null } = {}) => {
+  if (state.city !== "Indore") {
+    state.city = "Indore";
+    const citySel = document.getElementById("city-filter");
+    if (citySel) citySel.value = "Indore";
+    document.querySelectorAll(".qcity").forEach((b) => b.classList.toggle("active", b.dataset.city === "Indore"));
+  }
+  if (state.tab !== "venues") setDiscoverTab("venues");
+  if (time) {
+    state.filterTime = time;
+    document.querySelectorAll("#time-pills .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.time === time));
+  }
+  if (sport) {
+    state.sport = sport;
+    state.venueKind = "all";
+    document.querySelectorAll("#sport-pills .pill").forEach((p) => p.classList.toggle("active", p.dataset.sport === sport));
+  }
+  state.displayLimit = 8;
+  loadAllData();
+  document.getElementById("discover-grid")?.scrollIntoView({ behavior: "smooth", block: "start" });
 };
 
 const mapState = {
@@ -5977,6 +6011,12 @@ function initEventListeners() {
     state.displayLimit = 8;
     clearBtn.style.display = "none";
     loadAllData();
+  });
+  document.getElementById("btn-hero-search")?.addEventListener("click", () => {
+    state.q = searchInput.value;
+    state.displayLimit = 8;
+    loadAllData();
+    document.querySelector(".discover-toolbar")?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
   document.getElementById("modal-close").addEventListener("click", closeModal);
