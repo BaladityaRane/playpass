@@ -863,7 +863,7 @@ async function runPaymentCheckout({ amountInr, title, customerName, customerPhon
       description: title,
       order_id: orderRes.order_id,
       prefill: { name: customerName, contact: customerPhone ? `+91${customerPhone}` : "" },
-      theme: { color: "#059669" },
+      theme: { color: "#EC006C" },
       handler: async (response) => {
         try {
           const verified = await api("/api/payments/verify", {
@@ -3389,7 +3389,7 @@ async function refreshVenueModalSlots(skipFetch = false) {
         <div class="selected-slot-banner is-empty">
           <div>
             <strong>No slot selected yet</strong>
-            <div class="muted sm">Tap any green slot above to hold it for 5 minutes and see duration pricing.</div>
+            <div class="muted sm">Tap any open slot above to hold it for 5 minutes and see duration pricing.</div>
           </div>
         </div>
       `;

@@ -39,13 +39,13 @@
   --border: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.19);
 
-  --emerald: #1ed760;
-  --emerald-hover: #2fe671;
-  --emerald-bright: #45f082;
-  --emerald-on: #04180b;
-  --emerald-soft: rgba(30, 215, 96, 0.12);
-  --emerald-border: rgba(30, 215, 96, 0.34);
-  --emerald-ink: #57ee8c;
+  --emerald: #ec006c;
+  --emerald-hover: #ff1e84;
+  --emerald-bright: #ff4da0;
+  --emerald-on: #ffffff;
+  --emerald-soft: rgba(236, 0, 108, 0.14);
+  --emerald-border: rgba(236, 0, 108, 0.38);
+  --emerald-ink: #ff5ca8;
 
   --coral: #ff5a1f;
   --coral-hover: #ea4b12;
@@ -116,13 +116,13 @@
   --border: rgba(17, 17, 17, 0.09);
   --border-strong: rgba(17, 17, 17, 0.18);
 
-  --emerald: #059669;
-  --emerald-hover: #047857;
-  --emerald-bright: #10b981;
+  --emerald: #ec006c;
+  --emerald-hover: #cc005d;
+  --emerald-bright: #ff2a8a;
   --emerald-on: #ffffff;
-  --emerald-soft: rgba(5, 150, 105, 0.08);
-  --emerald-border: rgba(5, 150, 105, 0.28);
-  --emerald-ink: #047857;
+  --emerald-soft: rgba(236, 0, 108, 0.09);
+  --emerald-border: rgba(236, 0, 108, 0.30);
+  --emerald-ink: #c20058;
 
   --coral: #d30005;
   --coral-hover: #b00004;
@@ -357,7 +357,7 @@ textarea:focus-visible,
   color: var(--emerald-on);
   background: var(--emerald);
   font-weight: 700;
-  box-shadow: 0 4px 14px rgba(30, 215, 96, 0.24);
+  box-shadow: 0 4px 14px rgba(236, 0, 108, 0.24);
 }
 
 .nav-btn .badge-pill {
@@ -391,7 +391,7 @@ textarea:focus-visible,
   border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.11);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #6ee7b7;
+  color: #ff7bb8;
   flex-shrink: 0;
 }
 
@@ -573,7 +573,7 @@ textarea:focus-visible,
 }
 
 [data-theme="light"] .hero-accent {
-  color: var(--emerald-ink);
+  color: var(--emerald);
 }
 
 .hero-sub {
@@ -673,8 +673,8 @@ textarea:focus-visible,
 
 @keyframes pp-pulse {
   0% { box-shadow: 0 0 0 0 var(--emerald-border); }
-  70% { box-shadow: 0 0 0 7px rgba(30, 215, 96, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(30, 215, 96, 0); }
+  70% { box-shadow: 0 0 0 7px rgba(236, 0, 108, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(236, 0, 108, 0); }
 }
 
 .search-icon {
@@ -909,12 +909,12 @@ textarea:focus-visible,
 .btn-primary {
   color: var(--emerald-on);
   background: var(--emerald);
-  box-shadow: 0 2px 10px rgba(30, 215, 96, 0.20);
+  box-shadow: 0 2px 10px rgba(236, 0, 108, 0.20);
 }
 
 .btn-primary:hover {
   background: var(--emerald-hover);
-  box-shadow: 0 6px 18px rgba(30, 215, 96, 0.28);
+  box-shadow: 0 6px 18px rgba(236, 0, 108, 0.28);
 }
 
 .btn-coral {
@@ -2713,7 +2713,7 @@ input[type="checkbox"] {
   color: var(--emerald-on);
   background: var(--emerald);
   border-color: var(--emerald);
-  box-shadow: 0 4px 12px rgba(30, 215, 96, 0.22);
+  box-shadow: 0 4px 12px rgba(236, 0, 108, 0.22);
 }
 
 .slot-btn.selected span {
@@ -3462,7 +3462,7 @@ html[data-theme="dark"] .leaflet-map-host .leaflet-control-attribution {
   color: var(--emerald-on);
   border-color: #ffffff;
   transform: scale(1.1);
-  box-shadow: 0 6px 16px rgba(30, 215, 96, 0.32);
+  box-shadow: 0 6px 16px rgba(236, 0, 108, 0.32);
 }
 
 .map-pin-dot {
@@ -3928,7 +3928,7 @@ html[data-theme="dark"] .spotlight-card {
 html[data-theme="dark"] .main-nav .nav-btn.active {
   background: var(--emerald);
   color: var(--emerald-on);
-  box-shadow: 0 4px 14px rgba(30, 215, 96, 0.26);
+  box-shadow: 0 4px 14px rgba(236, 0, 108, 0.26);
 }
 
 html[data-theme="dark"] .main-nav .nav-btn.active .badge-pill {
@@ -3969,7 +3969,7 @@ html[data-theme="dark"] .btn-dark:hover {
 
 html[data-theme="dark"] .date-card.active,
 html[data-theme="dark"] .date-pill.active {
-  box-shadow: 0 6px 16px rgba(30, 215, 96, 0.26);
+  box-shadow: 0 6px 16px rgba(236, 0, 108, 0.26);
 }
 
 html[data-theme="dark"] .subtab.subtab-events.active {
@@ -4012,7 +4012,7 @@ html[data-theme="dark"] .toast {
 }
 
 html[data-theme="dark"] .slot-btn.available {
-  border-color: rgba(30, 215, 96, 0.24);
+  border-color: rgba(236, 0, 108, 0.24);
 }
 
 html[data-theme="dark"] .slot-btn.walkin,
@@ -5623,7 +5623,7 @@ html[data-theme="dark"] {
   background: var(--emerald);
   color: var(--emerald-on);
   font-weight: 750;
-  box-shadow: 0 3px 12px rgba(30, 215, 96, 0.22);
+  box-shadow: 0 3px 12px rgba(236, 0, 108, 0.22);
 }
 
 .portal-main {
@@ -5837,7 +5837,7 @@ html[data-theme="dark"] {
   background: var(--emerald);
   border-color: var(--emerald);
   color: var(--emerald-on);
-  box-shadow: 0 6px 16px rgba(30, 215, 96, 0.26);
+  box-shadow: 0 6px 16px rgba(236, 0, 108, 0.26);
 }
 
 .slot-btn.selected strong,
@@ -5990,7 +5990,7 @@ html[data-theme="dark"] {
   border-color: var(--emerald);
   background: var(--emerald);
   color: var(--emerald-on);
-  box-shadow: 0 6px 16px rgba(30, 215, 96, 0.22);
+  box-shadow: 0 6px 16px rgba(236, 0, 108, 0.22);
 }
 
 .dur-card:disabled {
@@ -6414,7 +6414,7 @@ html[data-theme="dark"] .main-nav .nav-btn.active .badge-pill {
 }
 
 .btn-primary:hover:not(:disabled) {
-  box-shadow: 0 6px 18px rgba(30, 215, 96, 0.24);
+  box-shadow: 0 6px 18px rgba(236, 0, 108, 0.24);
 }
 
 .btn-dark {
@@ -6487,7 +6487,7 @@ html[data-theme="dark"] .btn-dark:hover:not(:disabled) {
 }
 
 [data-theme="light"] .hero-accent {
-  color: var(--emerald-ink);
+  color: var(--emerald);
 }
 
 .hero-sub {
