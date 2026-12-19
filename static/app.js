@@ -3191,7 +3191,7 @@ async function refreshVenueModalSlots(skipFetch = false) {
         const currentGuestPhone = m.pendingGuestPhone || "";
         const guestOtpGateHtml = !state.user
           ? `
-            <div class="policy-box" style="border-color:var(--emerald-border);background:var(--emerald-soft)">
+            <div class="policy-box" style="border-color:var(--success-border);background:var(--success-soft)">
               <strong>Quick Phone Verification (No Password Needed)</strong>
               <div class="muted sm" style="margin-bottom:8px">Verify your mobile in 1 tap so your instant QR pass &amp; booking alert reach you.</div>
               <div class="form-row">
@@ -3261,7 +3261,7 @@ async function refreshVenueModalSlots(skipFetch = false) {
 
             ${
               isPayAtVenue
-                ? `<div class="policy-box" style="margin:0;border-color:var(--emerald-border);background:var(--emerald-soft)">
+                ? `<div class="policy-box" style="margin:0;border-color:var(--success-border);background:var(--success-soft)">
                      <strong>Pay at Turf Counter (₹0 Online Now)</strong>
                      <div class="muted sm">Lock this slot online for free and settle ₹${slotBasePrice} by cash or UPI directly at ${esc(v.name)}.</div>
                    </div>`
@@ -5231,7 +5231,7 @@ async function loadOwnerOverview() {
       <div class="kpi-card"><span>Walk-In / Counter (0% Fee)</span><strong>₹${(k.walkin_gross || 0).toLocaleString("en-IN")}</strong></div>
       <div class="kpi-card"><span>Platform Commission (10%)</span><strong>₹${(k.commission_total || 0).toLocaleString("en-IN")}</strong></div>
       <div class="kpi-card"><span>Pending Settlement</span><strong>₹${(k.pending_settlement || 0).toLocaleString("en-IN")}</strong></div>
-      <div class="kpi-card"><span>Settled Online Payout</span><strong style="color:var(--emerald)">₹${settledNet.toLocaleString("en-IN")}</strong></div>
+      <div class="kpi-card"><span>Settled Online Payout</span><strong style="color:var(--success)">₹${settledNet.toLocaleString("en-IN")}</strong></div>
     `;
   }
   window.renderOwnerBookingsManage();
@@ -6037,7 +6037,7 @@ async function loadAdminOverview() {
     <div class="kpi-card"><span>Online / Walk-In</span><strong>${a.online_bookings} / ${a.walkin_bookings}</strong></div>
     <div class="kpi-card"><span>Gross Commission (10%)</span><strong>₹${a.platform_commission.toLocaleString("en-IN")}</strong></div>
     <div class="kpi-card"><span>Est. Razorpay MDR (${Number(a.gateway_fee_pct || 2.36)}%)</span><strong>- ₹${(a.est_gateway_fee || 0).toLocaleString("en-IN")}</strong></div>
-    <div class="kpi-card"><span>Your Net Profit</span><strong style="color:var(--emerald)">₹${(a.net_platform_profit || 0).toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Your Net Profit</span><strong style="color:var(--success)">₹${(a.net_platform_profit || 0).toLocaleString("en-IN")}</strong></div>
     <div class="kpi-card"><span>Pending Owner Payouts</span><strong>₹${a.pending_payouts.toLocaleString("en-IN")}</strong></div>
     <div class="kpi-card"><span>Pending Approvals / Disputes</span><strong>${a.pending_approvals} / ${a.open_disputes}</strong></div>
   `;

@@ -47,6 +47,13 @@
   --emerald-border: rgba(236, 0, 108, 0.38);
   --emerald-ink: #ff5ca8;
 
+  --success: #1ed760;
+  --success-hover: #2fe671;
+  --success-on: #04180b;
+  --success-soft: rgba(30, 215, 96, 0.14);
+  --success-border: rgba(30, 215, 96, 0.36);
+  --success-ink: #4ade80;
+
   --coral: #ff5a1f;
   --coral-hover: #ea4b12;
   --coral-on: #ffffff;
@@ -123,6 +130,13 @@
   --emerald-soft: rgba(236, 0, 108, 0.09);
   --emerald-border: rgba(236, 0, 108, 0.30);
   --emerald-ink: #c20058;
+
+  --success: #059669;
+  --success-hover: #047857;
+  --success-on: #ffffff;
+  --success-soft: rgba(5, 150, 105, 0.10);
+  --success-border: rgba(5, 150, 105, 0.30);
+  --success-ink: #047857;
 
   --coral: #d30005;
   --coral-hover: #b00004;
@@ -665,16 +679,16 @@ textarea:focus-visible,
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--emerald);
-  box-shadow: 0 0 0 0 var(--emerald-border);
+  background: var(--success);
+  box-shadow: 0 0 0 0 var(--success-border);
   animation: pp-pulse 2.2s infinite;
   flex-shrink: 0;
 }
 
 @keyframes pp-pulse {
-  0% { box-shadow: 0 0 0 0 var(--emerald-border); }
-  70% { box-shadow: 0 0 0 7px rgba(236, 0, 108, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(236, 0, 108, 0); }
+  0% { box-shadow: 0 0 0 0 var(--success-border); }
+  70% { box-shadow: 0 0 0 7px rgba(30, 215, 96, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(30, 215, 96, 0); }
 }
 
 .search-icon {
@@ -1736,8 +1750,8 @@ textarea:focus-visible,
 }
 
 .tag-emerald {
-  background: var(--emerald);
-  color: var(--emerald-on);
+  background: var(--success);
+  color: var(--success-on);
   border-color: transparent;
 }
 
@@ -1795,9 +1809,9 @@ textarea:focus-visible,
   border-radius: var(--radius-pill);
   font-size: 0.72rem;
   font-weight: 750;
-  color: var(--emerald-ink);
-  background: var(--emerald-soft);
-  border: 1px solid var(--emerald-border);
+  color: var(--success-ink);
+  background: var(--success-soft);
+  border: 1px solid var(--success-border);
   white-space: nowrap;
   max-width: 100%;
   overflow: hidden;
@@ -2316,9 +2330,9 @@ input[type="checkbox"] {
 .pass-status.status-paid,
 .pass-status.status-direct,
 .pass-status.status-resolved {
-  background: var(--emerald-soft);
-  color: var(--emerald-ink);
-  border-color: var(--emerald-border);
+  background: var(--success-soft);
+  color: var(--success-ink);
+  border-color: var(--success-border);
 }
 
 .pass-status.status-pending,
@@ -2663,7 +2677,7 @@ input[type="checkbox"] {
 
 .dot-avail,
 .dot-open {
-  background: var(--emerald);
+  background: var(--success);
 }
 
 .dot-booked {
@@ -2705,8 +2719,8 @@ input[type="checkbox"] {
 }
 
 .slot-btn.available:hover {
-  border-color: var(--emerald);
-  background: var(--emerald-soft);
+  border-color: var(--success);
+  background: var(--success-soft);
 }
 
 .slot-btn.selected {
@@ -3788,8 +3802,8 @@ html[data-theme="dark"] .leaflet-map-host .leaflet-control-attribution {
   margin-top: 12px;
   padding: 18px;
   border-radius: var(--radius-lg);
-  background: var(--emerald-soft);
-  border: 1px solid var(--emerald-border);
+  background: var(--success-soft);
+  border: 1px solid var(--success-border);
   animation: pp-confirm-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -3815,8 +3829,8 @@ html[data-theme="dark"] .leaflet-map-host .leaflet-control-attribution {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--emerald);
-  color: var(--emerald-on);
+  background: var(--success);
+  color: var(--success-on);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -3843,8 +3857,8 @@ html[data-theme="dark"] .leaflet-map-host .leaflet-control-attribution {
   display: inline-block;
   padding: 4px 10px;
   border-radius: var(--radius-pill);
-  background: var(--emerald);
-  color: var(--emerald-on);
+  background: var(--success);
+  color: var(--success-on);
   font-size: 0.71rem;
   font-weight: 800;
 }
@@ -4012,7 +4026,7 @@ html[data-theme="dark"] .toast {
 }
 
 html[data-theme="dark"] .slot-btn.available {
-  border-color: rgba(236, 0, 108, 0.24);
+  border-color: rgba(30, 215, 96, 0.30);
 }
 
 html[data-theme="dark"] .slot-btn.walkin,
@@ -5110,14 +5124,14 @@ html[data-theme="dark"] {
 }
 
 .bstep.done {
-  border-color: var(--emerald-border);
+  border-color: var(--success-border);
   color: var(--ink);
 }
 
 .bstep.done .bstep-num {
-  background: var(--emerald-soft);
-  border-color: var(--emerald-border);
-  color: var(--emerald-ink);
+  background: var(--success-soft);
+  border-color: var(--success-border);
+  color: var(--success-ink);
 }
 
 #modal-step-1,
@@ -5292,8 +5306,8 @@ html[data-theme="dark"] {
   flex-wrap: wrap;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  background: var(--emerald-soft);
-  border: 1px solid var(--emerald-border);
+  background: var(--success-soft);
+  border: 1px solid var(--success-border);
   color: var(--ink);
   font-size: 0.79rem;
   line-height: 1.4;
@@ -5309,8 +5323,8 @@ html[data-theme="dark"] {
   align-items: center;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background: var(--emerald);
-  color: var(--emerald-on);
+  background: var(--success);
+  color: var(--success-on);
   font-size: 0.69rem;
   font-weight: 800;
   text-transform: uppercase;
@@ -5407,9 +5421,9 @@ html[data-theme="dark"] {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 1px solid var(--emerald-border);
-  background: var(--emerald-soft);
-  color: var(--emerald-ink);
+  border: 1px solid var(--success-border);
+  background: var(--success-soft);
+  color: var(--success-ink);
   font-size: 0.76rem;
   font-weight: 800;
   display: grid;
@@ -5423,9 +5437,9 @@ html[data-theme="dark"] {
   gap: 5px;
   padding: 2px 9px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--emerald-border);
-  background: var(--emerald-soft);
-  color: var(--emerald-ink);
+  border: 1px solid var(--success-border);
+  background: var(--success-soft);
+  color: var(--success-ink);
   font-size: 0.71rem;
   font-weight: 750;
   cursor: pointer;
@@ -5818,13 +5832,13 @@ html[data-theme="dark"] {
 }
 
 .slot-btn.available {
-  border-color: var(--emerald-border);
+  border-color: var(--success-border);
   background: var(--surface);
 }
 
 .slot-btn.available .slot-chip {
-  background: var(--emerald-soft);
-  color: var(--emerald-ink);
+  background: var(--success-soft);
+  color: var(--success-ink);
 }
 
 .slot-btn.available .slot-price-line {
@@ -6111,8 +6125,8 @@ html[data-theme="dark"] {
 }
 
 .pay-status-pill.is-paid {
-  background: var(--emerald);
-  color: var(--emerald-on);
+  background: var(--success);
+  color: var(--success-on);
 }
 
 .pay-status-pill.is-pending,
@@ -6149,8 +6163,8 @@ html[data-theme="dark"] {
   font-weight: 800;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background: var(--emerald-soft);
-  color: var(--emerald-ink);
+  background: var(--success-soft);
+  color: var(--success-ink);
 }
 
 .pb-sub {
@@ -6160,7 +6174,7 @@ html[data-theme="dark"] {
 }
 
 .pb-free {
-  color: var(--emerald-ink);
+  color: var(--success-ink);
 }
 
 .pb-total-amt {
