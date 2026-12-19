@@ -637,6 +637,18 @@ function todayIso(offsetDays = 0) {
   return `${y}-${m}-${day}`;
 }
 
+function isSlotPassedNow(dateIso, slotTime) {
+  if (!dateIso || !slotTime) return false;
+  const today = todayIso(0);
+  if (dateIso < today) return true;
+  if (dateIso > today) return false;
+  const startPart = String(slotTime).split("-")[0].trim();
+  const [hh, mm] = startPart.split(":").map((n) => Number(n));
+  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return false;
+  const now = new Date();
+  return hh * 60 + mm <= now.getHours() * 60 + now.getMinutes();
+}
+
 function formatDateLabel(iso) {
   const dt = new Date(`${iso}T00:00:00`);
   const loc = state.lang === "hi" ? "hi-IN" : "en-IN";
@@ -2356,7 +2368,8 @@ function renderVenueCard(v) {
       : openCount <= 3
       ? `${openCount} ${t("left_suffix")}`
       : `${openCount} ${t("open_suffix")}`;
-  const nextSlotText = v.next_available_slot
+  const nextSlotValid = v.next_available_slot && !isSlotPassedNow(state.filterDate || todayIso(0), v.next_available_slot);
+  const nextSlotText = nextSlotValid
     ? `${t("next_slot_prefix")} ${esc(v.next_available_slot)}`
     : t("check_tomorrow");
   const revCount = Number(v.reviews_count || 0);
@@ -2722,7 +2735,9 @@ async function refreshVenueModalSlots(skipFetch = false) {
   const activeCourt = res.courts.find((c) => c.id === m.courtId) || res.courts[0];
   m.courtId = activeCourt?.id;
   if (m.selectedSlot && m.payState !== "confirmed") {
-    const stillAvail = activeCourt?.slots.find((s) => s.slot_time === m.selectedSlot.slot_time && s.status === "available");
+    const stillAvail = activeCourt?.slots.find(
+      (s) => s.slot_time === m.selectedSlot.slot_time && s.status === "available" && !isSlotPassedNow(m.date, s.slot_time)
+    );
     if (!stillAvail) m.selectedSlot = null;
   }
 
@@ -2808,36 +2823,37 @@ async function refreshVenueModalSlots(skipFetch = false) {
        </div>`
     : (activeCourt?.slots || [])
         .map((s) => {
-          const isSel = m.selectedSlot && m.selectedSlot.slot_time === s.slot_time;
-          const disabled = s.status !== "available";
-          const isPopular = s.status === "available" && s.is_peak;
+          const effStatus = isSlotPassedNow(m.date, s.slot_time) ? "past" : s.status;
+          const isSel = effStatus === "available" && m.selectedSlot && m.selectedSlot.slot_time === s.slot_time;
+          const disabled = effStatus !== "available";
+          const isPopular = effStatus === "available" && s.is_peak;
           const timeLbl = s.start_label || String(s.slot_time).split("-")[0].trim();
           let statusLine = `₹${s.price}/hr`;
           let statusBadge = s.is_peak ? "Peak" : "Open";
           if (isSel) {
             statusLine = `✓ ₹${s.price}/hr`;
             statusBadge = "Selected";
-          } else if (s.status === "past") {
-            statusLine = "Passed";
-            statusBadge = "Past";
-          } else if (s.status === "closed") {
-            statusLine = "Closed";
+          } else if (effStatus === "past") {
+            statusLine = "Not available";
+            statusBadge = "N/A";
+          } else if (effStatus === "closed") {
+            statusLine = "Not available";
             statusBadge = "Closed";
-          } else if (s.status === "booked") {
+          } else if (effStatus === "booked") {
             statusLine = "Booked";
             statusBadge = "Taken";
-          } else if (s.status === "walkin") {
+          } else if (effStatus === "walkin") {
             statusLine = "At Venue";
             statusBadge = "Reserved";
-          } else if (s.status === "held") {
+          } else if (effStatus === "held") {
             statusLine = "In Cart";
             statusBadge = "Held";
-          } else if (s.status === "blocked") {
-            statusLine = s.meta?.reason || "Blocked";
-            statusBadge = "Maint.";
+          } else if (effStatus === "blocked") {
+            statusLine = s.meta?.reason || "Not available";
+            statusBadge = "Blocked";
           }
           return `
-            <button type="button" class="slot-btn ${s.status} ${isSel ? "selected" : ""} ${isPopular ? "is-popular" : ""}" aria-label="${esc(timeLbl)} — ${esc(statusBadge)} ${esc(statusLine)}" ${disabled ? "disabled" : `onclick="selectModalSlot('${s.slot_time}')"`}>
+            <button type="button" class="slot-btn ${effStatus} ${isSel ? "selected" : ""} ${isPopular ? "is-popular" : ""}" aria-label="${esc(timeLbl)} — ${esc(statusBadge)} ${esc(statusLine)}" ${disabled ? "disabled" : `onclick="selectModalSlot('${s.slot_time}')"`}>
               <div class="slot-top-row">
                 <strong>${esc(timeLbl)}</strong>
                 <em class="slot-chip">${esc(statusBadge)}</em>
@@ -3508,7 +3524,7 @@ async function refreshVenueModalSlots(skipFetch = false) {
         <span class="legend-item"><span class="dot dot-sel"></span> Selected</span>
         <span class="legend-item"><span class="dot dot-booked"></span> ✕ ${esc(t("booked"))}</span>
         <span class="legend-item"><span class="dot dot-open" style="background:#3b82f6"></span> 🔒 ${esc(t("reserved_venue"))}</span>
-        <span class="legend-item"><span class="dot dot-blocked"></span> — Past / Closed</span>
+        <span class="legend-item"><span class="dot dot-blocked"></span> — Not Available</span>
       </div>
       <div class="slots-grid">${slotsHtml}</div>
       ${selectedSlotSpotlightHtml}
@@ -3689,7 +3705,13 @@ window.selectModalSlot = async (slotTime) => {
   if (!m || m.isSubmitting || m.payState === "confirmed") return;
   const activeCourt = m.slotsData.find((c) => c.id === m.courtId);
   const picked = activeCourt?.slots.find((s) => s.slot_time === slotTime);
-  if (!picked || picked.status !== "available") return;
+  if (!picked || picked.status !== "available" || isSlotPassedNow(m.date, picked.slot_time)) {
+    if (picked && isSlotPassedNow(m.date, picked.slot_time)) {
+      showToast("That time has already passed today.");
+      await refreshVenueModalSlots(true);
+    }
+    return;
+  }
   let dur = m.durationMins || 60;
   if (dur === 120 && !picked.can_120min) dur = picked.can_90min ? 90 : 60;
   if (dur === 90 && !picked.can_90min) dur = 60;
@@ -5349,27 +5371,28 @@ async function renderOwnerDayBoard() {
   boardEl.innerHTML = cData.slots
     .map((s) => {
       const bookingStatus = s.meta?.booking_status;
+      const effStatus = isSlotPassedNow(dateIso, s.slot_time) ? "past" : s.status;
       const label =
-        s.status === "available"
+        effStatus === "available"
           ? `Open · ₹${s.price}`
-          : s.status === "held"
+          : effStatus === "held"
           ? "Player Checkout (Held)"
-          : s.status === "walkin"
+          : effStatus === "walkin"
           ? "Reserved (Walk-In)"
-          : s.status === "booked"
+          : effStatus === "booked"
           ? bookingStatus === "pending_owner"
             ? "Pending Confirm"
             : "Online Booked"
-          : s.status === "blocked"
+          : effStatus === "blocked"
           ? "Blocked (Tap Unblock)"
-          : s.status === "past"
-          ? "Past"
+          : effStatus === "past"
+          ? "Not Available"
           : "Closed";
-      const cls = s.status === "walkin" || s.status === "booked" ? "booked" : s.status;
-      const disabled = s.status === "past" || s.status === "closed" || s.status === "held";
+      const cls = effStatus === "walkin" || effStatus === "booked" ? "booked" : effStatus;
+      const disabled = effStatus === "past" || effStatus === "closed" || effStatus === "held";
       const timeLbl = s.start_label || String(s.slot_time).split("-")[0].trim();
       return `
-        <button type="button" class="slot-btn ${cls}" ${disabled ? "disabled" : `onclick="ownerTapSlot('${s.slot_time}', '${s.status}', ${s.price})"`}>
+        <button type="button" class="slot-btn ${cls}" ${disabled ? "disabled" : `onclick="ownerTapSlot('${s.slot_time}', '${effStatus}', ${s.price})"`}>
           <strong>${esc(timeLbl)}</strong>
           <span>${esc(label)}</span>
         </button>`;

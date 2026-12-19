@@ -2755,7 +2755,16 @@ input[type="checkbox"] {
 .slot-btn.closed,
 .slot-btn.blocked {
   opacity: 0.44;
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--muted);
   cursor: not-allowed;
+}
+
+.slot-btn.past .slot-chip,
+.slot-btn.closed .slot-chip {
+  background: var(--surface-3);
+  color: var(--muted);
 }
 
 .split-box {

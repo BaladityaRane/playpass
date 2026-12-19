@@ -11,7 +11,7 @@ import mimetypes
 import os
 import random
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -43,6 +43,12 @@ from integrations import (
 )
 
 STATIC_DIR = Path(__file__).parent / "static"
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+
+
+def now_ist() -> datetime:
+    """Return current Indian Standard Time as a naive datetime for consistent local/Render IST checks."""
+    return datetime.now(IST_TZ).replace(tzinfo=None)
 
 def parse_hm_minutes(hm: str) -> int:
     """Convert 'HH:MM' to integer minutes since midnight."""
@@ -187,7 +193,7 @@ def matches_forgiving(query_str: str, fields: list) -> bool:
 
 def purge_expired_holds(conn) -> None:
     """Remove expired temporary checkout slot holds."""
-    now_iso = datetime.now().isoformat(timespec="seconds")
+    now_iso = now_ist().isoformat(timespec="seconds")
     conn.execute("DELETE FROM slot_holds WHERE expires_at <= ?", (now_iso,))
 
 
@@ -246,7 +252,7 @@ def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 
 def log_notification(conn, role: str, recipient: str, channel: str, title: str, message: str) -> None:
     """Insert a persisted SMS/WhatsApp/Push/Dashboard notification and dispatch live WhatsApp if configured."""
-    now_iso = datetime.now().isoformat(timespec="seconds")
+    now_iso = now_ist().isoformat(timespec="seconds")
     if role == "player" and "whatsapp" in channel.lower() and recipient:
         digits = re.sub(r"\D", "", str(recipient))[-10:]
         if len(digits) == 10:
@@ -495,7 +501,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             m_slots = re.fullmatch(r"/api/venues/(\d+)/slots", path)
             if m_slots:
                 venue_id = int(m_slots.group(1))
-                booking_date = (query.get("date") or [datetime.now().date().isoformat()])[0]
+                booking_date = (query.get("date") or [now_ist().date().isoformat()])[0]
                 session_id = (query.get("session_id") or [""])[0].strip()
                 self._get_venue_slots(conn, venue_id, booking_date, session_id)
                 return
@@ -703,7 +709,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             return
 
         code = f"{random.randint(1000, 9999)}"
-        now_iso = datetime.now().isoformat(timespec="seconds")
+        now_iso = now_ist().isoformat(timespec="seconds")
         conn.execute(
             "INSERT OR REPLACE INTO otp_codes (phone, code, created_at) VALUES (?, ?, ?)",
             (phone, code, now_iso),
@@ -779,7 +785,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 return
             try:
                 created_dt = datetime.fromisoformat(row["created_at"])
-                if (datetime.now() - created_dt).total_seconds() > 600:
+                if (now_ist() - created_dt).total_seconds() > 600:
                     conn.execute("DELETE FROM otp_codes WHERE phone = ?", (phone,))
                     conn.commit()
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "Verification code expired. Please request a fresh OTP.")
@@ -791,7 +797,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 return
 
         user = conn.execute("SELECT * FROM users WHERE phone = ?", (phone,)).fetchone()
-        now_iso = datetime.now().isoformat(timespec="seconds")
+        now_iso = now_ist().isoformat(timespec="seconds")
         if not user:
             if not name:
                 name = f"Player {phone[-4:]}"
@@ -828,7 +834,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         # Never match existing staff/owner phone accounts blindly; bind cleanly by deterministic SHA-256 Google email key
         g_key = f"g_{hashlib.sha256(email.encode('utf-8')).hexdigest()[:12]}"
         user = conn.execute("SELECT * FROM users WHERE phone = ?", (g_key,)).fetchone()
-        now_iso = datetime.now().isoformat(timespec="seconds")
+        now_iso = now_ist().isoformat(timespec="seconds")
         if not user:
             cur = conn.execute(
                 "INSERT INTO users (phone, name, auth_provider, role, created_at) VALUES (?, ?, 'google', 'player', ?)",
@@ -853,7 +859,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             b_date = datetime.strptime(booking_date, "%Y-%m-%d").date()
         except ValueError:
             raise ValueError("Invalid calendar booking date.")
-        now_dt = datetime.now()
+        now_dt = now_ist()
         today = now_dt.date()
         if b_date < today:
             raise ValueError("Cannot book a date in the past.")
@@ -1076,7 +1082,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         max_price_raw = (query.get("max_price") or [""])[0].strip()
         facility = (query.get("facility") or [""])[0].strip()
         time_bucket = (query.get("time_bucket") or [""])[0].strip()
-        check_date = (query.get("date") or [datetime.now().date().isoformat()])[0].strip()
+        check_date = (query.get("date") or [now_ist().date().isoformat()])[0].strip()
         sort_by = (query.get("sort") or ["recommended"])[0].strip()
         try:
             user_lat = float((query.get("lat") or ["22.7244"])[0])
@@ -1125,7 +1131,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             booked_rows, blocked_rows, hold_rows
         )
 
-        now_dt = datetime.now()
+        now_dt = now_ist()
         today_str = now_dt.date().isoformat()
         now_min = now_dt.hour * 60 + now_dt.minute
 
@@ -1261,7 +1267,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         )
 
         close_min = parse_close_hour(venue["open_hours"]) * 60
-        now_dt = datetime.now()
+        now_dt = now_ist()
         today_str = now_dt.date().isoformat()
         now_min = now_dt.hour * 60 + now_dt.minute
 
@@ -1288,7 +1294,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
 
                 if booking_date < today_str or (booking_date == today_str and s_min <= now_min):
                     status = "past"
-                    meta = {"reason": "Past"}
+                    meta = {"reason": "Not available"}
                 elif e_min > close_min:
                     status = "closed"
                     meta = {"reason": "Closed"}
@@ -1479,7 +1485,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.CONFLICT, str(exc))
             return
 
-        now_dt = datetime.now()
+        now_dt = now_ist()
         now_iso = now_dt.isoformat(timespec="seconds")
         expires_iso = (now_dt + timedelta(minutes=5)).isoformat(timespec="seconds")
         conn.execute("BEGIN IMMEDIATE")
@@ -1570,7 +1576,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if not player_name:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Player name is required.")
             return
-        now_iso = datetime.now().isoformat(timespec="seconds")
+        now_iso = now_ist().isoformat(timespec="seconds")
         conn.execute(
             "INSERT INTO booking_splits (booking_id, player_name, phone, share_amount, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
             (booking_id, player_name, phone, share_amount, now_iso),
@@ -1681,7 +1687,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Please enter player name for the booking pass.")
             return
 
-        now_iso = datetime.now().isoformat(timespec="seconds")
+        now_iso = now_ist().isoformat(timespec="seconds")
         rzp_live = razorpay_enabled()
         rzp_active = rzp_live or get_payment_mode() == "razorpay_sandbox"
         utr_ref = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("utr_ref") or "").strip())[:32]
@@ -2048,7 +2054,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             # Prevent self-cancellation after slot kickoff & prevent double refunds
             session_user = self._extract_session_user(conn)
             is_admin = bool(session_user and session_user.get("role") == "admin")
-            now_dt = datetime.now()
+            now_dt = now_ist()
             hrs_left = 0.0
             slot_dt = None
             try:
@@ -2172,7 +2178,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.CONFLICT, "You already reviewed this booking.")
             return
 
-        now_iso = datetime.now().isoformat(timespec="seconds")
+        now_iso = now_ist().isoformat(timespec="seconds")
         conn.execute("BEGIN IMMEDIATE")
         try:
             conn.execute(
@@ -2275,8 +2281,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             ).fetchall()
         ]
 
-        today_str = datetime.now().date().isoformat()
-        week_end_str = (datetime.now().date() + timedelta(days=7)).isoformat()
+        today_str = now_ist().date().isoformat()
+        week_end_str = (now_ist().date() + timedelta(days=7)).isoformat()
         today_gross = sum(
             b["slot_amount"] for b in bookings if b["booking_date"] == today_str and b["status"] != "cancelled"
         )
@@ -2484,7 +2490,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             """
         )
         ticket_code = f"PP-SUP-{random.randint(1000, 9999)}"
-        now_iso = datetime.now().isoformat(timespec="seconds")
+        now_iso = now_ist().isoformat(timespec="seconds")
         conn.execute(
             """
             INSERT INTO support_tickets (ticket_code, name, contact, topic, booking_code, message, created_at)
@@ -2634,7 +2640,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             slot_amount = compute_range_price(
                 court["price_per_hour"], court["peak_price_per_hour"], court["price_modifier"], req_start, duration_mins
             )
-            now_iso = datetime.now().isoformat(timespec="seconds")
+            now_iso = now_ist().isoformat(timespec="seconds")
             created_ids = []
             for d_str in target_dates:
                 code = generate_code(conn, "WK")
@@ -2941,7 +2947,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         category = (data.get("category") or ("Marathon" if sport == "Running" else "Competition")).strip()[:40]
         city = (data.get("city") or "Indore").strip()[:40]
         venue_name = (data.get("venue_name") or "").strip()[:120]
-        event_date = (data.get("event_date") or datetime.now().date().isoformat()).strip()
+        event_date = (data.get("event_date") or now_ist().date().isoformat()).strip()
         event_time = (data.get("event_time") or "06:30 AM - 09:00 AM").strip()
         description = (data.get("description") or f"Live {sport} {category.lower()} in {city}.").strip()
         organizer_name = (data.get("organizer_name") or (user["name"] if user else "Indore Event Partner")).strip()
