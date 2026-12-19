@@ -2282,6 +2282,7 @@ function renderVenueCard(v) {
       </div>
 
       <div class="card-body card-body-clean">
+        ${v.turf_size || v.surface_spec ? `<div class="card-spec-line">${esc([v.turf_size, v.surface_spec].filter(Boolean).join(" · "))}</div>` : ""}
         <div class="card-avail-row">
           <span class="next-slot-pill">⏰ ${esc(nextSlotText)}</span>
         </div>
@@ -2327,6 +2328,7 @@ function renderEventCard(e) {
         </div>
       </div>
       <div class="card-body card-body-clean">
+        <div class="card-spec-line">${esc(e.category)} · ${esc(e.sport)}</div>
         <div class="card-avail-row">
           <span class="next-slot-pill next-slot-coral">📅 ${esc(formatHumanDate(e.event_date))} · ${esc(e.event_time)}</span>
         </div>
@@ -5338,7 +5340,7 @@ window.adminResolve = async (bookingId, defaultRefund) => {
 
 /* THEME */
 function applyTheme(theme) {
-  const mode = theme === "dark" ? "dark" : "light";
+  const mode = theme === "light" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", mode);
   try {
     localStorage.setItem("playpass_theme", mode);
@@ -5352,7 +5354,7 @@ function applyTheme(theme) {
     btn.title = mode === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme";
   }
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", mode === "dark" ? "#070b14" : "#f6f8fb");
+  if (meta) meta.setAttribute("content", mode === "dark" ? "#090b0e" : "#f7f8fa");
 }
 
 /* LISTENERS */
@@ -5360,7 +5362,7 @@ function initEventListeners() {
   renderAuthChip();
   state.filterDate = todayIso(0);
   renderDiscoverDateStrip();
-  applyTheme(document.documentElement.getAttribute("data-theme") || localStorage.getItem("playpass_theme") || "light");
+  applyTheme(document.documentElement.getAttribute("data-theme") || localStorage.getItem("playpass_theme") || "dark");
 
   document.getElementById("btn-theme")?.addEventListener("click", () => {
     const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
