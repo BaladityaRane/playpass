@@ -837,7 +837,7 @@ async function runPaymentCheckout({ amountInr, title, customerName, customerPhon
       description: title,
       order_id: orderRes.order_id,
       prefill: { name: customerName, contact: customerPhone ? `+91${customerPhone}` : "" },
-      theme: { color: "#059669" },
+      theme: { color: "#13161B" },
       handler: async (response) => {
         try {
           const verified = await api("/api/payments/verify", {
@@ -5607,7 +5607,7 @@ function applyTheme(theme) {
     btn.title = mode === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme";
   }
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", mode === "dark" ? "#090b0e" : "#f7f8fa");
+  if (meta) meta.setAttribute("content", mode === "dark" ? "#0b0d10" : "#f8f9f6");
 }
 
 /* LISTENERS */
