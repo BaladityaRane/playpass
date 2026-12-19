@@ -723,12 +723,16 @@ function computeRefundDeadline(dateIso, slotTime) {
   };
 }
 
-function showToast(msg) {
+function showToast(msg, type = "") {
   const el = document.getElementById("toast");
+  if (!el) return;
+  const inferred = type || (/^(failed|error|unable|invalid|could not|too many)/i.test(String(msg || "")) ? "error" : "");
+  el.classList.remove("hidden", "is-error", "is-success");
+  if (inferred === "error") el.classList.add("is-error");
+  else if (inferred === "success") el.classList.add("is-success");
   el.textContent = msg;
-  el.classList.remove("hidden");
   clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => el.classList.add("hidden"), 3500);
+  showToast._timer = setTimeout(() => el.classList.add("hidden"), 3600);
 }
 
 function getGuestSavedTokens() {
@@ -1416,14 +1420,20 @@ window.openNotificationsModal = async () => {
 function renderSkeletonCards() {
   const grid = document.getElementById("discover-grid");
   if (!grid || state.venues.length) return;
-  document.getElementById("discover-empty").classList.add("hidden");
+  const empty = document.getElementById("discover-empty");
+  if (empty) {
+    empty.className = "empty-state hidden";
+  }
   grid.innerHTML = Array.from({ length: 3 }, () => `
     <article class="card skeleton-card" aria-hidden="true">
-      <div class="skeleton-box" style="height:196px;border-radius:0"></div>
-      <div class="card-body">
-        <div class="skeleton-box" style="height:18px;width:65%"></div>
-        <div class="skeleton-box" style="height:14px;width:90%"></div>
-        <div class="skeleton-box" style="height:44px;width:100%"></div>
+      <div class="skeleton-box" style="height:212px;border-radius:0"></div>
+      <div class="card-body card-body-clean">
+        <div class="skeleton-box" style="height:14px;width:58%"></div>
+        <div class="skeleton-box" style="height:26px;width:48%;border-radius:999px"></div>
+        <div class="card-footer" style="padding-top:12px">
+          <div class="skeleton-box" style="height:22px;width:36%"></div>
+          <div class="skeleton-box" style="height:40px;width:38%;border-radius:12px"></div>
+        </div>
       </div>
     </article>
   `).join("");
@@ -1476,14 +1486,17 @@ async function loadAllData() {
       grid.innerHTML = "";
     }
     if (empty) {
-      empty.classList.remove("hidden");
+      empty.className = "error-state";
       empty.innerHTML = `
+        <div class="state-ico" aria-hidden="true">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        </div>
         <h3>Couldn't load live slots</h3>
         <p>${esc(err.message)} Your existing bookings are safe.</p>
-        <button type="button" class="btn btn-primary" onclick="loadAllData()">↻ Retry Connection</button>
+        <button type="button" class="btn btn-primary" style="margin-top:6px" onclick="loadAllData()">↻ Retry Connection</button>
       `;
     }
-    showToast(err.message);
+    showToast(err.message, "error");
   }
 }
 
@@ -2225,7 +2238,7 @@ function renderDiscover() {
   }
 
   if (!items.length) {
-    empty.classList.remove("hidden");
+    empty.className = "empty-state";
     const msg =
       state.tab === "events"
         ? t("no_events_matched")
@@ -2235,9 +2248,12 @@ function renderDiscover() {
         ? t("no_slots_now")
         : t("no_turfs_matched");
     empty.innerHTML = `
+      <div class="state-ico" aria-hidden="true">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      </div>
       <h3>${esc(msg)}</h3>
       <p>${esc(t("try_empty_sub"))}</p>
-      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px">
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:10px">
         <button type="button" class="btn btn-primary" onclick="tryTomorrowQuick()">${esc(t("try_tomorrow"))}</button>
         ${state.filterTime !== "All" ? `<button type="button" class="btn btn-outline" onclick="clearTimeFilterQuick()">${esc(t("show_any_time"))}</button>` : ""}
         <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-reset-filters').click()">${esc(t("reset_filters"))}</button>
@@ -2245,7 +2261,7 @@ function renderDiscover() {
     `;
     return;
   }
-  empty.classList.add("hidden");
+  empty.className = "empty-state hidden";
 
   if (state.tab === "venues" && state.viewMode === "map") {
     grid.classList.add("hidden");
@@ -2380,9 +2396,18 @@ function renderEventCard(e) {
 }
 
 /* MODAL */
+let _lastModalTrigger = null;
 function showModal(html) {
+  const backdrop = document.getElementById("modal-backdrop");
+  if (backdrop && backdrop.classList.contains("hidden")) {
+    _lastModalTrigger = document.activeElement;
+  }
   document.getElementById("modal-body").innerHTML = html;
-  document.getElementById("modal-backdrop").classList.remove("hidden");
+  backdrop.classList.remove("hidden");
+  requestAnimationFrame(() => {
+    const closeBtn = document.getElementById("modal-close");
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+  });
 }
 
 function closeModal() {
@@ -2394,6 +2419,10 @@ function closeModal() {
     state.holdTimerId = null;
   }
   state.bookingModal = null;
+  if (_lastModalTrigger && typeof _lastModalTrigger.focus === "function" && _lastModalTrigger.isConnected) {
+    _lastModalTrigger.focus({ preventScroll: true });
+  }
+  _lastModalTrigger = null;
 }
 
 function closeCalendarPopover() {
@@ -2586,6 +2615,10 @@ async function refreshVenueModalSlots(skipFetch = false) {
 
   let res = { courts: m.slotsData };
   if (!skipFetch || !m.slotsData) {
+    const slotsEl = document.querySelector("#modal-step-3 .slots-grid");
+    if (slotsEl) {
+      slotsEl.innerHTML = Array.from({ length: 8 }, () => `<div class="skeleton-box" style="height:54px;border-radius:10px"></div>`).join("");
+    }
     res = await api(`/api/venues/${v.id}/slots?date=${m.date}&session_id=${encodeURIComponent(state.sessionId)}`);
     m.slotsData = res.courts;
   }
@@ -2759,7 +2792,12 @@ async function refreshVenueModalSlots(skipFetch = false) {
       const upiDeepHref = buildUpiDeepLink({ upiId: ownerUpi, payeeName: v.name, amount: b.total_amount || b.amount_due_at_venue, note: `PlayPass ${b.booking_code}` });
       checkoutHtml = `
         <div class="confirm-screen">
-          <div class="confirm-badge">${isPendingOwner ? "✓ SLOT LOCKED · SEND TO OWNER ON WHATSAPP" : "✓ PAYMENT SUCCESSFUL · BOOKING CONFIRMED"}</div>
+          <div class="confirm-header-row">
+            <span class="confirm-check-circle" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
+            </span>
+            <div class="confirm-badge">${isPendingOwner ? "SLOT LOCKED · SEND TO OWNER ON WHATSAPP" : "PAYMENT SUCCESSFUL · BOOKING CONFIRMED"}</div>
+          </div>
           <h3 style="margin:6px 0 4px">${isPendingOwner ? "Slot Reserved" : "Slot Confirmed"} — ${esc(b.booking_code)}</h3>
           <p class="muted sm" style="margin:0 0 12px">${esc(v.name)} (${esc(activeCourt.name)}) · ${esc(formatHumanDate(m.date))} · ${esc(m.selectedSlot.slot_time)} · ${b.total_amount > 0 ? `₹${b.total_amount} paid` : `₹${b.amount_due_at_venue} pay at venue`}</p>
           <div class="confirm-qr-row">
@@ -4076,7 +4114,12 @@ function renderEventModal() {
     showModal(`
       <div class="modal-content" style="padding-top:26px">
         <div class="confirm-screen">
-          <div class="confirm-badge">✓ ENTRY CONFIRMED · ${esc(b.bib_number || b.booking_code)}</div>
+          <div class="confirm-header-row">
+            <span class="confirm-check-circle" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
+            </span>
+            <div class="confirm-badge">ENTRY CONFIRMED · ${esc(b.bib_number || b.booking_code)}</div>
+          </div>
           <h2 style="margin:6px 0 4px">${esc(e.title)}</h2>
           <p class="muted sm" style="margin:0 0 14px">${esc(b.category_name || (activeCat ? activeCat.name : "Entry"))} · ${esc(formatHumanDate(e.event_date))} · ${esc(e.event_time)}</p>
           <div class="confirm-qr-row">
@@ -5631,7 +5674,14 @@ function initEventListeners() {
   });
   applyLang(state.lang);
 
-  document.getElementById("brand-home").addEventListener("click", () => switchView("discover"));
+  const brandHome = document.getElementById("brand-home");
+  brandHome.addEventListener("click", () => switchView("discover"));
+  brandHome.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      switchView("discover");
+    }
+  });
   document.getElementById("btn-go-discover").addEventListener("click", () => switchView("discover"));
   document.getElementById("btn-auth").addEventListener("click", openAuthModal);
   document.getElementById("btn-notifs").addEventListener("click", openNotificationsModal);
