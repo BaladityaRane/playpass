@@ -149,13 +149,18 @@ const I18N = {
     held: "Held",
     tab_book_slot: "Book Slot",
     tab_details: "Details",
-    step_date: "Choose date",
+    step_venue: "Venue",
+    step_date: "Date",
     step_pitch: "Choose pitch",
-    step_time: "Choose time",
-    step_review: "Review booking",
+    step_time: "Time Slot",
+    step_duration: "Duration",
+    step_review: "Review",
+    step_pay: "Payment",
+    step_confirmed: "Confirmed",
     choose_time_cta: "Choose a time",
     review_booking_cta: "Review booking",
-    edit_slot_btn: "← Change time",
+    continue_payment_cta: "Continue to Payment",
+    edit_slot_btn: "← Edit Slot & Duration",
     pay_razorpay_cta: "Pay securely with Razorpay",
     refund_deadline_label: "Refund deadline",
     support_title: "PlayPass Help & Support",
@@ -386,13 +391,18 @@ const I18N = {
     held: "होल्ड पर",
     tab_book_slot: "स्लॉट बुक करें",
     tab_details: "विवरण",
-    step_date: "तारीख चुनें",
+    step_venue: "वेन्यू",
+    step_date: "तारीख",
     step_pitch: "पिच चुनें",
-    step_time: "समय चुनें",
-    step_review: "बुकिंग समीक्षा",
+    step_time: "समय स्लॉट",
+    step_duration: "अवधि",
+    step_review: "समीक्षा",
+    step_pay: "भुगतान",
+    step_confirmed: "पुष्टि",
     choose_time_cta: "समय चुनें",
     review_booking_cta: "बुकिंग की समीक्षा करें",
-    edit_slot_btn: "← समय बदलें",
+    continue_payment_cta: "भुगतान पर जाएं",
+    edit_slot_btn: "← समय और अवधि बदलें",
     pay_razorpay_cta: "Razorpay से सुरक्षित भुगतान करें",
     refund_deadline_label: "रिफंड समय-सीमा",
     support_title: "PlayPass सहायता केंद्र",
@@ -2571,6 +2581,39 @@ window.pickCalendarDate = async (scope, iso) => {
   }
 };
 
+function findDuplicateVenueBooking(venueId, courtId, bookingDate, slotTime) {
+  if (!Array.isArray(state.bookings)) return null;
+  return (
+    state.bookings.find(
+      (b) =>
+        b.kind === "venue" &&
+        String(b.status || "").toLowerCase() !== "cancelled" &&
+        Number(b.venue_id) === Number(venueId) &&
+        String(b.booking_date) === String(bookingDate) &&
+        String(b.slot_time) === String(slotTime) &&
+        (!courtId || Number(b.court_id) === Number(courtId))
+    ) || null
+  );
+}
+
+function findSameDayVenueBooking(venueId, bookingDate) {
+  if (!Array.isArray(state.bookings)) return null;
+  return (
+    state.bookings.find(
+      (b) =>
+        b.kind === "venue" &&
+        String(b.status || "").toLowerCase() !== "cancelled" &&
+        Number(b.venue_id) === Number(venueId) &&
+        String(b.booking_date) === String(bookingDate)
+    ) || null
+  );
+}
+
+window.copyBookingCode = (code) => {
+  if (navigator.clipboard) navigator.clipboard.writeText(code).catch(() => {});
+  showToast(`Copied Booking ID: ${code}`);
+};
+
 async function openVenueModal(venueId, presetDate = null, presetSlotTime = null) {
   const venue = state.venues.find((v) => v.id === venueId);
   if (!venue) return;
@@ -2580,7 +2623,7 @@ async function openVenueModal(venueId, presetDate = null, presetSlotTime = null)
     type: "venue",
     venue,
     activeTab: "book", // "book" | "details"
-    modalStep: "select", // "select" | "review"
+    modalStep: "select", // "select" | "review" | "payment"
     date: startDate,
     courtId: venue.courts[0]?.id || null,
     selectedSlot: null,
@@ -2590,11 +2633,16 @@ async function openVenueModal(venueId, presetDate = null, presetSlotTime = null)
     inlineOtpSent: false,
     payState: "ready", // ready | processing | failed | confirmed
     payError: "",
+    slotsError: "",
+    isSubmitting: false,
     confirmedBooking: null,
     durationMins: 60,
+    durationChosen: Boolean(presetSlotTime),
     playersCount: Math.min(10, venue.courts[0]?.max_players || 10),
     payMode: "full", // "full" | "advance"
     paymentMethod: state.lastPayMethod || (isPilotMode() ? "Pay at Venue (Cash / Counter UPI)" : "GPay (UPI Intent)"),
+    pendingGuestName: "",
+    pendingGuestPhone: "",
     slotsData: null,
   };
   await refreshVenueModalSlots();
@@ -2603,6 +2651,7 @@ async function openVenueModal(venueId, presetDate = null, presetSlotTime = null)
     const match = activeCourt?.slots.find((s) => s.slot_time === presetSlotTime && s.status === "available");
     if (match) {
       await window.selectModalSlot(presetSlotTime);
+      state.bookingModal.durationChosen = true;
       state.bookingModal.modalStep = "review";
       await refreshVenueModalSlots(true);
     }
@@ -2619,8 +2668,10 @@ function startHoldCountdown() {
     const secs = String(diff % 60).padStart(2, "0");
     const el = document.getElementById("hold-timer-display");
     const barEl = document.getElementById("sticky-hold-timer");
-    if (el) el.textContent = diff > 0 ? `Held ${mins}:${secs}` : "Hold expired — tap slot again";
+    const spotEl = document.getElementById("selected-hold-timer");
+    if (el) el.textContent = diff > 0 ? `Held ${mins}:${secs}` : "Hold expired — pick slot again";
     if (barEl) barEl.textContent = diff > 0 ? `⏱ ${mins}:${secs}` : "Expired";
+    if (spotEl) spotEl.textContent = diff > 0 ? `⏱ Held ${mins}:${secs}` : "Hold expired";
     if (diff <= 0) {
       clearInterval(state.holdTimerId);
       state.holdTimerId = null;
@@ -2655,16 +2706,22 @@ async function refreshVenueModalSlots(skipFetch = false) {
 
   let res = { courts: m.slotsData };
   if (!skipFetch || !m.slotsData) {
+    m.slotsError = "";
     const slotsEl = document.querySelector("#modal-step-3 .slots-grid");
     if (slotsEl) {
-      slotsEl.innerHTML = Array.from({ length: 8 }, () => `<div class="skeleton-box" style="height:54px;border-radius:10px"></div>`).join("");
+      slotsEl.innerHTML = Array.from({ length: 8 }, () => `<div class="skeleton-box" style="height:58px;border-radius:10px"></div>`).join("");
     }
-    res = await api(`/api/venues/${v.id}/slots?date=${m.date}&session_id=${encodeURIComponent(state.sessionId)}`);
-    m.slotsData = res.courts;
+    try {
+      res = await api(`/api/venues/${v.id}/slots?date=${m.date}&session_id=${encodeURIComponent(state.sessionId)}`);
+      m.slotsData = res.courts;
+    } catch (err) {
+      m.slotsError = err.message || "Unable to fetch live slots. Please try again.";
+      res = { courts: m.slotsData || (v.courts || []).map((c) => ({ ...c, slots: [] })) };
+    }
   }
   const activeCourt = res.courts.find((c) => c.id === m.courtId) || res.courts[0];
   m.courtId = activeCourt?.id;
-  if (m.selectedSlot) {
+  if (m.selectedSlot && m.payState !== "confirmed") {
     const stillAvail = activeCourt?.slots.find((s) => s.slot_time === m.selectedSlot.slot_time && s.status === "available");
     if (!stillAvail) m.selectedSlot = null;
   }
@@ -2734,31 +2791,61 @@ async function refreshVenueModalSlots(skipFetch = false) {
     )
     .join("");
 
-  const bestForBadges = (sp.best_for || [])
-    .map((b) => `<span class="best-for-tag">${esc(b)}</span>`)
-    .join("");
-
-  const slotsHtml = (activeCourt?.slots || [])
-    .map((s) => {
-      const isSel = m.selectedSlot && m.selectedSlot.slot_time === s.slot_time;
-      const disabled = s.status !== "available";
-      const isPopular = s.status === "available" && s.is_peak;
-      const timeLbl = s.start_label || String(s.slot_time).split("-")[0].trim();
-      let sub = `✓ ₹${s.price}/hr${s.is_peak ? " · Peak" : ""}`;
-      if (isSel) sub = `✓ Selected · ₹${s.price}`;
-      else if (s.status === "past") sub = "— Past";
-      else if (s.status === "closed") sub = "— Closed";
-      else if (s.status === "booked") sub = `✕ ${t("booked")}`;
-      else if (s.status === "walkin") sub = `🔒 ${t("reserved_venue")}`;
-      else if (s.status === "held") sub = `⏱ ${t("held")}`;
-      else if (s.status === "blocked") sub = `⊘ ${s.meta.reason || "Blocked"}`;
-      return `
-        <button type="button" class="slot-btn ${s.status} ${isSel ? "selected" : ""} ${isPopular ? "is-popular" : ""}" aria-label="${esc(timeLbl)} — ${esc(sub)}" ${disabled ? "disabled" : `onclick="selectModalSlot('${s.slot_time}')"`}>
-          <strong>${esc(timeLbl)}</strong>
-          <span>${esc(sub)}</span>
-        </button>`;
-    })
-    .join("");
+  const slotsHtml = m.slotsError
+    ? `<div class="slots-error-card" role="alert">
+         <div>
+           <strong>Could not load time slots</strong>
+           <p class="muted sm" style="margin:2px 0 0">${esc(m.slotsError)}</p>
+         </div>
+         <button type="button" class="btn btn-primary" onclick="refreshVenueModalSlots(false)">↻ Retry</button>
+       </div>`
+    : (activeCourt?.slots || []).length === 0
+    ? `<div class="slots-error-card">
+         <div>
+           <strong>No slots scheduled for ${esc(formatHumanDate(m.date))}</strong>
+           <p class="muted sm" style="margin:2px 0 0">Try another date above or switch pitch/court.</p>
+         </div>
+       </div>`
+    : (activeCourt?.slots || [])
+        .map((s) => {
+          const isSel = m.selectedSlot && m.selectedSlot.slot_time === s.slot_time;
+          const disabled = s.status !== "available";
+          const isPopular = s.status === "available" && s.is_peak;
+          const timeLbl = s.start_label || String(s.slot_time).split("-")[0].trim();
+          let statusLine = `₹${s.price}/hr`;
+          let statusBadge = s.is_peak ? "Peak" : "Open";
+          if (isSel) {
+            statusLine = `✓ ₹${s.price}/hr`;
+            statusBadge = "Selected";
+          } else if (s.status === "past") {
+            statusLine = "Passed";
+            statusBadge = "Past";
+          } else if (s.status === "closed") {
+            statusLine = "Closed";
+            statusBadge = "Closed";
+          } else if (s.status === "booked") {
+            statusLine = "Booked";
+            statusBadge = "Taken";
+          } else if (s.status === "walkin") {
+            statusLine = "At Venue";
+            statusBadge = "Reserved";
+          } else if (s.status === "held") {
+            statusLine = "In Cart";
+            statusBadge = "Held";
+          } else if (s.status === "blocked") {
+            statusLine = s.meta?.reason || "Blocked";
+            statusBadge = "Maint.";
+          }
+          return `
+            <button type="button" class="slot-btn ${s.status} ${isSel ? "selected" : ""} ${isPopular ? "is-popular" : ""}" aria-label="${esc(timeLbl)} — ${esc(statusBadge)} ${esc(statusLine)}" ${disabled ? "disabled" : `onclick="selectModalSlot('${s.slot_time}')"`}>
+              <div class="slot-top-row">
+                <strong>${esc(timeLbl)}</strong>
+                <em class="slot-chip">${esc(statusBadge)}</em>
+              </div>
+              <span class="slot-price-line">${esc(statusLine)}</span>
+            </button>`;
+        })
+        .join("");
 
   const reviewsHtml = (v.reviews || []).length
     ? v.reviews
@@ -2778,22 +2865,109 @@ async function refreshVenueModalSlots(skipFetch = false) {
   const isDirectUpi = m.paymentMethod.includes("Direct UPI");
   const ownerUpi = v.owner_upi_id || `${String(v.owner_phone || "9826000000").replace(/\D/g, "").slice(-10)}@upi`;
 
-  let checkoutHtml = "";
-  let stickyBarHtml = "";
-  const isReviewMode = m.modalStep === "review" && Boolean(m.selectedSlot);
-
-  if (!m.selectedSlot) {
+  const isConfirmed = m.payState === "confirmed" && Boolean(m.confirmedBooking);
+  if (!m.selectedSlot && !isConfirmed) {
     m.modalStep = "select";
-    stickyBarHtml = `
-      <div class="modal-sticky-bar modal-sticky-bar-prompt">
-        <div>
-          <div style="font-size:0.76rem;opacity:0.86">${esc(formatHumanDate(m.date))} · ${esc(activeCourt?.name || "Pitch")}</div>
-          <strong style="font-size:1.02rem">From ₹${esc(v.price_per_hour)}/hr</strong>
+  }
+  const isPaymentMode = !isConfirmed && m.modalStep === "payment" && Boolean(m.selectedSlot);
+  const isReviewMode = !isConfirmed && m.modalStep === "review" && Boolean(m.selectedSlot);
+  const isSelectMode = !isConfirmed && !isReviewMode && !isPaymentMode;
+
+  let stepContentHtml = "";
+  let stickyBarHtml = "";
+
+  if (isConfirmed) {
+    const b = m.confirmedBooking;
+    const isPendingOwner = b.status === "pending_owner";
+    const ownerWaHref = buildOwnerWhatsAppUrl({ ...b, owner_name: v.owner_name, owner_phone: v.owner_phone, venue_name: v.name, court_name: activeCourt?.name });
+    const upiDeepHref = buildUpiDeepLink({ upiId: ownerUpi, payeeName: v.name, amount: b.total_amount || b.amount_due_at_venue, note: `PlayPass ${b.booking_code}` });
+    const durMins = Number(b.duration_mins || m.durationMins || 60);
+    const durText = durMins === 60 ? "1 hour (60 min)" : durMins === 90 ? "1.5 hours (90 min)" : "2 hours (120 min)";
+    const slotRange = formatSlotRangeJS(b.slot_time || m.selectedSlot?.slot_time || "", durMins);
+    const venueAddress = [v.area, v.city, sp.nearby_landmarks ? `Near ${sp.nearby_landmarks}` : ""].filter(Boolean).join(" · ");
+    const perPlayerConfirmed = Math.round((Number(b.total_amount || b.amount_due_at_venue || 0)) / Math.max(1, Number(b.players_count || m.playersCount || 1)));
+    const payStatusLabel = isPendingOwner
+      ? "Reserved · Pending Owner Confirmation"
+      : b.total_amount > 0
+      ? `Paid · ${b.payment_method || "Online Payment"}`
+      : `Confirmed · Pay ₹${b.amount_due_at_venue} at Venue`;
+    const amountPaidDisplay = b.total_amount > 0
+      ? `₹${b.total_amount} Paid${b.amount_due_at_venue > 0 ? ` (+ ₹${b.amount_due_at_venue} at venue)` : ""}`
+      : `₹0 Online (₹${b.amount_due_at_venue} at venue)`;
+
+    stepContentHtml = `
+      <div class="confirm-screen" id="modal-step-7-confirm" role="region" aria-label="Booking Confirmation">
+        <div class="confirm-header-row">
+          <span class="confirm-check-circle" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
+          </span>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+            <span class="confirm-badge">${isPendingOwner ? "SLOT LOCKED · WHATSAPP OWNER TO CONFIRM" : "BOOKING CONFIRMED"}</span>
+            <span class="pay-status-pill ${isPendingOwner ? "is-pending" : "is-paid"}">${esc(payStatusLabel)}</span>
+          </div>
         </div>
-        <button type="button" class="btn btn-dark" onclick="scrollToModalStep('modal-step-3')">${esc(t("choose_time_cta"))}</button>
+
+        <div class="confirm-id-banner">
+          <div>
+            <span class="confirm-id-lbl">Booking ID</span>
+            <strong class="confirm-id-val">${esc(b.booking_code)}</strong>
+          </div>
+          <button type="button" class="btn-ghost-sm" onclick="copyBookingCode('${esc(b.booking_code)}')">Copy ID</button>
+        </div>
+
+        <div class="confirm-details-grid">
+          <div class="confirm-detail-item">
+            <span class="rsc-lbl">Venue &amp; Pitch</span>
+            <strong>${esc(v.name)}</strong>
+            <small class="muted">${esc(activeCourt?.name || "Main Pitch")}</small>
+          </div>
+          <div class="confirm-detail-item">
+            <span class="rsc-lbl">Venue Address</span>
+            <strong>${esc(v.area)}, ${esc(v.city)}</strong>
+            <small class="muted">${esc(sp.nearby_landmarks ? `Near ${sp.nearby_landmarks}` : venueAddress)}</small>
+          </div>
+          <div class="confirm-detail-item">
+            <span class="rsc-lbl">Date &amp; Time</span>
+            <strong>${esc(formatHumanDate(b.booking_date || m.date))}</strong>
+            <small class="muted">${esc(slotRange)}</small>
+          </div>
+          <div class="confirm-detail-item">
+            <span class="rsc-lbl">Booking Duration</span>
+            <strong>${esc(durText)}</strong>
+            <small class="muted">${esc(b.players_count || m.playersCount)} players squad</small>
+          </div>
+          <div class="confirm-detail-item">
+            <span class="rsc-lbl">Amount Paid</span>
+            <strong>${esc(amountPaidDisplay)}</strong>
+            <small class="muted">GST &amp; taxes included</small>
+          </div>
+          <div class="confirm-detail-item">
+            <span class="rsc-lbl">Payment Status</span>
+            <strong>${esc(isPendingOwner ? "Awaiting Owner Ack" : b.total_amount > 0 ? "Paid & Verified" : "Confirmed (Counter Pay)")}</strong>
+            <small class="muted">${esc(b.payment_method || "PlayPass Checkout")}</small>
+          </div>
+        </div>
+
+        <div class="confirm-qr-row">
+          <div class="qr-box-wrap">
+            <div class="qr-box">${renderQrSvg(b.booking_code, 108)}</div>
+            <span class="qr-caption">Entry QR Pass</span>
+          </div>
+          <div class="confirm-actions-col">
+            <div class="confirm-btn-grid">
+              ${isPendingOwner ? `<a class="btn btn-primary" href="${ownerWaHref}" target="_blank" rel="noopener">💬 Send on WhatsApp</a>` : ""}
+              ${b.payment_method?.includes("Direct UPI") ? `<a class="btn btn-outline" href="${upiDeepHref}">📲 Open UPI App</a>` : ""}
+              <a class="btn ${isPendingOwner ? "btn-outline" : "btn-primary"}" href="https://www.google.com/maps/search/?api=1&query=${mapsQuery}" target="_blank" rel="noopener">📍 Get Directions</a>
+              <button type="button" class="btn btn-outline" onclick="downloadIcsPass(${b.id})">📅 Add to Calendar</button>
+              <button type="button" class="btn btn-outline" onclick="shareBookingWhatsApp(${b.id})">👥 Share Pass</button>
+              <button type="button" class="btn btn-outline" onclick="openSplitModal(${b.id})">💸 Split Cost (₹${perPlayerConfirmed}/ea)</button>
+            </div>
+            <button type="button" class="btn btn-dark" style="width:100%" onclick="closeModal(); switchView('passes');">View in My Bookings →</button>
+          </div>
+        </div>
       </div>
     `;
-  } else {
+  } else if (m.selectedSlot) {
     const can90 = Boolean(m.selectedSlot.can_90min);
     const can120 = Boolean(m.selectedSlot.can_120min);
     if (m.durationMins === 120 && !can120) m.durationMins = can90 ? 90 : 60;
@@ -2805,122 +2979,83 @@ async function refreshVenueModalSlots(skipFetch = false) {
         ? m.selectedSlot.price_90min
         : m.selectedSlot.price;
     const bookedRangeLabel = formatSlotRangeJS(m.selectedSlot.slot_time, m.durationMins);
+    const range90Label = can90 ? formatSlotRangeJS(m.selectedSlot.slot_time, 90) : "Next slot occupied";
+    const range120Label = can120 ? formatSlotRangeJS(m.selectedSlot.slot_time, 120) : "Full 2 hrs occupied";
     const maxP = activeCourt?.max_players || 14;
     if (m.playersCount > maxP) m.playersCount = maxP;
 
     const convFee = getConvenienceFee();
     const advanceSlotPay = Math.round((slotBasePrice * 0.25) / 10) * 10;
-    const dueOnlineSlot = isPayAtVenue ? 0 : (m.payMode === "advance" ? advanceSlotPay : slotBasePrice);
-    const dueAtVenue = isPayAtVenue ? slotBasePrice : (m.payMode === "advance" ? slotBasePrice - advanceSlotPay : 0);
+    const dueOnlineSlot = isPayAtVenue ? 0 : m.payMode === "advance" ? advanceSlotPay : slotBasePrice;
+    const dueAtVenue = isPayAtVenue ? slotBasePrice : m.payMode === "advance" ? slotBasePrice - advanceSlotPay : 0;
     const totalPayNow = dueOnlineSlot + (isPayAtVenue ? 0 : convFee);
     const perPlayer = Math.round(slotBasePrice / Math.max(1, m.playersCount));
+    const durationLabel = m.durationMins === 60 ? "1 hour" : m.durationMins === 90 ? "1.5 hours" : "2 hours";
+    const refundInfo = computeRefundDeadline(m.date, m.selectedSlot.slot_time);
+    const exactDup = findDuplicateVenueBooking(v.id, m.courtId, m.date, m.selectedSlot.slot_time);
+    const sameDayDup = !exactDup ? findSameDayVenueBooking(v.id, m.date) : null;
+    const dupWarningHtml = exactDup
+      ? `<div class="dup-warning-box is-exact" role="alert">
+           <strong>⚠ Duplicate Slot Detected</strong>
+           <span>You already have active booking <code>${esc(exactDup.booking_code)}</code> for this exact venue, pitch, date, and time slot. Check <button type="button" class="inline-link-btn" onclick="closeModal(); switchView('passes');">My Bookings</button> before paying again.</span>
+         </div>`
+      : sameDayDup
+      ? `<div class="dup-warning-box" role="status">
+           <strong>Heads up: You already booked ${esc(v.name)} today</strong>
+           <span>Existing pass <code>${esc(sameDayDup.booking_code)}</code> at ${esc(sameDayDup.slot_time)}. Confirm this is an additional session.</span>
+         </div>`
+      : "";
 
-    if (!isReviewMode) {
+    const payStatusText =
+      m.payState === "processing"
+        ? "Processing Payment..."
+        : m.payState === "failed"
+        ? "Payment Failed · Hold Active"
+        : isPayAtVenue
+        ? "Pay at Venue (₹0 Online)"
+        : "Awaiting Payment";
+    const payStatusCls =
+      m.payState === "processing"
+        ? "is-processing"
+        : m.payState === "failed"
+        ? "is-failed"
+        : isPayAtVenue
+        ? "is-venue"
+        : "is-pending";
+
+    if (isSelectMode) {
       stickyBarHtml = `
         <div class="modal-sticky-bar">
           <div>
-            <div style="font-size:0.75rem;opacity:0.88">${esc(formatHumanDate(m.date))} · ${esc(activeCourt?.name || "")} · ${esc(bookedRangeLabel)} · <span id="sticky-hold-timer">⏱ 05:00</span></div>
-            <strong style="font-size:1.12rem">₹${slotBasePrice} (${m.durationMins} min)</strong>
+            <div style="font-size:0.74rem;opacity:0.88">${esc(formatHumanDate(m.date))} · ${esc(activeCourt?.name || "")} · ${esc(bookedRangeLabel)} · <span id="sticky-hold-timer">⏱ 05:00</span></div>
+            <strong style="font-size:1.1rem">₹${slotBasePrice} (${m.durationMins} min)</strong>
           </div>
-          <button type="button" class="btn btn-primary" onclick="setVenueModalStep('review')">${esc(t("review_booking_cta"))} →</button>
+          <button type="button" class="btn btn-primary" onclick="setVenueModalStep('review')">5. Review Booking →</button>
         </div>
       `;
-    } else if (m.payState === "confirmed" && m.confirmedBooking) {
-      const b = m.confirmedBooking;
-      const isPendingOwner = b.status === "pending_owner";
-      const ownerWaHref = buildOwnerWhatsAppUrl({ ...b, owner_name: v.owner_name, owner_phone: v.owner_phone, venue_name: v.name, court_name: activeCourt?.name });
-      const upiDeepHref = buildUpiDeepLink({ upiId: ownerUpi, payeeName: v.name, amount: b.total_amount || b.amount_due_at_venue, note: `PlayPass ${b.booking_code}` });
-      checkoutHtml = `
-        <div class="confirm-screen">
-          <div class="confirm-header-row">
-            <span class="confirm-check-circle" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
-            </span>
-            <div class="confirm-badge">${isPendingOwner ? "SLOT LOCKED · SEND TO OWNER ON WHATSAPP" : "PAYMENT SUCCESSFUL · BOOKING CONFIRMED"}</div>
-          </div>
-          <h3 style="margin:6px 0 4px">${isPendingOwner ? "Slot Reserved" : "Slot Confirmed"} — ${esc(b.booking_code)}</h3>
-          <p class="muted sm" style="margin:0 0 12px">${esc(v.name)} (${esc(activeCourt.name)}) · ${esc(formatHumanDate(m.date))} · ${esc(m.selectedSlot.slot_time)} · ${b.total_amount > 0 ? `₹${b.total_amount} paid` : `₹${b.amount_due_at_venue} pay at venue`}</p>
-          <div class="confirm-qr-row">
-            <div class="qr-box">${renderQrSvg(b.booking_code, 100)}</div>
-            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:8px">
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                ${isPendingOwner ? `<a class="btn btn-primary" href="${ownerWaHref}" target="_blank" rel="noopener">💬 Send Booking on WhatsApp</a>` : ""}
-                ${b.payment_method?.includes("Direct UPI") ? `<a class="btn btn-outline" href="${upiDeepHref}">📲 Open UPI App</a>` : ""}
-                <button type="button" class="btn ${isPendingOwner ? "btn-outline" : "btn-primary"}" onclick="downloadIcsPass(${b.id})">📅 Add to Calendar</button>
-                <a class="btn btn-outline" href="https://www.google.com/maps/search/?api=1&query=${mapsQuery}" target="_blank" rel="noopener">📍 Get Directions</a>
-                <button type="button" class="btn btn-outline" onclick="shareBookingWhatsApp(${b.id})">👥 Share with Team</button>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button type="button" class="btn btn-outline" onclick="openSplitModal(${b.id})">👥 Split Cost (₹${perPlayer}/player)</button>
-                <button type="button" class="btn btn-dark" onclick="closeModal(); switchView('passes');">View in My Bookings →</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (m.payState === "processing") {
-      checkoutHtml = `
-        <div class="split-box" style="text-align:center;padding:24px">
-          <div style="font-size:1.4rem;margin-bottom:6px">⏳</div>
-          <strong>Connecting to ${esc(m.paymentMethod)}...</strong>
-          <p class="muted sm" style="margin:4px 0 0">Locking slot ${esc(m.selectedSlot.slot_time)} and verifying UPI authorization.</p>
-        </div>
-      `;
-    } else if (m.payState === "failed") {
-      checkoutHtml = `
-        <div class="split-box" style="border-color:var(--danger-border);background:var(--danger-bg)">
-          <strong style="color:var(--danger-ink)">Payment Did Not Complete</strong>
-          <p class="sm" style="margin:0;color:var(--danger-ink)">${esc(m.payError || "Your UPI request timed out or was cancelled. Your slot hold is still active.")}</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary" onclick="retryVenuePayment()">↻ Retry Payment (₹${totalPayNow})</button>
-            <button type="button" class="btn btn-outline" onclick="setPayMethod('Card / Netbanking')">Try Card / Other UPI</button>
-          </div>
-        </div>
-      `;
-    } else {
-      const guestOtpGateHtml = !state.user
-        ? `
-          <div class="policy-box" style="border-color:var(--emerald-border);background:var(--emerald-soft)">
-            <strong>Quick Phone Verification (No Password Needed)</strong>
-            <div class="muted sm" style="margin-bottom:8px">Guests browse freely — verify your mobile in 1 tap so your WhatsApp QR pass reaches you.</div>
-            <div class="form-row">
-              <label>Player Name <input type="text" id="cust-name" value="" placeholder="Your full name" required /></label>
-              <label>10-Digit Mobile <input type="tel" id="cust-phone" value="" placeholder="9826011223" maxlength="10" required /></label>
-            </div>
-            ${
-              m.inlineOtpSent
-                ? `<div class="form-row" style="margin-top:8px">
-                     <label>Enter 4-Digit SMS OTP <input type="text" id="inline-otp-code" value="${esc(m.inlineOtpCode || "")}" placeholder="1234" maxlength="4" /></label>
-                     <div style="display:flex;align-items:flex-end"><button type="button" class="btn btn-primary" style="width:100%" onclick="verifyInlineOtpAndPay()">Verify OTP &amp; Pay ₹${totalPayNow}</button></div>
-                   </div>`
-                : `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-                     <button type="button" class="btn btn-primary" onclick="sendInlineOtp()">Send OTP &amp; Continue</button>
-                     <button type="button" class="btn btn-outline" onclick="submitVenueBooking(true)">Express Guest Pay</button>
-                   </div>`
-            }
-          </div>
-        `
-        : `
-          <div class="form-row">
-            <label>Player Name <input type="text" id="cust-name" value="${esc(state.user?.name || "")}" placeholder="Your full name" required /></label>
-            <label>Mobile (for WhatsApp &amp; SMS Pass) <input type="tel" id="cust-phone" value="${esc(state.user?.phone || "")}" placeholder="98260XXXXX" required /></label>
-          </div>
-        `;
-
-      const refundInfo = computeRefundDeadline(m.date, m.selectedSlot.slot_time);
-      const durationLabel = m.durationMins === 60 ? "1 hour" : m.durationMins === 90 ? "1.5 hours" : "2 hours";
-
-      checkoutHtml = `
-        <div class="split-box" id="modal-checkout-section">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-              ${m.payState === "ready" ? `<button type="button" class="btn btn-outline" style="padding:5px 10px;font-size:0.78rem" onclick="setVenueModalStep('select')">${esc(t("edit_slot_btn"))}</button>` : ""}
-              <div class="section-label" style="margin:0">4. ${esc(t("step_review"))}</div>
+    } else if (isReviewMode) {
+      stepContentHtml = `
+        <div class="split-box" id="modal-step-5-review">
+          <div class="step-head-bar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn-ghost-sm" onclick="setVenueModalStep('select', 'modal-step-3')">${esc(t("edit_slot_btn"))}</button>
+              <div class="section-label" style="margin:0">5. Review Booking Details</div>
             </div>
             <span class="hold-pill" id="hold-timer-display">Held 05:00</span>
           </div>
 
-          <div class="review-summary-card" aria-label="Selected booking summary">
+          ${dupWarningHtml}
+
+          <div class="review-summary-card" aria-label="Booking summary">
+            <div class="rsc-top-bar">
+              <div>
+                <div class="rsc-lbl">Selected Venue</div>
+                <strong style="font-size:0.98rem">${esc(v.name)}</strong>
+                <div class="muted sm">${esc(v.area)}, ${esc(v.city)}${sp.nearby_landmarks ? ` · Near ${esc(sp.nearby_landmarks)}` : ""}</div>
+              </div>
+              <span class="pay-status-pill ${payStatusCls}">${esc(payStatusText)}</span>
+            </div>
+
             <div class="rsc-grid">
               <div class="rsc-item">
                 <span class="rsc-lbl">Date</span>
@@ -2935,150 +3070,420 @@ async function refreshVenueModalSlots(skipFetch = false) {
                 <strong>${esc(bookedRangeLabel)}</strong>
               </div>
               <div class="rsc-item">
-                <span class="rsc-lbl">Duration</span>
+                <span class="rsc-lbl">Booking Duration</span>
                 <strong>${esc(durationLabel)} (${m.durationMins} min)</strong>
               </div>
             </div>
-            <div class="rsc-refund ${refundInfo.isPastCutoff ? "is-late" : ""}">
-              <span class="rsc-refund-badge">${esc(t("refund_deadline_label"))}</span>
-              <span>${esc(refundInfo.summary)}</span>
-            </div>
-          </div>
 
-          <div class="booking-options-grid">
-            <div class="opt-card">
-              <span class="opt-label">Adjust Duration (${esc(bookedRangeLabel)})</span>
-              <div class="segmented-group segmented-group-3" style="min-height:44px">
-                <button type="button" class="seg-btn ${m.durationMins === 60 ? "active" : ""}" onclick="setModalDuration(60)">1 hr · ₹${m.selectedSlot.price}</button>
-                <button type="button" class="seg-btn ${m.durationMins === 90 ? "active" : ""}" ${can90 ? `onclick="setModalDuration(90)"` : "disabled title='Next 30 mins unavailable'"}>1.5 hrs ${can90 ? `· ₹${m.selectedSlot.price_90min}` : "(N/A)"}</button>
-                <button type="button" class="seg-btn ${m.durationMins === 120 ? "active" : ""}" ${can120 ? `onclick="setModalDuration(120)"` : "disabled title='Full 2 hours unavailable'"}>2 hrs ${can120 ? `· ₹${m.selectedSlot.price_120min}` : "(N/A)"}</button>
+            <div class="squad-inline-row">
+              <div>
+                <span class="rsc-lbl">Squad Size (Cost Split Reference)</span>
+                <div class="muted sm">${m.playersCount} players · ~₹${perPlayer}/player</div>
               </div>
-            </div>
-
-            <div class="opt-card">
-              <span class="opt-label">Squad Size (${m.playersCount} · ~₹${perPlayer}/player)</span>
-              <div class="stepper-box">
+              <div class="stepper-box" style="min-width:132px">
                 <button type="button" class="stepper-btn" onclick="stepPlayers(-1)">-</button>
-                <strong>${m.playersCount} Players</strong>
+                <strong>${m.playersCount}</strong>
                 <button type="button" class="stepper-btn" onclick="stepPlayers(1, ${maxP})">+</button>
               </div>
             </div>
           </div>
 
-          ${
-            isPayAtVenue
-              ? `<div class="policy-box" style="margin:0;border-color:var(--emerald-border);background:var(--emerald-soft)">
-                   <strong>Pay at Turf Counter (₹0 Now)</strong>
-                   <div class="muted sm">Lock this slot online for free and pay ₹${slotBasePrice} by cash or UPI directly when you reach ${esc(v.name)}.</div>
-                 </div>`
-              : `<div class="opt-card">
-                   <span class="opt-label">Pay Full or 25% Advance</span>
-                   <div class="payment-tabs">
-                     <button type="button" class="pay-tab ${m.payMode === "full" ? "active" : ""}" onclick="setPayMode('full')">Full Now (₹${slotBasePrice})</button>
-                     <button type="button" class="pay-tab ${m.payMode === "advance" ? "active" : ""}" onclick="setPayMode('advance')">25% Advance (₹${advanceSlotPay} now · ₹${dueAtVenue} at venue)</button>
-                   </div>
-                 </div>`
-          }
-
-          <div class="price-breakdown-card">
-            <div class="pb-row"><span>Turf Slot (${esc(durationLabel)} · ${m.selectedSlot.is_peak ? "Peak rate" : "Standard rate"})</span><strong>₹${slotBasePrice}</strong></div>
-            <div class="pb-row"><span>Platform &amp; Convenience Fee</span><strong style="color:${convFee === 0 ? "var(--emerald)" : "inherit"}">${convFee === 0 ? "₹0 (Free)" : `₹${convFee}`}</strong></div>
-            <div class="pb-row"><span>Taxes &amp; GST</span><strong style="color:var(--emerald)">Included (₹0 extra)</strong></div>
-            ${dueAtVenue > 0 ? `<div class="pb-row"><span>Balance Due at Turf Counter</span><strong>₹${dueAtVenue}</strong></div>` : ""}
-            <div class="pb-row pb-total"><span>${isPayAtVenue ? "Payable Online Now" : "Total Payable Now"}</span><strong>₹${totalPayNow}</strong></div>
-          </div>
-
-          <div class="policy-box" style="margin:0">
-            <strong>Venue Cancellation Terms:</strong> ${esc(v.cancellation_policy)}.
-          </div>
-
-          ${guestOtpGateHtml}
-
-          <div class="section-label" style="margin-bottom:4px">5. Payment Method <span class="muted" style="font-weight:600;text-transform:none">(🔒 Secured by Razorpay)</span></div>
-          <div class="payment-tabs">
-            ${payMethods
-              .map((pm) => `<button type="button" class="pay-tab ${m.paymentMethod === pm ? "active" : ""}" onclick="setPayMethod('${esc(pm)}')">${esc(pm)}</button>`)
-              .join("")}
-          </div>
-          ${
-            isDirectUpi
-              ? `<div class="direct-upi-box">
-                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div class="price-breakdown-card" aria-label="Price, taxes and fees breakdown">
+            <div class="pb-header">
+              <strong>Transparent Fare &amp; Tax Breakdown</strong>
+              <span class="pb-badge">${isPayAtVenue ? "Pay ₹0 Online" : "Zero Hidden Fees"}</span>
+            </div>
+            <div class="pb-row">
+              <div>
+                <span>Facility Slot (${esc(durationLabel)})</span>
+                <div class="pb-sub">${m.selectedSlot.is_peak ? "Peak evening floodlight pricing" : "Standard session pricing"}</div>
+              </div>
+              <strong>₹${slotBasePrice}</strong>
+            </div>
+            <div class="pb-row">
+              <div>
+                <span>Taxes &amp; GST</span>
+                <div class="pb-sub">All venue tariffs are GST-inclusive (0% extra tax at checkout)</div>
+              </div>
+              <strong class="pb-free">Included (₹0)</strong>
+            </div>
+            <div class="pb-row">
+              <div>
+                <span>Platform &amp; Convenience Fee</span>
+                <div class="pb-sub">${convFee === 0 ? "Waived — covers UPI/Razorpay checkout &amp; instant QR pass" : "Gateway verification &amp; instant digital QR pass fee"}</div>
+              </div>
+              <strong class="${convFee === 0 ? "pb-free" : ""}">${convFee === 0 ? "₹0 (Free)" : `₹${convFee}`}</strong>
+            </div>
+            <div class="pb-row">
+              <div>
+                <span>Additional Venue Charges</span>
+                <div class="pb-sub">Floodlights, RO drinking water &amp; parking included; optional gear rent at venue</div>
+              </div>
+              <strong class="pb-free">₹0 online</strong>
+            </div>
+            ${
+              dueAtVenue > 0
+                ? `<div class="pb-row">
                      <div>
-                       <div class="muted sm">Pay directly to ${esc(v.owner_name || v.name)} (₹0 fee)</div>
-                       <strong>UPI ID: <code>${esc(ownerUpi)}</code></strong>
+                       <span>Balance Due at Turf Counter</span>
+                       <div class="pb-sub">Settled via cash or UPI when arriving at ${esc(v.name)}</div>
                      </div>
-                     <div style="display:flex;gap:6px;flex-wrap:wrap">
-                       <button type="button" class="btn btn-outline" onclick="copyUpiId('${esc(ownerUpi)}')">Copy UPI</button>
-                       <a class="btn btn-primary" href="${buildUpiDeepLink({ upiId: ownerUpi, payeeName: v.name, amount: totalPayNow, note: `PlayPass ${m.date}` })}">📲 Open UPI App (₹${totalPayNow})</a>
-                     </div>
-                   </div>
-                   <label style="margin-top:8px">UPI Transaction / UTR Reference (Optional)
-                     <input type="text" id="direct-utr-ref" placeholder="e.g. 432198 (last 6 digits after paying)" />
-                   </label>
-                 </div>`
-              : ""
-          }
-          ${
-            !isPayAtVenue && !isDirectUpi
-              ? `<div class="rzp-trust-bar">
-                   <span>🔒 <strong>${esc(t("pay_razorpay_cta"))}</strong> · UPI, Cards &amp; Netbanking · Instant QR Pass</span>
-                   <button type="button" class="btn btn-primary rzp-inline-cta" onclick="submitVenueBooking()">${esc(t("pay_razorpay_cta"))} (₹${totalPayNow})</button>
-                 </div>`
-              : ""
-          }
+                     <strong>₹${dueAtVenue}</strong>
+                   </div>`
+                : ""
+            }
+            <div class="pb-row pb-total">
+              <div>
+                <span>${isPayAtVenue ? "Final Payable Online Now" : "Final Payable Before Payment"}</span>
+                <div class="pb-sub">${isPayAtVenue ? `Total facility charge ₹${slotBasePrice} payable at venue` : "Final total including all taxes and fees"}</div>
+              </div>
+              <strong class="pb-total-amt">₹${totalPayNow}</strong>
+            </div>
+          </div>
+
+          <div class="policy-card-stack">
+            <div class="rsc-refund ${refundInfo.isPastCutoff ? "is-late" : ""}">
+              <span class="rsc-refund-badge">${esc(t("refund_deadline_label"))}</span>
+              <span>${esc(refundInfo.summary)}</span>
+            </div>
+            <div class="policy-box" style="margin:0">
+              <strong>Venue Cancellation Policy:</strong> ${esc(v.cancellation_policy)}.
+            </div>
+          </div>
+
+          <div class="review-cta-bar">
+            <button type="button" class="btn btn-outline" onclick="setVenueModalStep('select', 'modal-step-4')">← Adjust Duration</button>
+            <button type="button" class="btn btn-primary" onclick="setVenueModalStep('payment')">6. Continue to Payment (₹${totalPayNow}) →</button>
+          </div>
         </div>
       `;
-
-      const stickyCtaLabel = isPayAtVenue
-        ? "Reserve Slot (Pay at Venue) →"
-        : isDirectUpi
-        ? `Confirm & Send Pass (₹${totalPayNow}) →`
-        : `${esc(t("pay_razorpay_cta"))} · ₹${totalPayNow}`;
 
       stickyBarHtml = `
         <div class="modal-sticky-bar">
           <div>
-            <div style="font-size:0.75rem;opacity:0.88">${esc(bookedRangeLabel)} · ${m.durationMins}m · <span id="sticky-hold-timer">⏱ 05:00</span></div>
-            <strong style="font-size:1.15rem">${isPayAtVenue ? `Pay ₹${slotBasePrice} at Venue` : `Total ₹${totalPayNow}`}</strong>
+            <div style="font-size:0.74rem;opacity:0.88">${esc(bookedRangeLabel)} · ${m.durationMins}m · <span id="sticky-hold-timer">⏱ 05:00</span></div>
+            <strong style="font-size:1.1rem">${isPayAtVenue ? `Pay ₹${slotBasePrice} at Venue` : `Final Total ₹${totalPayNow}`}</strong>
           </div>
-          <button type="button" class="btn btn-primary" onclick="submitVenueBooking()">${stickyCtaLabel}</button>
+          <button type="button" class="btn btn-primary" onclick="setVenueModalStep('payment')">6. Payment →</button>
         </div>
       `;
+    } else if (isPaymentMode) {
+      if (m.payState === "processing") {
+        stepContentHtml = `
+          <div class="split-box pay-loading-box" id="modal-step-6-payment" role="status" aria-live="polite">
+            <div class="pay-spinner" aria-hidden="true"></div>
+            <span class="pay-status-pill is-processing">PROCESSING PAYMENT</span>
+            <h3 style="margin:6px 0 4px">Securing Your Slot via ${esc(m.paymentMethod)}</h3>
+            <p class="muted sm" style="margin:0">Locking ${esc(bookedRangeLabel)} (${m.durationMins} min) for ₹${totalPayNow}. Do not close or tap back while verifying payment.</p>
+          </div>
+        `;
+        stickyBarHtml = `
+          <div class="modal-sticky-bar">
+            <div>
+              <div style="font-size:0.74rem;opacity:0.88">${esc(bookedRangeLabel)} · ${m.durationMins}m</div>
+              <strong style="font-size:1.08rem">Processing ₹${totalPayNow}...</strong>
+            </div>
+            <button type="button" class="btn btn-primary" disabled>Processing...</button>
+          </div>
+        `;
+      } else {
+        const currentGuestName = m.pendingGuestName || "";
+        const currentGuestPhone = m.pendingGuestPhone || "";
+        const guestOtpGateHtml = !state.user
+          ? `
+            <div class="policy-box" style="border-color:var(--emerald-border);background:var(--emerald-soft)">
+              <strong>Quick Phone Verification (No Password Needed)</strong>
+              <div class="muted sm" style="margin-bottom:8px">Verify your mobile in 1 tap so your instant QR pass &amp; booking alert reach you.</div>
+              <div class="form-row">
+                <label>Player Name <input type="text" id="cust-name" value="${esc(currentGuestName)}" oninput="state.bookingModal.pendingGuestName=this.value" placeholder="Your full name" required /></label>
+                <label>10-Digit Mobile <input type="tel" id="cust-phone" value="${esc(currentGuestPhone)}" oninput="state.bookingModal.pendingGuestPhone=this.value" placeholder="9826011223" maxlength="10" required /></label>
+              </div>
+              ${
+                m.inlineOtpSent
+                  ? `<div class="form-row" style="margin-top:8px">
+                       <label>Enter 4-Digit SMS OTP <input type="text" id="inline-otp-code" value="${esc(m.inlineOtpCode || "")}" placeholder="1234" maxlength="4" /></label>
+                       <div style="display:flex;align-items:flex-end"><button type="button" class="btn btn-primary" style="width:100%" ${m.isSubmitting ? "disabled" : ""} onclick="verifyInlineOtpAndPay()">Verify OTP &amp; Pay ₹${totalPayNow}</button></div>
+                     </div>`
+                  : `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+                       <button type="button" class="btn btn-primary" ${m.isSubmitting ? "disabled" : ""} onclick="sendInlineOtp()">Send OTP &amp; Continue</button>
+                       <button type="button" class="btn btn-outline" ${m.isSubmitting ? "disabled" : ""} onclick="submitVenueBooking(true)">Express Guest Pay</button>
+                     </div>`
+              }
+            </div>
+          `
+          : `
+            <div class="form-row">
+              <label>Player Name <input type="text" id="cust-name" value="${esc(m.pendingGuestName || state.user?.name || "")}" oninput="state.bookingModal.pendingGuestName=this.value" placeholder="Your full name" required /></label>
+              <label>Mobile (for QR Pass &amp; Alerts) <input type="tel" id="cust-phone" value="${esc(m.pendingGuestPhone || state.user?.phone || "")}" oninput="state.bookingModal.pendingGuestPhone=this.value" placeholder="98260XXXXX" required /></label>
+            </div>
+          `;
+
+        const errorAlertHtml =
+          m.payState === "failed"
+            ? `<div class="pay-error-box" role="alert">
+                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                   <strong>Payment Did Not Complete</strong>
+                   <span class="pay-status-pill is-failed">Hold Still Active</span>
+                 </div>
+                 <p class="sm" style="margin:6px 0 10px">${esc(m.payError || "Your payment request timed out or was cancelled. No amount was charged.")}</p>
+                 <div style="display:flex;gap:8px;flex-wrap:wrap">
+                   <button type="button" class="btn btn-primary" ${m.isSubmitting ? "disabled" : ""} onclick="retryVenuePayment()">↻ Retry Payment (₹${totalPayNow})</button>
+                   <button type="button" class="btn btn-outline" onclick="setPayMethod('${pilot ? "Pay at Venue (Cash / Counter UPI)" : "Card / Netbanking"}')">Try Another Method</button>
+                 </div>
+               </div>`
+            : "";
+
+        stepContentHtml = `
+          <div class="split-box" id="modal-step-6-payment">
+            <div class="step-head-bar">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn-ghost-sm" onclick="setVenueModalStep('review')">← Back to Review</button>
+                <div class="section-label" style="margin:0">6. Complete Payment</div>
+              </div>
+              <span class="hold-pill" id="hold-timer-display">Held 05:00</span>
+            </div>
+
+            ${dupWarningHtml}
+            ${errorAlertHtml}
+
+            <div class="pay-order-banner">
+              <div style="min-width:0">
+                <div class="rsc-lbl">${esc(v.name)} · ${esc(activeCourt?.name || "Pitch")}</div>
+                <strong>${esc(formatHumanDate(m.date))} · ${esc(bookedRangeLabel)} (${m.durationMins} min)</strong>
+                <div class="muted sm">Taxes &amp; GST included · ${convFee === 0 ? "₹0 platform fee" : `₹${convFee} convenience fee`}</div>
+              </div>
+              <div class="pay-order-amt">
+                <span class="pay-status-pill ${payStatusCls}">${esc(payStatusText)}</span>
+                <strong>${isPayAtVenue ? `₹0 Now` : `₹${totalPayNow}`}</strong>
+                ${dueAtVenue > 0 ? `<small class="muted">+ ₹${dueAtVenue} at turf</small>` : ""}
+              </div>
+            </div>
+
+            ${
+              isPayAtVenue
+                ? `<div class="policy-box" style="margin:0;border-color:var(--emerald-border);background:var(--emerald-soft)">
+                     <strong>Pay at Turf Counter (₹0 Online Now)</strong>
+                     <div class="muted sm">Lock this slot online for free and settle ₹${slotBasePrice} by cash or UPI directly at ${esc(v.name)}.</div>
+                   </div>`
+                : `<div class="opt-card">
+                     <span class="opt-label">Choose Payment Schedule</span>
+                     <div class="payment-tabs">
+                       <button type="button" class="pay-tab ${m.payMode === "full" ? "active" : ""}" onclick="setPayMode('full')">Full Now (₹${slotBasePrice})</button>
+                       <button type="button" class="pay-tab ${m.payMode === "advance" ? "active" : ""}" onclick="setPayMode('advance')">25% Advance (₹${advanceSlotPay} now · ₹${dueAtVenue} at venue)</button>
+                     </div>
+                   </div>`
+            }
+
+            ${guestOtpGateHtml}
+
+            <div class="section-label" style="margin:4px 0 0">Select Payment Method <span class="muted" style="font-weight:600;text-transform:none">(🔒 Secured Checkout)</span></div>
+            <div class="payment-tabs">
+              ${payMethods
+                .map((pm) => `<button type="button" class="pay-tab ${m.paymentMethod === pm ? "active" : ""}" onclick="setPayMethod('${esc(pm)}')">${esc(pm)}</button>`)
+                .join("")}
+            </div>
+
+            ${
+              isDirectUpi
+                ? `<div class="direct-upi-box">
+                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                       <div>
+                         <div class="muted sm">Pay directly to ${esc(v.owner_name || v.name)} (₹0 fee)</div>
+                         <strong>UPI ID: <code>${esc(ownerUpi)}</code></strong>
+                       </div>
+                       <div style="display:flex;gap:6px;flex-wrap:wrap">
+                         <button type="button" class="btn btn-outline" onclick="copyUpiId('${esc(ownerUpi)}')">Copy UPI</button>
+                         <a class="btn btn-primary" href="${buildUpiDeepLink({ upiId: ownerUpi, payeeName: v.name, amount: totalPayNow, note: `PlayPass ${m.date}` })}">📲 Open UPI App (₹${totalPayNow})</a>
+                       </div>
+                     </div>
+                     <label style="margin-top:8px">UPI Transaction / UTR Reference (Optional)
+                       <input type="text" id="direct-utr-ref" placeholder="e.g. 432198 (last 6 digits after paying)" />
+                     </label>
+                   </div>`
+                : ""
+            }
+
+            <div class="rzp-trust-bar">
+              <span>🔒 <strong>${isPayAtVenue ? "Instant Slot Lock" : esc(t("pay_razorpay_cta"))}</strong> · Verified Pass · Protected against double-charge</span>
+              <button type="button" class="btn btn-primary rzp-inline-cta" ${m.isSubmitting || Boolean(exactDup) ? "disabled" : ""} onclick="submitVenueBooking()">${isPayAtVenue ? "Reserve Slot (₹0 Now) →" : `${esc(t("pay_razorpay_cta"))} (₹${totalPayNow})`}</button>
+            </div>
+          </div>
+        `;
+
+        const stickyCtaLabel = isPayAtVenue
+          ? "Reserve Slot (Pay at Venue) →"
+          : isDirectUpi
+          ? `Confirm & Send Pass (₹${totalPayNow}) →`
+          : `Pay ₹${totalPayNow} Now →`;
+
+        stickyBarHtml = `
+          <div class="modal-sticky-bar">
+            <div>
+              <div style="font-size:0.74rem;opacity:0.88">${esc(bookedRangeLabel)} · ${m.durationMins}m · <span id="sticky-hold-timer">⏱ 05:00</span></div>
+              <strong style="font-size:1.12rem">${isPayAtVenue ? `Pay ₹${slotBasePrice} at Venue` : `Total ₹${totalPayNow}`}</strong>
+            </div>
+            <button type="button" class="btn btn-primary" ${m.isSubmitting || Boolean(exactDup) ? "disabled" : ""} onclick="submitVenueBooking()">${stickyCtaLabel}</button>
+          </div>
+        `;
+      }
     }
   }
 
-  const step1Done = Boolean(m.date);
-  const step2Done = Boolean(m.courtId);
-  const step3Done = Boolean(m.selectedSlot);
-  const step4Active = isReviewMode;
-  const step3Active = !step4Active;
+  if (isSelectMode && !m.selectedSlot) {
+    stickyBarHtml = `
+      <div class="modal-sticky-bar modal-sticky-bar-prompt">
+        <div>
+          <div style="font-size:0.75rem;opacity:0.86">${esc(formatHumanDate(m.date))} · ${esc(activeCourt?.name || "Pitch")}</div>
+          <strong style="font-size:1.02rem">From ₹${esc(v.price_per_hour)}/hr</strong>
+        </div>
+        <button type="button" class="btn btn-dark" onclick="scrollToModalStep('modal-step-3')">${esc(t("choose_time_cta"))}</button>
+      </div>
+    `;
+  }
+
+  const slotSelected = Boolean(m.selectedSlot);
+  const currentStepNum = isConfirmed ? 7 : isPaymentMode ? 6 : isReviewMode ? 5 : slotSelected ? 4 : 3;
+  const currentStepLabel = isConfirmed
+    ? "Booking Confirmed"
+    : isPaymentMode
+    ? "Complete Payment"
+    : isReviewMode
+    ? "Review Details & Taxes"
+    : slotSelected
+    ? "Choose Duration & Proceed"
+    : "Choose Available Time Slot";
+
+  const step7Items = [
+    { num: 1, label: t("step_venue"), done: true, active: false, disabled: isConfirmed, click: "setVenueModalStep('select', 'modal-step-1-venue')" },
+    { num: 2, label: t("step_date"), done: Boolean(m.date), active: false, disabled: isConfirmed, click: "setVenueModalStep('select', 'modal-step-2-date')" },
+    { num: 3, label: t("step_time"), done: slotSelected, active: isSelectMode && !slotSelected, disabled: isConfirmed, click: "setVenueModalStep('select', 'modal-step-3')" },
+    { num: 4, label: t("step_duration"), done: slotSelected && !isSelectMode, active: isSelectMode && slotSelected, disabled: !slotSelected || isConfirmed, click: "setVenueModalStep('select', 'modal-step-4')" },
+    { num: 5, label: t("step_review"), done: isPaymentMode || isConfirmed, active: isReviewMode, disabled: !slotSelected || isConfirmed, click: "setVenueModalStep('review')" },
+    { num: 6, label: t("step_pay"), done: isConfirmed, active: isPaymentMode, disabled: !slotSelected || isConfirmed, click: "setVenueModalStep('payment')" },
+    { num: 7, label: t("step_confirmed"), done: isConfirmed, active: isConfirmed, disabled: !isConfirmed, click: "" },
+  ];
 
   const stepperHtml = `
-    <div class="booking-stepper" role="navigation" aria-label="Booking progress">
-      <button type="button" class="bstep ${step1Done ? "done" : "active"}" onclick="setVenueModalStep('select', 'modal-step-1')">
-        <span class="bstep-num">${step1Done ? "✓" : "1"}</span>
-        <span class="bstep-lbl">${esc(t("step_date"))}</span>
-      </button>
-      <button type="button" class="bstep ${step2Done ? "done" : ""}" onclick="setVenueModalStep('select', 'modal-step-2')">
-        <span class="bstep-num">${step2Done ? "✓" : "2"}</span>
-        <span class="bstep-lbl">${esc(t("step_pitch"))}</span>
-      </button>
-      <button type="button" class="bstep ${step3Done ? "done" : ""} ${step3Active ? "active" : ""}" onclick="setVenueModalStep('select', 'modal-step-3')">
-        <span class="bstep-num">${step3Done ? "✓" : "3"}</span>
-        <span class="bstep-lbl">${esc(t("step_time"))}</span>
-      </button>
-      <button type="button" class="bstep ${step4Active ? "active" : ""} ${m.payState === "confirmed" ? "done" : ""}" ${!step3Done ? "disabled" : ""} onclick="setVenueModalStep('review')">
-        <span class="bstep-num">${m.payState === "confirmed" ? "✓" : "4"}</span>
-        <span class="bstep-lbl">${esc(t("step_review"))}</span>
-      </button>
+    <div class="booking-progress-wrap">
+      <div class="booking-progress-head">
+        <span class="booking-step-pill">Step ${currentStepNum} of 7</span>
+        <strong>${esc(currentStepLabel)}</strong>
+      </div>
+      <div class="booking-stepper booking-stepper-7" role="navigation" aria-label="7-step booking progress">
+        ${step7Items
+          .map(
+            (st) => `
+          <button type="button" class="bstep ${st.done ? "done" : ""} ${st.active ? "active" : ""}" ${st.disabled ? "disabled" : st.click ? `onclick="${st.click}"` : ""}>
+            <span class="bstep-num">${st.done && !st.active ? "✓" : st.num}</span>
+            <span class="bstep-lbl">${esc(st.label)}</span>
+          </button>`
+          )
+          .join("")}
+      </div>
     </div>
   `;
 
+  const selectedSlotSpotlightHtml = (() => {
+    if (!m.selectedSlot) {
+      return `
+        <div class="selected-slot-banner is-empty">
+          <div>
+            <strong>No slot selected yet</strong>
+            <div class="muted sm">Tap any green slot above to hold it for 5 minutes and see duration pricing.</div>
+          </div>
+        </div>
+      `;
+    }
+    const selCan90 = Boolean(m.selectedSlot.can_90min);
+    const selCan120 = Boolean(m.selectedSlot.can_120min);
+    const activeDur = m.durationMins === 120 && selCan120 ? 120 : m.durationMins === 90 && selCan90 ? 90 : 60;
+    const selPrice =
+      activeDur === 120 && m.selectedSlot.price_120min
+        ? m.selectedSlot.price_120min
+        : activeDur === 90 && m.selectedSlot.price_90min
+        ? m.selectedSlot.price_90min
+        : m.selectedSlot.price;
+    const selRange = formatSlotRangeJS(m.selectedSlot.slot_time, activeDur);
+    return `
+      <div class="selected-slot-banner is-selected" role="status">
+        <div>
+          <div class="ssb-top">
+            <span class="ssb-pill">✓ Selected Slot</span>
+            <span class="hold-pill" id="selected-hold-timer">⏱ Held 05:00</span>
+          </div>
+          <strong>${esc(selRange)} · ${esc(activeCourt?.name || "Pitch")}</strong>
+          <div class="muted sm">${esc(formatHumanDate(m.date))} · ${activeDur} min session</div>
+        </div>
+        <div class="ssb-price">
+          <span>Session Price</span>
+          <strong>₹${selPrice}</strong>
+        </div>
+      </div>
+    `;
+  })();
+
+  const durationStepHtml = (() => {
+    if (!m.selectedSlot) {
+      return `
+        <div id="modal-step-4" class="duration-section">
+          <div class="section-label">4. Select Booking Duration</div>
+          <div class="duration-locked-card" onclick="scrollToModalStep('modal-step-3')">
+            <span>Select a time slot in Step 3 above to unlock 60 min, 90 min &amp; 120 min options with instant pricing.</span>
+            <strong>Pick Slot ↑</strong>
+          </div>
+        </div>
+      `;
+    }
+    const dCan90 = Boolean(m.selectedSlot.can_90min);
+    const dCan120 = Boolean(m.selectedSlot.can_120min);
+    const dur60 = m.selectedSlot.price;
+    const dur90 = m.selectedSlot.price_90min;
+    const dur120 = m.selectedSlot.price_120min;
+    const activeDur = m.durationMins === 120 && dCan120 ? 120 : m.durationMins === 90 && dCan90 ? 90 : 60;
+    const activeDurPrice = activeDur === 120 && dur120 ? dur120 : activeDur === 90 && dur90 ? dur90 : dur60;
+    return `
+      <div id="modal-step-4" class="duration-section">
+        <div class="section-label">4. Select Booking Duration <span class="muted" style="font-weight:600;text-transform:none">(Updates end time &amp; total price instantly)</span></div>
+        <div class="duration-cards-grid">
+          <button type="button" class="dur-card ${activeDur === 60 ? "active" : ""}" onclick="setModalDuration(60)">
+            <div class="dur-top"><strong>60 min</strong><span>1 Hour</span></div>
+            <div class="dur-range">${esc(formatSlotRangeJS(m.selectedSlot.slot_time, 60))}</div>
+            <div class="dur-price">₹${dur60}</div>
+          </button>
+          <button type="button" class="dur-card ${activeDur === 90 ? "active" : ""}" ${dCan90 ? `onclick="setModalDuration(90)"` : "disabled"}>
+            <div class="dur-top"><strong>90 min</strong><span>1.5 Hours</span></div>
+            <div class="dur-range">${dCan90 ? esc(formatSlotRangeJS(m.selectedSlot.slot_time, 90)) : "Next slot unavailable"}</div>
+            <div class="dur-price">${dCan90 ? `₹${dur90}` : "Unavailable"}</div>
+          </button>
+          <button type="button" class="dur-card ${activeDur === 120 ? "active" : ""}" ${dCan120 ? `onclick="setModalDuration(120)"` : "disabled"}>
+            <div class="dur-top"><strong>120 min</strong><span>2 Hours</span></div>
+            <div class="dur-range">${dCan120 ? esc(formatSlotRangeJS(m.selectedSlot.slot_time, 120)) : "Next hour unavailable"}</div>
+            <div class="dur-price">${dCan120 ? `₹${dur120}` : "Unavailable"}</div>
+          </button>
+        </div>
+        <div class="duration-proceed-row">
+          <div class="muted sm">Selected: <strong>${activeDur} min</strong> (${esc(formatSlotRangeJS(m.selectedSlot.slot_time, activeDur))}) · <strong>₹${activeDurPrice}</strong></div>
+          <button type="button" class="btn btn-primary" onclick="setVenueModalStep('review')">5. Review Details &amp; Taxes →</button>
+        </div>
+      </div>
+    `;
+  })();
+
   const selectPhaseHtml = `
-    <div id="modal-step-1">
-      <div class="studio-label-row" style="margin-top:4px">
-        <div class="section-label" style="margin:0">1. ${esc(t("step_date"))}</div>
+    <div id="modal-step-1-venue" class="step-venue-card">
+      <div class="step-venue-head">
+        <div>
+          <div class="section-label" style="margin:0 0 2px">1. Selected Venue &amp; Pitch</div>
+          <div class="step-venue-title">${esc(v.name)} <span class="muted sm">· ${esc(v.area)}, ${esc(v.city)}</span></div>
+        </div>
+        <button type="button" class="btn-ghost-sm" onclick="closeModal()">Change Venue</button>
+      </div>
+      <div class="court-tabs" id="modal-step-2">${courtsHtml}</div>
+    </div>
+
+    <div id="modal-step-2-date">
+      <div class="studio-label-row" style="margin-top:8px">
+        <div class="section-label" style="margin:0">2. Select Date</div>
         <span class="swipe-hint" data-i18n="swipe_hint">${esc(t("swipe_hint"))}</span>
       </div>
       <div class="date-strip-wrap" style="margin-bottom:10px">
@@ -3096,26 +3501,25 @@ async function refreshVenueModalSlots(skipFetch = false) {
       </div>
     </div>
 
-    <div id="modal-step-2">
-      <div class="section-label">2. ${esc(t("step_pitch"))}</div>
-      <div class="court-tabs">${courtsHtml}</div>
-    </div>
-
     <div id="modal-step-3">
-      <div class="section-label">3. ${esc(t("step_time"))} <span class="muted" style="font-weight:600;text-transform:none">(Peak: 6–10 PM)</span></div>
+      <div class="section-label">3. Select Available Time Slot <span class="muted" style="font-weight:600;text-transform:none">(Peak: 6–10 PM)</span></div>
       <div class="slot-legend">
         <span class="legend-item"><span class="dot dot-avail"></span> ✓ ${esc(t("available"))}</span>
+        <span class="legend-item"><span class="dot dot-sel"></span> Selected</span>
         <span class="legend-item"><span class="dot dot-booked"></span> ✕ ${esc(t("booked"))}</span>
         <span class="legend-item"><span class="dot dot-open" style="background:#3b82f6"></span> 🔒 ${esc(t("reserved_venue"))}</span>
-        <span class="legend-item"><span class="dot dot-blocked"></span> — Past</span>
+        <span class="legend-item"><span class="dot dot-blocked"></span> — Past / Closed</span>
       </div>
       <div class="slots-grid">${slotsHtml}</div>
+      ${selectedSlotSpotlightHtml}
     </div>
+
+    ${durationStepHtml}
   `;
 
   const bookTabHtml = `
     ${stepperHtml}
-    ${isReviewMode ? checkoutHtml : selectPhaseHtml}
+    ${isSelectMode ? selectPhaseHtml : stepContentHtml}
   `;
 
   const detailsTabHtml = `
@@ -3226,10 +3630,10 @@ async function refreshVenueModalSlots(skipFetch = false) {
     ${m.activeTab === "book" ? stickyBarHtml : ""}
   `);
   requestAnimationFrame(() => {
-    const modalStrip = document.querySelector("#modal-step-1 .date-strip");
+    const modalStrip = document.querySelector("#modal-step-2-date .date-strip");
     if (modalStrip) updateStripChevronState(modalStrip);
   });
-  if (m.holdExpiresAt && m.payState === "ready") startHoldCountdown();
+  if (m.holdExpiresAt && m.payState !== "confirmed") startHoldCountdown();
 }
 
 window.scrollToModalStep = (targetId) => {
@@ -3238,13 +3642,17 @@ window.scrollToModalStep = (targetId) => {
 
 window.setVenueModalStep = async (step, scrollTargetId = null) => {
   const m = state.bookingModal;
-  if (!m) return;
-  if (step === "review" && !m.selectedSlot) {
+  if (!m || m.payState === "confirmed") return;
+  if ((step === "review" || step === "payment") && !m.selectedSlot) {
     window.scrollToModalStep("modal-step-3");
-    showToast("Please pick a time slot first.");
+    showToast("Please pick an available time slot first.");
     return;
   }
-  m.modalStep = step === "review" ? "review" : "select";
+  m.modalStep = step === "payment" ? "payment" : step === "review" ? "review" : "select";
+  if (m.modalStep !== "payment" && m.payState === "failed") {
+    m.payState = "ready";
+    m.payError = "";
+  }
   await refreshVenueModalSlots(true);
   if (scrollTargetId) {
     setTimeout(() => window.scrollToModalStep(scrollTargetId), 40);
@@ -3262,6 +3670,8 @@ window.selectModalDate = async (iso) => {
   state.bookingModal.date = iso;
   state.bookingModal.selectedSlot = null;
   state.bookingModal.modalStep = "select";
+  state.bookingModal.payState = "ready";
+  state.bookingModal.payError = "";
   await refreshVenueModalSlots();
 };
 
@@ -3269,13 +3679,16 @@ window.selectModalCourt = async (courtId) => {
   state.bookingModal.courtId = courtId;
   state.bookingModal.selectedSlot = null;
   state.bookingModal.modalStep = "select";
+  state.bookingModal.payState = "ready";
+  state.bookingModal.payError = "";
   await refreshVenueModalSlots();
 };
 
 window.selectModalSlot = async (slotTime) => {
   const m = state.bookingModal;
+  if (!m || m.isSubmitting || m.payState === "confirmed") return;
   const activeCourt = m.slotsData.find((c) => c.id === m.courtId);
-  const picked = activeCourt.slots.find((s) => s.slot_time === slotTime);
+  const picked = activeCourt?.slots.find((s) => s.slot_time === slotTime);
   if (!picked || picked.status !== "available") return;
   let dur = m.durationMins || 60;
   if (dur === 120 && !picked.can_120min) dur = picked.can_90min ? 90 : 60;
@@ -3292,11 +3705,15 @@ window.selectModalSlot = async (slotTime) => {
       }),
     });
     m.durationMins = dur;
+    m.durationChosen = true;
     m.selectedSlot = picked;
     m.holdExpiresAt = holdRes.expires_at;
     m.payState = "ready";
+    m.payError = "";
     await refreshVenueModalSlots(true);
-    document.querySelector(".modal-sticky-bar")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    setTimeout(() => {
+      document.getElementById("modal-step-4")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 50);
   } catch (err) {
     showToast(err.message);
     await refreshVenueModalSlots();
@@ -3304,8 +3721,15 @@ window.selectModalSlot = async (slotTime) => {
 };
 
 window.setPayMethod = async (pm) => {
-  state.bookingModal.paymentMethod = pm;
-  state.bookingModal.payState = "ready";
+  const m = state.bookingModal;
+  if (!m || m.isSubmitting) return;
+  const nEl = document.getElementById("cust-name");
+  const pEl = document.getElementById("cust-phone");
+  if (nEl) m.pendingGuestName = nEl.value;
+  if (pEl) m.pendingGuestPhone = pEl.value;
+  m.paymentMethod = pm;
+  m.payState = "ready";
+  m.payError = "";
   state.lastPayMethod = pm;
   try {
     localStorage.setItem("playpass_last_pay", pm);
@@ -3315,7 +3739,9 @@ window.setPayMethod = async (pm) => {
 
 window.setModalDuration = async (mins) => {
   const m = state.bookingModal;
+  if (!m || m.isSubmitting) return;
   m.durationMins = mins;
+  m.durationChosen = true;
   if (m.selectedSlot) {
     try {
       const holdRes = await api("/api/slots/hold", {
@@ -3343,25 +3769,29 @@ window.stepPlayers = async (delta, maxP = 24) => {
 };
 
 window.setPayMode = async (mode) => {
-  state.bookingModal.payMode = mode;
+  const m = state.bookingModal;
+  if (!m || m.isSubmitting) return;
+  const nEl = document.getElementById("cust-name");
+  const pEl = document.getElementById("cust-phone");
+  if (nEl) m.pendingGuestName = nEl.value;
+  if (pEl) m.pendingGuestPhone = pEl.value;
+  m.payMode = mode;
   await refreshVenueModalSlots(true);
 };
 
 window.sendInlineOtp = async () => {
-  const phone = document.getElementById("cust-phone")?.value.trim();
-  const name = document.getElementById("cust-name")?.value.trim() || "";
+  const m = state.bookingModal;
+  if (!m || m.isSubmitting) return;
+  const phone = document.getElementById("cust-phone")?.value.trim() || m.pendingGuestPhone || "";
+  const name = document.getElementById("cust-name")?.value.trim() || m.pendingGuestName || "";
   try {
     const res = await api("/api/auth/send-otp", { method: "POST", body: JSON.stringify({ phone }) });
-    state.bookingModal.inlineOtpSent = true;
-    state.bookingModal.inlineOtpCode = res.demo_otp || "";
-    state.bookingModal.pendingGuestName = name || res.existing_name || "";
-    state.bookingModal.pendingGuestPhone = res.phone;
+    m.inlineOtpSent = true;
+    m.inlineOtpCode = res.demo_otp || "";
+    m.pendingGuestName = name || res.existing_name || "";
+    m.pendingGuestPhone = res.phone;
     showToast(res.live_sms ? `OTP sent via SMS to +91 ${res.phone}` : `Quick Verify code ${res.demo_otp} ready for ${res.phone}`);
     await refreshVenueModalSlots(true);
-    const nEl = document.getElementById("cust-name");
-    const pEl = document.getElementById("cust-phone");
-    if (nEl && state.bookingModal.pendingGuestName) nEl.value = state.bookingModal.pendingGuestName;
-    if (pEl && state.bookingModal.pendingGuestPhone) pEl.value = state.bookingModal.pendingGuestPhone;
   } catch (err) {
     showToast(err.message);
   }
@@ -3369,6 +3799,7 @@ window.sendInlineOtp = async () => {
 
 window.verifyInlineOtpAndPay = async () => {
   const m = state.bookingModal;
+  if (!m || m.isSubmitting) return;
   const phone = document.getElementById("cust-phone")?.value.trim() || m.pendingGuestPhone;
   const name = document.getElementById("cust-name")?.value.trim() || m.pendingGuestName || "PlayPass Player";
   const code = document.getElementById("inline-otp-code")?.value.trim();
@@ -3386,22 +3817,41 @@ window.verifyInlineOtpAndPay = async () => {
 };
 
 window.retryVenuePayment = async () => {
-  state.bookingModal.payState = "ready";
+  const m = state.bookingModal;
+  if (!m || m.isSubmitting) return;
+  m.payState = "ready";
+  m.payError = "";
   await window.submitVenueBooking(true);
 };
 
 window.submitVenueBooking = async (skipOtpGate = false) => {
   const m = state.bookingModal;
-  const name = document.getElementById("cust-name")?.value.trim() || m.pendingGuestName || "";
-  const phone = document.getElementById("cust-phone")?.value.trim() || m.pendingGuestPhone || "";
+  if (!m || !m.selectedSlot || m.isSubmitting || m.payState === "processing" || m.payState === "confirmed") {
+    return;
+  }
+
+  const exactDup = findDuplicateVenueBooking(m.venue.id, m.courtId, m.date, m.selectedSlot.slot_time);
+  if (exactDup) {
+    m.payState = "failed";
+    m.payError = `Duplicate booking prevented: You already have booking ${exactDup.booking_code} for this exact venue, pitch, date, and slot.`;
+    await refreshVenueModalSlots(true);
+    showToast(`Already booked (${exactDup.booking_code}).`);
+    return;
+  }
+
+  const name = document.getElementById("cust-name")?.value.trim() || m.pendingGuestName || state.user?.name || "";
+  const phone = document.getElementById("cust-phone")?.value.trim() || m.pendingGuestPhone || state.user?.phone || "";
+  m.pendingGuestName = name;
+  m.pendingGuestPhone = phone;
+
   if (!name) {
     showToast("Please enter player name.");
     document.getElementById("cust-name")?.focus();
     return;
   }
   if (!state.user && !skipOtpGate) {
-    if (!phone) {
-      showToast("Enter your mobile number for WhatsApp QR delivery.");
+    if (!phone || String(phone).replace(/\D/g, "").length < 10) {
+      showToast("Enter your 10-digit mobile number to receive your QR pass.");
       document.getElementById("cust-phone")?.focus();
       return;
     }
@@ -3437,8 +3887,10 @@ window.submitVenueBooking = async (skipOtpGate = false) => {
     session_id: state.sessionId,
   };
 
-  m.modalStep = "review";
+  m.isSubmitting = true;
+  m.modalStep = "payment";
   m.payState = "processing";
+  m.payError = "";
   await refreshVenueModalSlots(true);
   try {
     const res = isPilotMode()
@@ -3459,6 +3911,7 @@ window.submitVenueBooking = async (skipOtpGate = false) => {
     rememberGuestBookingCode(res.booking.booking_code, res.booking.guest_token);
     await loadAllData();
     await refreshVenueModalSlots(true);
+    document.getElementById("modal-sheet")?.scrollTo({ top: 0, behavior: "smooth" });
     showToast(
       res.booking.status === "pending_owner"
         ? `Slot locked (${res.booking.booking_code})! Tap WhatsApp to send to turf owner.`
@@ -3466,9 +3919,11 @@ window.submitVenueBooking = async (skipOtpGate = false) => {
     );
   } catch (err) {
     m.payState = "failed";
-    m.payError = err.message;
+    m.payError = err.message || "Payment could not be completed. Please retry.";
     await refreshVenueModalSlots(true);
-    showToast(err.message);
+    showToast(m.payError);
+  } finally {
+    m.isSubmitting = false;
   }
 };
 
