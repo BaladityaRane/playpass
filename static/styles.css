@@ -1,57 +1,58 @@
 /* =========================================================
-   PlayPass — Playtomic x Airbnb Dual-Theme Design System
-   Light: Bright Daylight Marketplace | Dark: Charcoal & Electric Green
+   PlayPass — Nike Athletic Editorial Dual-Theme System
+   Light: Pure Gallery White & Ink Black | Dark: Pitch Graphite & Volt
    ========================================================= */
 
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
+  --font-campaign: "Barlow Condensed", "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 
-  --bg: #090b0f;
-  --surface: #12161e;
-  --surface-2: #19202b;
-  --surface-3: #222b3a;
+  --bg: #08090c;
+  --surface: #111318;
+  --surface-2: #171a21;
+  --surface-3: #222731;
 
-  --topbar-bg: rgba(9, 11, 15, 0.86);
-  --topbar-ink: #f8fafc;
-  --topbar-muted: #94a3b8;
+  --topbar-bg: rgba(8, 9, 12, 0.90);
+  --topbar-ink: #ffffff;
+  --topbar-muted: #98a2b3;
   --topbar-pill-bg: rgba(255, 255, 255, 0.06);
   --topbar-control-bg: rgba(255, 255, 255, 0.08);
   --topbar-control-hover: rgba(255, 255, 255, 0.14);
   --topbar-border: rgba(255, 255, 255, 0.09);
-  --topbar-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.65);
+  --topbar-shadow: none;
 
-  --ink: #f8fafc;
-  --ink-2: #dce2ec;
-  --muted: #9aa7bc;
-  --muted-light: #8b98ad;
+  --ink: #ffffff;
+  --ink-2: #e2e8f0;
+  --muted: #98a2b3;
+  --muted-light: #7c8798;
 
-  --text-display: clamp(2rem, 3.2vw, 2.75rem);
-  --text-h2: clamp(1.35rem, 2vw, 1.65rem);
+  --text-display: clamp(2.1rem, 3.4vw, 2.9rem);
+  --text-h2: clamp(1.4rem, 2vw, 1.7rem);
   --text-h3: 1.06rem;
   --text-body: 0.9375rem;
   --text-sm: 0.8125rem;
   --text-xs: 0.72rem;
 
-  --border: rgba(255, 255, 255, 0.085);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.19);
 
   --emerald: #1ed760;
   --emerald-hover: #2fe671;
   --emerald-bright: #45f082;
   --emerald-on: #04180b;
-  --emerald-soft: rgba(30, 215, 96, 0.13);
+  --emerald-soft: rgba(30, 215, 96, 0.12);
   --emerald-border: rgba(30, 215, 96, 0.34);
   --emerald-ink: #57ee8c;
 
-  --coral: #ff6b2c;
-  --coral-hover: #ea581c;
+  --coral: #ff5a1f;
+  --coral-hover: #ea4b12;
   --coral-on: #ffffff;
-  --coral-soft: rgba(255, 107, 44, 0.14);
-  --coral-border: rgba(255, 107, 44, 0.36);
-  --coral-ink: #ff9e70;
+  --coral-soft: rgba(255, 90, 31, 0.14);
+  --coral-border: rgba(255, 90, 31, 0.36);
+  --coral-ink: #ff9468;
 
   --info-bg: rgba(56, 189, 248, 0.12);
   --info-border: rgba(56, 189, 248, 0.30);
@@ -66,68 +67,69 @@
   --danger-border: rgba(248, 113, 113, 0.34);
   --danger-ink: #fca5a5;
 
-  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.38);
-  --shadow-md: 0 14px 32px -8px rgba(0, 0, 0, 0.58);
-  --shadow-lg: 0 28px 64px -14px rgba(0, 0, 0, 0.80);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 12px 28px -8px rgba(0, 0, 0, 0.56);
+  --shadow-lg: 0 28px 60px -14px rgba(0, 0, 0, 0.78);
 
-  --dark-surface: #0b0e13;
-  --dark-surface-2: #1c222e;
+  --dark-surface: #111318;
+  --dark-surface-2: #1c2029;
 
-  --radius-xl: 20px;
-  --radius-lg: 16px;
-  --radius-md: 12px;
+  --radius-xl: 18px;
+  --radius-lg: 14px;
+  --radius-md: 10px;
   --radius-sm: 8px;
   --radius-pill: 999px;
 }
 
 [data-theme="light"] {
   color-scheme: light;
+  --font-campaign: "Barlow Condensed", "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 
-  --bg: #f6f7f9;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f0f2f5;
-  --surface-3: #e3e7ee;
+  --surface-2: #f5f5f5;
+  --surface-3: #e5e5e5;
 
-  --topbar-bg: rgba(255, 255, 255, 0.90);
-  --topbar-ink: #0f172a;
-  --topbar-muted: #64748b;
-  --topbar-pill-bg: #f1f5f9;
-  --topbar-control-bg: #f1f5f9;
-  --topbar-control-hover: #e2e8f0;
-  --topbar-border: rgba(15, 23, 42, 0.08);
-  --topbar-shadow: 0 4px 20px -6px rgba(15, 23, 42, 0.08);
+  --topbar-bg: rgba(255, 255, 255, 0.94);
+  --topbar-ink: #111111;
+  --topbar-muted: #707072;
+  --topbar-pill-bg: #f5f5f5;
+  --topbar-control-bg: #f5f5f5;
+  --topbar-control-hover: #e5e5e5;
+  --topbar-border: rgba(17, 17, 17, 0.09);
+  --topbar-shadow: none;
 
-  --ink: #0f172a;
-  --ink-2: #1e293b;
-  --muted: #526075;
-  --muted-light: #5c6a7e;
+  --ink: #111111;
+  --ink-2: #222222;
+  --muted: #666666;
+  --muted-light: #707072;
 
-  --text-display: clamp(2rem, 3.2vw, 2.75rem);
-  --text-h2: clamp(1.35rem, 2vw, 1.65rem);
+  --text-display: clamp(2.1rem, 3.4vw, 2.9rem);
+  --text-h2: clamp(1.4rem, 2vw, 1.7rem);
   --text-h3: 1.06rem;
   --text-body: 0.9375rem;
   --text-sm: 0.8125rem;
   --text-xs: 0.72rem;
 
-  --border: rgba(15, 23, 42, 0.085);
-  --border-strong: rgba(15, 23, 42, 0.16);
+  --border: rgba(17, 17, 17, 0.09);
+  --border-strong: rgba(17, 17, 17, 0.18);
 
   --emerald: #059669;
   --emerald-hover: #047857;
   --emerald-bright: #10b981;
   --emerald-on: #ffffff;
-  --emerald-soft: rgba(5, 150, 105, 0.09);
+  --emerald-soft: rgba(5, 150, 105, 0.08);
   --emerald-border: rgba(5, 150, 105, 0.28);
   --emerald-ink: #047857;
 
-  --coral: #ea580c;
-  --coral-hover: #c2410c;
+  --coral: #d30005;
+  --coral-hover: #b00004;
   --coral-on: #ffffff;
-  --coral-soft: #fff7ed;
-  --coral-border: #fed7aa;
-  --coral-ink: #9a3412;
+  --coral-soft: rgba(211, 0, 5, 0.07);
+  --coral-border: rgba(211, 0, 5, 0.24);
+  --coral-ink: #b00004;
 
   --info-bg: #eff6ff;
   --info-border: #bfdbfe;
@@ -137,17 +139,17 @@
   --amber-border: #fde68a;
   --amber-ink: #92400e;
 
-  --danger: #dc2626;
+  --danger: #d30005;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
   --danger-ink: #991b1b;
 
-  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
-  --shadow-md: 0 10px 26px -6px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 22px 48px -12px rgba(15, 23, 42, 0.16), 0 4px 14px rgba(15, 23, 42, 0.06);
+  --shadow-sm: 0 1px 4px rgba(17, 17, 17, 0.05);
+  --shadow-md: 0 8px 22px -6px rgba(17, 17, 17, 0.09);
+  --shadow-lg: 0 20px 44px -12px rgba(17, 17, 17, 0.14);
 
-  --dark-surface: #0f172a;
-  --dark-surface-2: #1e293b;
+  --dark-surface: #111111;
+  --dark-surface-2: #222222;
 }
 
 *,
@@ -6347,6 +6349,396 @@ html[data-theme="dark"] {
   .review-cta-bar .btn {
     width: 100%;
     justify-content: center;
+  }
+}
+
+/* =========================================================
+   NIKE ATHLETIC EDITORIAL DESIGN SYSTEM OVERRIDES
+   "Photography speaks, the chrome doesn't"
+   ========================================================= */
+.brand-name {
+  font-family: var(--font-campaign);
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.topbar {
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.topbar-inner {
+  min-height: 64px;
+}
+
+.main-nav {
+  background: var(--topbar-pill-bg);
+  border-color: var(--border);
+}
+
+.main-nav .nav-btn.active,
+html[data-theme="dark"] .main-nav .nav-btn.active {
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 750;
+  box-shadow: none;
+}
+
+.main-nav .nav-btn.active .badge-pill,
+html[data-theme="dark"] .main-nav .nav-btn.active .badge-pill {
+  background: var(--emerald);
+  color: var(--emerald-on);
+}
+
+/* Nike Capsule Button System */
+.btn {
+  border-radius: var(--radius-pill);
+  padding: 10px 20px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease, opacity 0.14s ease;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.btn-sm {
+  padding: 6px 14px;
+}
+
+.btn-primary {
+  box-shadow: none;
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 6px 18px rgba(30, 215, 96, 0.24);
+}
+
+.btn-dark {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: transparent;
+}
+
+.btn-dark:hover:not(:disabled) {
+  opacity: 0.88;
+  background: var(--ink);
+}
+
+html[data-theme="dark"] .btn-dark {
+  background: #ffffff;
+  color: #111111;
+  border-color: transparent;
+}
+
+html[data-theme="dark"] .btn-dark:hover:not(:disabled) {
+  background: #e5e7eb;
+  color: #111111;
+}
+
+.btn-outline {
+  border-width: 1.5px;
+  background: transparent;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--ink);
+}
+
+/* Nike Editorial Campaign Hero */
+.hero {
+  padding: 34px 0 30px;
+}
+
+.hero-grid {
+  gap: 32px;
+  align-items: center;
+}
+
+.live-pill {
+  width: fit-content;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 6px 14px;
+}
+
+.hero h1 {
+  font-family: var(--font-campaign);
+  font-size: clamp(2.85rem, 5.4vw, 4.45rem);
+  font-weight: 800;
+  line-height: 0.93;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+[data-theme="dark"] .hero-accent {
+  color: var(--emerald);
+}
+
+[data-theme="light"] .hero-accent {
+  color: var(--emerald-ink);
+}
+
+.hero-sub {
+  font-size: 0.98rem;
+  line-height: 1.55;
+  color: var(--muted);
+  max-width: 46ch;
+}
+
+/* Pill Search Console */
+.search-bar {
+  height: 58px;
+  padding: 6px 6px 6px 20px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  box-shadow: none;
+}
+
+.search-bar:focus-within {
+  background: var(--surface);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--emerald-soft);
+}
+
+.hero-search-cta {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: var(--radius-pill);
+}
+
+.hero-qchip {
+  font-weight: 700;
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.hero-qchip:hover,
+.hero-qchip.is-hot:hover {
+  border-color: var(--ink);
+}
+
+/* Minimal Architectural Stat Rule (replaces boxed SaaS KPI cards) */
+.hero-metrics {
+  gap: 20px;
+  max-width: 460px;
+  margin-top: 4px;
+}
+
+.metric-pill-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.metric-pill {
+  width: 100%;
+  padding: 12px 0 4px;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-top: 2px solid var(--border-strong);
+  box-shadow: none;
+}
+
+.metric-pill:hover {
+  transform: none;
+  border-top-color: var(--ink);
+  box-shadow: none;
+}
+
+.metric-pill strong {
+  font-family: var(--font-campaign);
+  font-size: 2.05rem;
+  font-weight: 800;
+  line-height: 0.96;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-pill span {
+  font-size: 0.72rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 4px;
+}
+
+/* Campaign Spotlight Card */
+.spotlight-card {
+  min-height: 428px;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+.spotlight-scrim {
+  min-height: 428px;
+  padding: 24px;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 9, 12, 0.44) 0%,
+    rgba(8, 9, 12, 0.06) 44%,
+    rgba(8, 9, 12, 0.93) 100%
+  );
+}
+
+.spotlight-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(8, 9, 12, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.spotlight-bottom h3 {
+  font-family: var(--font-campaign);
+  font-size: clamp(1.65rem, 2.7vw, 2.25rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  margin: 0 0 6px;
+}
+
+/* Monochrome Nike Subtabs & Filter Studio */
+.subtabs {
+  border-radius: var(--radius-pill);
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+.subtab {
+  border-radius: var(--radius-pill);
+  padding: 9px 18px;
+}
+
+.subtab.active,
+.subtab.subtab-events.active {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+.subtab.active .subtab-count,
+.subtab.subtab-events.active .subtab-count {
+  background: var(--emerald);
+  color: var(--emerald-on);
+}
+
+.pill,
+.fchip,
+.qcity {
+  border-radius: var(--radius-pill);
+}
+
+.pill.active,
+.fchip.active,
+.qcity.active {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+/* Photography-First Product Cards */
+.card {
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.card:hover {
+  transform: translateY(-3px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.card-media {
+  height: 228px;
+}
+
+.card-media-overlay {
+  padding: 14px;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 9, 12, 0.36) 0%,
+    rgba(8, 9, 12, 0.04) 44%,
+    rgba(8, 9, 12, 0.90) 100%
+  );
+}
+
+.card-media-bottom .card-title {
+  font-family: var(--font-campaign);
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: 0.005em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.price-block strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.18rem;
+  font-weight: 850;
+}
+
+.confirm-id-val {
+  font-family: var(--font-campaign);
+  font-size: 1.55rem;
+  letter-spacing: 0.03em;
+}
+
+/* Nike Modal CTA Sync */
+html[data-theme="dark"] .modal-sticky-bar {
+  background: rgba(8, 9, 12, 0.95);
+}
+
+@media (max-width: 768px) {
+  .hero {
+    padding: 20px 0 22px;
+  }
+
+  .hero h1 {
+    font-size: clamp(2.35rem, 10vw, 3.1rem);
+    line-height: 0.94;
+  }
+
+  .search-bar {
+    height: auto;
+    min-height: 52px;
+    padding: 6px 6px 6px 14px;
+  }
+
+  .hero-search-cta {
+    padding: 0 16px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .spotlight-card,
+  .spotlight-scrim {
+    min-height: 310px;
   }
 }
 
