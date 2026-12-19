@@ -4059,6 +4059,31 @@ html[data-theme="dark"] {
     flex-shrink: 0;
   }
 
+  .m-nav-ico-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .m-nav-badge {
+    position: absolute;
+    top: -5px;
+    right: -9px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--emerald);
+    color: var(--emerald-on);
+    font-size: 0.62rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid var(--surface);
+  }
+
   .m-nav-btn.active {
     background: var(--emerald-soft);
     color: var(--emerald-ink);
@@ -4128,14 +4153,25 @@ html[data-theme="dark"] {
   }
 
   .hero h1 {
-    font-size: 1.24rem;
-    line-height: 1.2;
-    letter-spacing: -0.02em;
+    font-size: 1.42rem;
+    line-height: 1.16;
+    letter-spacing: -0.025em;
   }
 
   .search-bar {
-    height: 42px;
+    height: 46px;
     padding: 0 12px;
+  }
+
+  .search-bar input,
+  .stack-form input:not([type="checkbox"]):not([type="radio"]),
+  .stack-form select,
+  .stack-form textarea,
+  .inline-form input:not([type="checkbox"]),
+  .split-box input:not([type="checkbox"]),
+  .split-box select,
+  .panel select {
+    font-size: 16px;
   }
 
   .discover-toolbar {
@@ -4464,12 +4500,12 @@ html[data-theme="dark"] {
   }
 
   .topbar-controls {
-    gap: 6px;
+    gap: 5px;
   }
 
   .icon-btn {
-    width: 34px;
-    height: 34px;
+    width: 38px;
+    height: 38px;
     font-size: 0.88rem;
   }
 
@@ -4483,10 +4519,57 @@ html[data-theme="dark"] {
   }
 
   .auth-chip {
-    height: 34px;
-    padding: 0 10px;
-    font-size: 0.75rem;
+    height: 38px;
+    padding: 0 11px;
+    font-size: 0.76rem;
     max-width: 112px;
+  }
+
+  .cards-grid,
+  .passes-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .kpi-card {
+    padding: 13px 14px;
+  }
+
+  .kpi-card strong {
+    font-size: 1.2rem;
+  }
+
+  .panel {
+    padding: 16px 14px;
+  }
+
+  .slots-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .slot-btn {
+    min-height: 58px;
+    padding: 10px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .slot-btn strong {
+    font-size: 0.86rem;
+  }
+
+  .slot-btn span {
+    font-size: 0.69rem;
+    line-height: 1.2;
   }
 
   .booking-options-grid,
@@ -4521,28 +4604,96 @@ html[data-theme="dark"] {
   }
 
   .modal-backdrop {
-    padding: 8px;
+    padding: 0;
     align-items: flex-end;
   }
 
   .modal-sheet {
-    padding: 16px;
-    border-radius: 20px 20px 14px 14px;
-    max-height: 92vh;
+    padding: 14px 14px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 22px 22px 0 0;
+    max-height: 92dvh;
+    border-bottom: 0;
   }
 
-  .modal-sticky-bar {
-    bottom: -16px;
-    margin: 12px -16px -16px;
-    padding: 12px 14px;
-    flex-wrap: wrap;
+  .modal-sticky-venue {
+    margin: -14px -14px 10px;
+    top: -14px;
+    padding: 10px 46px 10px 14px;
+  }
+
+  .split-box {
+    padding: 12px;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .review-summary-card {
+    padding: 11px 12px;
     gap: 8px;
   }
 
-  .modal-sticky-bar .btn {
+  .opt-card {
+    padding: 10px 11px;
+  }
+
+  .rzp-trust-bar .rzp-inline-cta {
+    display: none;
+  }
+
+  .modal-sticky-bar,
+  .checkout-summary {
+    position: sticky;
+    bottom: calc(-16px - env(safe-area-inset-bottom));
+    margin: 12px -14px calc(-16px - env(safe-area-inset-bottom));
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+    border-radius: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+    z-index: 25;
+  }
+
+  .modal-sticky-bar .btn,
+  .checkout-summary .btn {
     flex: 1 1 auto;
-    font-size: 0.82rem;
-    padding: 10px 12px;
+    min-height: 44px;
+    font-size: 0.85rem;
+    padding: 10px 14px;
+  }
+
+  .portal-topbar-actions {
+    width: 100%;
+  }
+
+  .portal-filter-select,
+  .portal-topbar-actions > select {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .portal-filter-select select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .cat-builder-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+@media (max-width: 375px) {
+  .container {
+    padding: 0 12px;
+  }
+
+  .auth-chip {
+    max-width: 94px;
+    padding: 0 8px;
+    font-size: 0.72rem;
+  }
+
+  .slots-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -5227,11 +5378,7 @@ html[data-theme="dark"] {
   }
 }
 
-@media (max-width: 960px) {
-  .mobile-nav.mobile-nav-5 {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
+/* Portal responsive sidebar rail */
 
 /* =========================================================
    DEDICATED PARTNER & ADMIN PORTALS (/owner, /organizer, /admin)

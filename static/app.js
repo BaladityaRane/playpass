@@ -1549,7 +1549,13 @@ function updateCounts() {
   if (ne) ne.textContent = eCount;
   if (sv) sv.textContent = vCount;
   if (se) se.textContent = eCount;
-  document.getElementById("passes-count").textContent = getVisibleMyBookings().filter((b) => b.status !== "cancelled").length;
+  const activeBookingsCount = getVisibleMyBookings().filter((b) => b.status !== "cancelled").length;
+  document.getElementById("passes-count").textContent = activeBookingsCount;
+  const mobPassesEl = document.getElementById("mob-passes-count");
+  if (mobPassesEl) {
+    mobPassesEl.textContent = String(activeBookingsCount);
+    mobPassesEl.classList.toggle("hidden", activeBookingsCount === 0);
+  }
   document.getElementById("notifs-count").textContent = state.notifications.length;
 }
 
@@ -2314,7 +2320,7 @@ function renderVenueCard(v) {
   return `
     <article class="card card-turf" tabindex="0" role="button" aria-label="${esc(v.name)}, ${esc(v.sport)} in ${esc(v.area)}" onclick="openVenueModal(${v.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openVenueModal(${v.id});}">
       <div class="card-media">
-        <img src="${esc(v.image_url)}" alt="${esc(v.name)} — ${esc(v.sport)} arena in ${esc(v.area)}, ${esc(v.city)}" loading="lazy" />
+        <img src="${esc(v.image_url)}" alt="${esc(v.name)} — ${esc(v.sport)} arena in ${esc(v.area)}, ${esc(v.city)}" loading="lazy" decoding="async" />
         <div class="card-media-overlay">
           <div class="card-banner-top">
             <div class="card-banner-tags">
@@ -2361,7 +2367,7 @@ function renderEventCard(e) {
   return `
     <article class="card card-event" tabindex="0" role="button" aria-label="${esc(e.title)}, ${esc(e.category)} ${esc(e.sport)} at ${esc(e.venue_name)}" onclick="openEventModal(${e.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openEventModal(${e.id});}">
       <div class="card-media">
-        <img src="${esc(e.image_url)}" alt="${esc(e.title)} — ${esc(e.category)} ${esc(e.sport)} at ${esc(e.venue_name)}, ${esc(e.city)}" loading="lazy" />
+        <img src="${esc(e.image_url)}" alt="${esc(e.title)} — ${esc(e.category)} ${esc(e.sport)} at ${esc(e.venue_name)}, ${esc(e.city)}" loading="lazy" decoding="async" />
         <div class="card-media-overlay">
           <div class="card-banner-top">
             <div class="card-banner-tags">
