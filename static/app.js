@@ -550,7 +550,7 @@ const state = {
   venueKind: "all",
   spotlightVenueKind: "turf",
   spotlightEventIdx: 0,
-  displayLimit: 8,
+  displayLimit: 9,
   eventCategory: "All",
   filterDate: "",
   filterTime: "All",
@@ -1748,7 +1748,7 @@ function switchView(viewName, options = {}) {
 
 function setCityFilter(city) {
   state.city = city;
-  state.displayLimit = 8;
+  state.displayLimit = 9;
   document.getElementById("city-filter").value = city;
   document.querySelectorAll(".qcity").forEach((b) => b.classList.toggle("active", b.dataset.city === city));
   loadAllData();
@@ -1756,7 +1756,7 @@ function setCityFilter(city) {
 
 function setDiscoverTab(tab) {
   state.tab = tab;
-  state.displayLimit = 8;
+  state.displayLimit = 9;
   document.querySelectorAll(".subtab").forEach((t) => {
     const isAct = t.dataset.tab === tab;
     t.classList.toggle("active", isAct);
@@ -1806,7 +1806,7 @@ window.heroQuickFilter = ({ time = null, sport = null } = {}) => {
     state.venueKind = "all";
     document.querySelectorAll("#sport-pills .pill").forEach((p) => p.classList.toggle("active", p.dataset.sport === sport));
   }
-  state.displayLimit = 8;
+  state.displayLimit = 9;
   loadAllData();
   document.getElementById("discover-grid")?.scrollIntoView({ behavior: "smooth", block: "start" });
 };
@@ -2163,7 +2163,7 @@ window.centerMapOnUser = () => {
 
 /* RENDER DISCOVER */
 window.showMoreDiscover = () => {
-  state.displayLimit += 8;
+  state.displayLimit += 9;
   renderDiscover();
 };
 
@@ -2316,7 +2316,7 @@ function renderDiscover() {
 
   if (loadMoreEl && items.length > visibleItems.length) {
     const remaining = items.length - visibleItems.length;
-    const nextBatch = Math.min(8, remaining);
+    const nextBatch = Math.min(9, remaining);
     loadMoreEl.classList.remove("hidden");
     loadMoreEl.innerHTML = `
       <div class="load-more-meta">${esc(t("showing_of"))} ${visibleItems.length} ${esc(t("of_word"))} ${items.length}</div>
@@ -5874,7 +5874,7 @@ function initEventListeners() {
     const btn = e.target.closest(".seg-btn");
     if (!btn) return;
     state.filterTime = btn.dataset.time;
-    state.displayLimit = 8;
+    state.displayLimit = 9;
     document.querySelectorAll("#time-pills .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
     loadAllData();
   });
@@ -5883,7 +5883,7 @@ function initEventListeners() {
     const btn = e.target.closest(".fchip");
     if (!btn) return;
     state.filterPrice = btn.dataset.price;
-    state.displayLimit = 8;
+    state.displayLimit = 9;
     document.querySelectorAll("#price-pills .fchip").forEach((b) => b.classList.toggle("active", b === btn));
     loadAllData();
   });
@@ -5899,13 +5899,13 @@ function initEventListeners() {
       state.filterFacilities.push(fac);
       btn.classList.add("active");
     }
-    state.displayLimit = 8;
+    state.displayLimit = 9;
     loadAllData();
   });
 
   document.getElementById("sort-select")?.addEventListener("change", (e) => {
     state.sortBy = e.target.value;
-    state.displayLimit = 8;
+    state.displayLimit = 9;
     loadAllData();
   });
 
@@ -5942,7 +5942,7 @@ function initEventListeners() {
     state.sport = "All";
     state.venueKind = "all";
     state.eventCategory = "All";
-    state.displayLimit = 8;
+    state.displayLimit = 9;
     state.sortBy = "recommended";
     state.q = "";
     document.getElementById("search-input").value = "";
@@ -5972,7 +5972,7 @@ function initEventListeners() {
     } else if (state.venueKind === "turfs" || state.sport === "Football" || state.sport === "Cricket") {
       state.spotlightVenueKind = "turf";
     }
-    state.displayLimit = 8;
+    state.displayLimit = 9;
     document.querySelectorAll("#sport-pills .pill").forEach((p) => p.classList.toggle("active", p === pill));
     if (state.sport === "Running" && state.tab !== "events") setDiscoverTab("events");
     loadAllData();
@@ -5989,7 +5989,7 @@ function initEventListeners() {
     const pill = e.target.closest(".cat-pill");
     if (!pill) return;
     state.eventCategory = pill.dataset.cat;
-    state.displayLimit = 8;
+    state.displayLimit = 9;
     document.querySelectorAll(".cat-pill").forEach((p) => p.classList.remove("active"));
     pill.classList.add("active");
     renderDiscover();
@@ -6000,7 +6000,7 @@ function initEventListeners() {
   let searchTimer;
   searchInput.addEventListener("input", () => {
     state.q = searchInput.value;
-    state.displayLimit = 8;
+    state.displayLimit = 9;
     clearBtn.style.display = state.q ? "inline-flex" : "none";
     clearTimeout(searchTimer);
     searchTimer = setTimeout(loadAllData, 180);
@@ -6008,13 +6008,13 @@ function initEventListeners() {
   clearBtn.addEventListener("click", () => {
     searchInput.value = "";
     state.q = "";
-    state.displayLimit = 8;
+    state.displayLimit = 9;
     clearBtn.style.display = "none";
     loadAllData();
   });
   document.getElementById("btn-hero-search")?.addEventListener("click", () => {
     state.q = searchInput.value;
-    state.displayLimit = 8;
+    state.displayLimit = 9;
     loadAllData();
     document.querySelector(".discover-toolbar")?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
