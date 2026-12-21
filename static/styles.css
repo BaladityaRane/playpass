@@ -2718,9 +2718,11 @@ input[type="checkbox"] {
   overflow-wrap: break-word;
 }
 
-.slot-btn.available:hover {
-  border-color: var(--success);
-  background: var(--success-soft);
+@media (hover: hover) and (pointer: fine) {
+  .slot-btn.available:hover:not(.selected) {
+    border-color: var(--success);
+    background: var(--success-soft);
+  }
 }
 
 .slot-btn.selected {
@@ -4364,9 +4366,10 @@ html[data-theme="dark"] {
   .date-cards-strip,
   .date-strip {
     flex: 1 1 auto;
-    padding-right: 14px;
-    -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
-    mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+    padding-right: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
+    scroll-behavior: auto;
   }
 
   .date-card,
@@ -6003,17 +6006,28 @@ html[data-theme="dark"] {
   transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
 }
 
-.dur-card:hover:not(:disabled) {
-  border-color: var(--emerald);
-  background: var(--emerald-soft);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .dur-card:hover:not(:disabled):not(.active) {
+    border-color: var(--emerald);
+    background: var(--emerald-soft);
+    transform: translateY(-1px);
+  }
 }
 
-.dur-card.active {
+.dur-card.active,
+.dur-card.active:hover,
+.dur-card.active:focus-visible {
   border-color: var(--emerald);
   background: var(--emerald);
   color: var(--emerald-on);
   box-shadow: 0 6px 16px rgba(30, 215, 96, 0.22);
+}
+
+.dur-card.active .dur-top strong,
+.dur-card.active .dur-top span,
+.dur-card.active .dur-range,
+.dur-card.active .dur-price {
+  color: var(--emerald-on);
 }
 
 .dur-card:disabled {

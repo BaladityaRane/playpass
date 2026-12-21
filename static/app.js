@@ -709,8 +709,30 @@ window.scrollDateStrip = (btn, dir) => {
   const wrap = btn?.closest(".date-strip-scroller");
   const strip = wrap?.querySelector(".date-cards-strip, .date-strip");
   if (!strip) return;
-  strip.scrollBy({ left: dir * 210, behavior: "smooth" });
-  setTimeout(() => updateStripChevronState(strip), 240);
+  if (strip._scrollRaf) {
+    cancelAnimationFrame(strip._scrollRaf);
+    strip._scrollRaf = null;
+  }
+  const cardEl = strip.querySelector(".date-card, .date-pill");
+  const gapPx = parseFloat(getComputedStyle(strip).columnGap || getComputedStyle(strip).gap || "8") || 8;
+  const step = ((cardEl?.offsetWidth || 54) + gapPx) * 2;
+  const start = strip.scrollLeft;
+  const maxScroll = Math.max(0, strip.scrollWidth - strip.clientWidth);
+  const target = Math.max(0, Math.min(maxScroll, start + dir * step));
+  const duration = 340;
+  const t0 = performance.now();
+  const tick = (now) => {
+    const p = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    strip.scrollLeft = start + (target - start) * eased;
+    if (p < 1) {
+      strip._scrollRaf = requestAnimationFrame(tick);
+    } else {
+      strip._scrollRaf = null;
+      updateStripChevronState(strip);
+    }
+  };
+  strip._scrollRaf = requestAnimationFrame(tick);
 };
 
 window.toggleVerifiedTooltip = (btn, event) => {
@@ -2460,17 +2482,25 @@ function renderEventCard(e) {
 
 /* MODAL */
 let _lastModalTrigger = null;
-function showModal(html) {
+function showModal(html, { preserveScroll = false } = {}) {
   const backdrop = document.getElementById("modal-backdrop");
-  if (backdrop && backdrop.classList.contains("hidden")) {
+  const sheet = document.getElementById("modal-sheet");
+  const wasHidden = backdrop && backdrop.classList.contains("hidden");
+  if (wasHidden) {
     _lastModalTrigger = document.activeElement;
   }
+  const savedScrollTop = !wasHidden && preserveScroll && sheet ? sheet.scrollTop : 0;
   document.getElementById("modal-body").innerHTML = html;
   backdrop.classList.remove("hidden");
-  requestAnimationFrame(() => {
-    const closeBtn = document.getElementById("modal-close");
-    if (closeBtn) closeBtn.focus({ preventScroll: true });
-  });
+  if (!wasHidden && preserveScroll && sheet) {
+    sheet.scrollTop = savedScrollTop;
+  }
+  if (wasHidden) {
+    requestAnimationFrame(() => {
+      const closeBtn = document.getElementById("modal-close");
+      if (closeBtn) closeBtn.focus({ preventScroll: true });
+    });
+  }
 }
 
 function closeModal() {
@@ -3644,7 +3674,7 @@ async function refreshVenueModalSlots(skipFetch = false) {
       ${m.activeTab === "book" ? bookTabHtml : detailsTabHtml}
     </div>
     ${m.activeTab === "book" ? stickyBarHtml : ""}
-  `);
+  `, { preserveScroll: true });
   requestAnimationFrame(() => {
     const modalStrip = document.querySelector("#modal-step-2-date .date-strip");
     if (modalStrip) updateStripChevronState(modalStrip);
@@ -3652,8 +3682,15 @@ async function refreshVenueModalSlots(skipFetch = false) {
   if (m.holdExpiresAt && m.payState !== "confirmed") startHoldCountdown();
 }
 
-window.scrollToModalStep = (targetId) => {
-  document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+window.scrollToModalStep = (targetSelectorOrId, smooth = true) => {
+  const sheet = document.getElementById("modal-sheet");
+  const el = document.getElementById(targetSelectorOrId) || document.querySelector(targetSelectorOrId);
+  if (!sheet || !el) return;
+  const stickyH = document.querySelector(".modal-sticky-venue")?.offsetHeight || 68;
+  const sheetRect = sheet.getBoundingClientRect();
+  const elRect = el.getBoundingClientRect();
+  const nextTop = Math.max(0, sheet.scrollTop + (elRect.top - sheetRect.top) - stickyH - 12);
+  sheet.scrollTo({ top: nextTop, behavior: smooth ? "smooth" : "instant" });
 };
 
 window.setVenueModalStep = async (step, scrollTargetId = null) => {
@@ -3670,11 +3707,14 @@ window.setVenueModalStep = async (step, scrollTargetId = null) => {
     m.payError = "";
   }
   await refreshVenueModalSlots(true);
-  if (scrollTargetId) {
-    setTimeout(() => window.scrollToModalStep(scrollTargetId), 40);
-  } else {
-    document.getElementById("modal-sheet")?.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  const target =
+    scrollTargetId ||
+    (m.modalStep === "payment"
+      ? "modal-step-6-payment"
+      : m.modalStep === "review"
+      ? "modal-step-5-review"
+      : ".booking-progress-wrap");
+  requestAnimationFrame(() => window.scrollToModalStep(target));
 };
 
 window.switchVenueModalTab = async (tab) => {
@@ -3733,9 +3773,7 @@ window.selectModalSlot = async (slotTime) => {
     m.payState = "ready";
     m.payError = "";
     await refreshVenueModalSlots(true);
-    setTimeout(() => {
-      document.getElementById("modal-step-4")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 50);
+    requestAnimationFrame(() => window.scrollToModalStep("modal-step-4"));
   } catch (err) {
     showToast(err.message);
     await refreshVenueModalSlots();
@@ -3933,7 +3971,7 @@ window.submitVenueBooking = async (skipOtpGate = false) => {
     rememberGuestBookingCode(res.booking.booking_code, res.booking.guest_token);
     await loadAllData();
     await refreshVenueModalSlots(true);
-    document.getElementById("modal-sheet")?.scrollTo({ top: 0, behavior: "smooth" });
+    requestAnimationFrame(() => window.scrollToModalStep("modal-step-7-confirm"));
     showToast(
       res.booking.status === "pending_owner"
         ? `Slot locked (${res.booking.booking_code})! Tap WhatsApp to send to turf owner.`
@@ -3943,6 +3981,7 @@ window.submitVenueBooking = async (skipOtpGate = false) => {
     m.payState = "failed";
     m.payError = err.message || "Payment could not be completed. Please retry.";
     await refreshVenueModalSlots(true);
+    requestAnimationFrame(() => window.scrollToModalStep("modal-step-6-payment"));
     showToast(m.payError);
   } finally {
     m.isSubmitting = false;
