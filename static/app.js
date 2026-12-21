@@ -875,7 +875,7 @@ async function runPaymentCheckout({ amountInr, title, customerName, customerPhon
       description: title,
       order_id: orderRes.order_id,
       prefill: { name: customerName, contact: customerPhone ? `+91${customerPhone}` : "" },
-      theme: { color: "#EC006C" },
+      theme: { color: "#059669" },
       handler: async (response) => {
         try {
           const verified = await api("/api/payments/verify", {
