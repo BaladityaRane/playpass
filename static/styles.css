@@ -2513,6 +2513,8 @@ input[type="checkbox"] {
 
 .modal-hero {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-height: 170px;
   border-radius: var(--radius-lg);
   overflow: hidden;
@@ -2521,7 +2523,7 @@ input[type="checkbox"] {
 }
 
 .modal-hero-compact {
-  min-height: 160px;
+  min-height: 170px;
 }
 
 .modal-hero > img {
@@ -2536,7 +2538,8 @@ input[type="checkbox"] {
 .modal-hero-scrim {
   position: relative;
   z-index: 1;
-  min-height: 160px;
+  flex: 1 0 auto;
+  min-height: 0;
   padding: 16px 52px 16px 16px;
   display: flex;
   flex-direction: column;
@@ -5071,7 +5074,8 @@ html[data-theme="dark"] {
 }
 
 .modal-hero-compact {
-  height: 170px !important;
+  min-height: 170px;
+  height: auto;
 }
 
 .booking-stepper {
@@ -5180,7 +5184,8 @@ html[data-theme="dark"] {
   }
 
   .modal-hero-compact {
-    height: 146px !important;
+    min-height: 152px;
+    height: auto;
   }
 
   .booking-stepper {
@@ -6616,6 +6621,8 @@ html[data-theme="dark"] .btn-dark:hover:not(:disabled) {
 
 /* Campaign Spotlight Card */
 .spotlight-card {
+  display: flex;
+  flex-direction: column;
   min-height: 428px;
   border-radius: 16px;
   border: 1px solid var(--border-strong);
@@ -6623,6 +6630,7 @@ html[data-theme="dark"] .btn-dark:hover:not(:disabled) {
 }
 
 .spotlight-scrim {
+  flex: 1 0 auto;
   min-height: 428px;
   padding: 24px;
   background: linear-gradient(
