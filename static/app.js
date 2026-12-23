@@ -601,22 +601,14 @@ function applyLang(lang) {
   } catch (e) {}
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     const k = el.getAttribute("data-i18n");
-    if (k && t(k)) {
-      const glassCanv = el.querySelector(":scope > canvas[data-glass-canvas]");
-      el.textContent = t(k);
-      if (glassCanv) el.insertBefore(glassCanv, el.firstChild);
-    }
+    if (k && t(k)) el.textContent = t(k);
   });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
     const k = el.getAttribute("data-i18n-placeholder");
     if (k && t(k)) el.setAttribute("placeholder", t(k));
   });
   const btn = document.getElementById("btn-lang");
-  if (btn) {
-    const glassCanv = btn.querySelector(":scope > canvas[data-glass-canvas]");
-    btn.textContent = state.lang === "hi" ? "हिं" : "EN";
-    if (glassCanv) btn.insertBefore(glassCanv, btn.firstChild);
-  }
+  if (btn) btn.textContent = state.lang === "hi" ? "हिं" : "EN";
 
   renderAuthChip();
   renderDiscoverDateStrip();
@@ -1199,7 +1191,6 @@ function renderRoleNavigation() {
 function renderAuthChip() {
   const btn = document.getElementById("btn-auth");
   if (!btn) return;
-  const glassCanv = btn.querySelector(":scope > canvas[data-glass-canvas]");
   if (state.user) {
     const roleTag =
       state.user.role === "admin"
@@ -1213,7 +1204,6 @@ function renderAuthChip() {
   } else {
     btn.textContent = t("sign_in");
   }
-  if (glassCanv) btn.insertBefore(glassCanv, btn.firstChild);
   renderRoleNavigation();
 }
 
@@ -1743,7 +1733,6 @@ function renderHeroSpotlight() {
       </div>
     </div>
   `;
-  requestAnimationFrame(() => window.refreshLiquidGlass?.());
 }
 
 /* NAVIGATION & ROUTE SEPARATION */
@@ -2019,7 +2008,6 @@ function renderFallbackSvgMap(canvasHost, items, selectedVenue) {
     <div class="map-user-dot" style="left:${userPos.left}%;top:${userPos.top}%" title="${esc(t("area_label"))}">${esc(t("map_you"))}</div>
     ${pinsHtml}
   `;
-  requestAnimationFrame(() => window.refreshLiquidGlass?.());
 }
 
 function renderDiscoverMap(items) {
@@ -2513,7 +2501,6 @@ function showModal(html, { preserveScroll = false } = {}) {
       if (closeBtn) closeBtn.focus({ preventScroll: true });
     });
   }
-  requestAnimationFrame(() => window.refreshLiquidGlass?.());
 }
 
 function closeModal() {
@@ -6213,17 +6200,14 @@ function applyTheme(theme) {
   } catch (e) {}
   const btn = document.getElementById("btn-theme");
   if (btn) {
-    const glassCanv = btn.querySelector(":scope > canvas[data-glass-canvas]");
     btn.innerHTML =
       mode === "dark"
         ? `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2.5" x2="12" y2="4.5"/><line x1="12" y1="19.5" x2="12" y2="21.5"/><line x1="5.28" y1="5.28" x2="6.7" y2="6.7"/><line x1="17.3" y1="17.3" x2="18.72" y2="18.72"/><line x1="2.5" y1="12" x2="4.5" y2="12"/><line x1="19.5" y1="12" x2="21.5" y2="12"/><line x1="5.28" y1="18.72" x2="6.7" y2="17.3"/><line x1="17.3" y1="6.7" x2="18.72" y2="5.28"/></svg>`
         : `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20.5 13A8.5 8.5 0 1 1 11 3.5 6.8 6.8 0 0 0 20.5 13z"/></svg>`;
-    if (glassCanv) btn.insertBefore(glassCanv, btn.firstChild);
     btn.title = mode === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme";
   }
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", mode === "dark" ? "#090b0f" : "#ffffff");
-  requestAnimationFrame(() => window.refreshLiquidGlass?.());
 }
 
 /* LISTENERS */
