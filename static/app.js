@@ -6702,7 +6702,17 @@ function initEventListeners() {
 document.addEventListener("DOMContentLoaded", async () => {
   initEventListeners();
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let swReloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || swReloaded) return;
+      swReloaded = true;
+      window.location.reload();
+    });
+    navigator.serviceWorker
+      .register("/static/sw.js", { updateViaCache: "none" })
+      .then((reg) => reg.update().catch(() => {}))
+      .catch(() => {});
   }
   try {
     const [cfg, me] = await Promise.all([api("/api/config"), api("/api/auth/me")]);

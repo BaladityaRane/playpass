@@ -474,10 +474,22 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             "image/svg+xml",
         ):
             content_type = f"{content_type}; charset=utf-8"
+        st = target.stat()
+        etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+        inm = (self.headers.get("If-None-Match") or "").strip()
+        if inm == etag:
+            self.send_response(HTTPStatus.NOT_MODIFIED)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache, must-revalidate")
+            self._send_security_headers()
+            self.end_headers()
+            return
         content = target.read_bytes()
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(content)))
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "no-cache, must-revalidate")
         self._send_security_headers()
         self.end_headers()
         self.wfile.write(content)

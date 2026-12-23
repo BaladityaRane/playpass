@@ -1,4 +1,4 @@
-const CACHE_NAME = "playpass-shell-v58";
+const CACHE_NAME = "playpass-shell-v59";
 const SHELL_ASSETS = [
   "/",
   "/static/styles.css",
@@ -39,7 +39,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: "no-cache" })
       .then((res) => {
         if (res.ok && event.request.method === "GET") {
           const clone = res.clone();
