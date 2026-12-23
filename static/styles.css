@@ -86,14 +86,6 @@
   --radius-md: 10px;
   --radius-sm: 8px;
   --radius-pill: 999px;
-
-  --glass-bg: rgba(14, 17, 24, 0.74);
-  --glass-bg-strong: rgba(12, 15, 21, 0.86);
-  --glass-bg-soft: rgba(255, 255, 255, 0.06);
-  --glass-sheen: linear-gradient(148deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(255, 255, 255, 0.08) 100%);
-  --glass-border: rgba(255, 255, 255, 0.22);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.36), inset 1px 0 0 rgba(255, 255, 255, 0.10), inset 0 -1px 0 rgba(0, 0, 0, 0.26);
-  --glass-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.68), 0 2px 10px -2px rgba(0, 0, 0, 0.35);
 }
 
 [data-theme="light"] {
@@ -145,14 +137,6 @@
   --success-soft: rgba(5, 150, 105, 0.10);
   --success-border: rgba(5, 150, 105, 0.30);
   --success-ink: #047857;
-
-  --glass-bg: rgba(255, 255, 255, 0.80);
-  --glass-bg-strong: rgba(255, 255, 255, 0.90);
-  --glass-bg-soft: rgba(255, 255, 255, 0.56);
-  --glass-sheen: linear-gradient(148deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.50) 52%, rgba(241, 245, 249, 0.72) 100%);
-  --glass-border: rgba(17, 17, 17, 0.11);
-  --glass-specular: inset 0 1.5px 0 rgba(255, 255, 255, 0.98), inset 1px 0 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(17, 17, 17, 0.06);
-  --glass-shadow: 0 14px 36px -10px rgba(17, 17, 17, 0.16), 0 2px 10px -2px rgba(17, 17, 17, 0.06);
 
   --coral: #d30005;
   --coral-hover: #b00004;
@@ -6796,183 +6780,93 @@ html[data-theme="dark"] .modal-sticky-bar {
 }
 
 /* =========================================================
-   APPLE LIQUID GLASS × NIKE ATHLETIC EDITORIAL SYSTEM
-   Restrained athletic ambient aura + multi-layer optical glass
-   sheen & specular rims on controls, nav, dock & sticky chrome,
-   while preserving bold Barlow Condensed typography & readable cards.
+   WEBGL2 LIQUID GLASS ENGINE INTEGRATION (bilalgursen/liquid-glass)
+   Clean Light & Dark Nike theme preserved; WebGL2 optical
+   refraction shaders draw on mounted controls & sliding tabs.
    ========================================================= */
-.hero-glow {
-  display: block;
+@layer components {
+  :where([data-glass-host]) {
+    position: relative;
+    isolation: isolate;
+  }
+}
+
+[data-glass-host] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-glass-host][data-glass-ready] {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+[data-glass-host][data-glass-ready]:not(.btn-primary):not(.m-nav-btn)[data-glass-tone="light"] {
+  color: #111111;
+}
+
+[data-glass-host][data-glass-ready]:not(.btn-primary):not(.m-nav-btn)[data-glass-tone="dark"] {
+  color: #ffffff;
+}
+
+[data-glass-host]:focus-visible {
+  outline: 2px solid #3291ff;
+  outline-offset: 2px;
+}
+
+/* Sliding GlassLens segmented control support */
+[data-glass-lens-root] {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-glass-lens-root] .nav-btn,
+[data-glass-lens-root] .subtab,
+[data-glass-lens-root] .seg-btn {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+}
+
+[data-glass-lens-root] .nav-btn.active,
+[data-glass-lens-root] .subtab.active,
+[data-glass-lens-root] .seg-btn.active {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+[data-glass-highlight] {
   position: absolute;
-  inset: -120px -10% auto;
-  height: 520px;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   pointer-events: none;
-  z-index: 0;
-  background:
-    radial-gradient(42% 55% at 72% 38%, rgba(30, 215, 96, 0.13) 0%, rgba(30, 215, 96, 0) 72%),
-    radial-gradient(36% 48% at 18% 18%, rgba(148, 163, 184, 0.11) 0%, rgba(148, 163, 184, 0) 70%);
 }
 
-[data-theme="light"] .hero-glow {
-  background:
-    radial-gradient(44% 58% at 74% 36%, rgba(5, 150, 105, 0.10) 0%, rgba(5, 150, 105, 0) 72%),
-    radial-gradient(38% 50% at 18% 16%, rgba(15, 23, 42, 0.06) 0%, rgba(15, 23, 42, 0) 70%);
+[data-glass-lens-root] .nav-btn.active [data-glass-highlight],
+[data-glass-lens-root] .subtab.active [data-glass-highlight],
+[data-glass-lens-root] .subtab.subtab-events.active [data-glass-highlight] {
+  background: var(--ink);
 }
 
-.topbar {
-  background: var(--glass-bg);
-  backdrop-filter: blur(32px) saturate(210%);
-  -webkit-backdrop-filter: blur(32px) saturate(210%);
-  border-bottom: 1px solid var(--glass-border);
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+[data-glass-lens-root] .seg-btn.active [data-glass-highlight] {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
-html[data-theme="dark"] .topbar {
-  background: var(--glass-bg);
-  border-bottom-color: var(--glass-border);
+[data-glass-moving] [data-glass-highlight] {
+  opacity: 0 !important;
 }
 
-.main-nav,
-.subtabs,
-.segmented-group {
-  background: var(--glass-sheen);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-specular), var(--shadow-sm);
-}
-
-.subtabs,
-.segmented-group {
-  backdrop-filter: blur(24px) saturate(200%);
-  -webkit-backdrop-filter: blur(24px) saturate(200%);
-}
-
-.seg-btn.active {
-  background: var(--glass-bg-strong);
-  box-shadow: var(--glass-specular), var(--shadow-sm);
-}
-
-.icon-btn,
-.auth-chip {
-  background: var(--glass-sheen);
-  border-color: var(--glass-border);
-  box-shadow: var(--glass-specular);
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease;
-}
-
-.live-pill,
-.hero-qchip,
-.pill:not(.active),
-.fchip:not(.active),
-.qcity:not(.active),
-.strip-chevron-btn,
-.date-nav-btn,
-.custom-date-btn {
-  background: var(--glass-sheen);
-  backdrop-filter: blur(20px) saturate(195%);
-  -webkit-backdrop-filter: blur(20px) saturate(195%);
-  border-color: var(--glass-border);
-  box-shadow: var(--glass-specular);
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease;
-}
-
-.date-pill:not(.active) {
-  background: var(--glass-sheen);
-  border-color: var(--glass-border);
-  box-shadow: var(--glass-specular);
-}
-
-.schedule-studio {
-  background: var(--glass-bg);
-  background-image: var(--glass-sheen);
-  backdrop-filter: blur(24px) saturate(190%);
-  -webkit-backdrop-filter: blur(24px) saturate(190%);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-specular), var(--shadow-sm);
-}
-
-.search-bar {
-  background: var(--glass-bg);
-  background-image: var(--glass-sheen);
-  backdrop-filter: blur(26px) saturate(200%);
-  -webkit-backdrop-filter: blur(26px) saturate(200%);
-  border-color: var(--glass-border);
-  box-shadow: var(--glass-specular), var(--glass-shadow);
-}
-
-.search-bar:focus-within {
-  background: var(--glass-bg-strong);
-  border-color: var(--ink);
-  box-shadow: var(--glass-specular), 0 0 0 3px var(--emerald-soft), var(--glass-shadow);
-}
-
-/* Luminous Apple glass capsules over Nike turf & tournament photography */
-.spotlight-card {
-  box-shadow: var(--glass-specular), var(--shadow-lg);
-}
-
-.spotlight-badge,
-.spotlight-switcher,
-.tag:not(.tag-emerald):not(.tag-coral),
-.rating-pill {
-  background: linear-gradient(148deg, rgba(255, 255, 255, 0.20) 0%, rgba(14, 18, 26, 0.56) 55%, rgba(255, 255, 255, 0.10) 100%);
-  backdrop-filter: blur(22px) saturate(210%);
-  -webkit-backdrop-filter: blur(22px) saturate(210%);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), inset 0 -1px 0 rgba(0, 0, 0, 0.22), 0 8px 20px -6px rgba(0, 0, 0, 0.45);
-}
-
-/* Tinted Liquid Glass primary CTA & springy press */
-.btn {
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease, opacity 0.14s ease;
-}
-
-.btn:active:not(:disabled),
-.icon-btn:active,
-.auth-chip:active,
-.hero-qchip:active,
-.pill:active,
-.fchip:active,
-.qcity:active,
-.subtab:active,
-.seg-btn:active,
-.m-nav-btn:active {
-  transform: scale(0.95);
-}
-
-.btn-primary {
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 58%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52), inset 0 -1px 0 rgba(0, 0, 0, 0.14), 0 8px 22px -6px rgba(30, 215, 96, 0.42);
-}
-
-.btn-outline,
-.btn-ghost,
-.btn-ghost-sm {
-  background: var(--glass-sheen);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  box-shadow: var(--glass-specular);
-}
-
-/* Modal lens chrome: frosted backdrop, sticky header/footer & close control */
-.modal-backdrop {
-  background: rgba(7, 10, 16, 0.58);
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-}
-
-html[data-theme="dark"] .modal-backdrop {
-  background: rgba(5, 7, 11, 0.68);
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-}
-
+/* Modal header alignment, image framing & crisp Light/Dark toast */
 .modal-hero > img {
   object-position: center 62%;
 }
 
 .modal-sheet {
   scrollbar-width: thin;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), var(--shadow-lg);
 }
 
 .modal-close {
@@ -6982,124 +6876,20 @@ html[data-theme="dark"] .modal-backdrop {
   z-index: 30;
   margin-left: auto;
   margin-bottom: -34px;
-  background: var(--glass-bg-strong);
-  background-image: var(--glass-sheen);
-  backdrop-filter: blur(22px) saturate(200%);
-  -webkit-backdrop-filter: blur(22px) saturate(200%);
-  border-color: var(--glass-border);
-  box-shadow: var(--glass-specular), var(--shadow-sm);
 }
 
-html[data-theme="dark"] .modal-close {
-  background: rgba(24, 29, 39, 0.72);
-  border-color: rgba(255, 255, 255, 0.24);
-}
-
-.modal-sticky-venue {
-  background: var(--glass-bg-strong);
-  background-image: var(--glass-sheen);
-  backdrop-filter: blur(30px) saturate(210%);
-  -webkit-backdrop-filter: blur(30px) saturate(210%);
-  border-bottom-color: var(--glass-border);
-  box-shadow: var(--glass-specular), 0 12px 28px -12px rgba(0, 0, 0, 0.26);
-}
-
-.modal-sticky-bar,
 html[data-theme="dark"] .modal-sticky-bar {
-  background: linear-gradient(180deg, rgba(16, 20, 28, 0.80) 0%, rgba(10, 13, 19, 0.90) 100%);
-  backdrop-filter: blur(30px) saturate(210%);
-  -webkit-backdrop-filter: blur(30px) saturate(210%);
-  border-top: 1px solid rgba(255, 255, 255, 0.20);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 -12px 30px -12px rgba(0, 0, 0, 0.48);
-}
-
-.toast {
-  background: var(--glass-bg-strong);
-  background-image: var(--glass-sheen);
-  backdrop-filter: blur(26px) saturate(200%);
-  -webkit-backdrop-filter: blur(26px) saturate(200%);
-  border-color: var(--glass-border);
-  color: var(--ink);
-  box-shadow: var(--glass-specular), var(--glass-shadow);
-}
-
-.toast.is-error {
-  background: rgba(254, 226, 226, 0.92);
-  border-color: var(--danger-border);
-  color: #991b1b;
-}
-
-html[data-theme="dark"] .toast {
-  background: rgba(16, 20, 27, 0.82);
-  backdrop-filter: blur(26px) saturate(200%);
-  -webkit-backdrop-filter: blur(26px) saturate(200%);
-  color: #f8fafc;
-}
-
-html[data-theme="dark"] .toast.is-error {
-  background: rgba(43, 18, 22, 0.90);
-  color: #fecaca;
-}
-
-.portal-sidebar {
-  background: var(--glass-bg);
-  background-image: var(--glass-sheen);
-  backdrop-filter: blur(24px) saturate(195%);
-  -webkit-backdrop-filter: blur(24px) saturate(195%);
-  border-color: var(--glass-border);
-  box-shadow: var(--glass-specular), var(--shadow-sm);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .icon-btn:hover,
-  .auth-chip:hover,
-  .hero-qchip:hover,
-  .pill:not(.active):hover,
-  .fchip:not(.active):hover,
-  .qcity:not(.active):hover,
-  .date-pill:not(.active):hover,
-  .custom-date-btn:hover {
-    background: var(--glass-bg-strong);
-    border-color: var(--border-strong);
-  }
+  background: rgba(8, 9, 12, 0.95);
 }
 
 @media (max-width: 900px) {
-  .mobile-nav,
-  html[data-theme="dark"] .mobile-nav {
-    border-radius: 28px;
+  .mobile-nav {
+    border-radius: 26px;
     padding: 6px;
-    background: rgba(255, 255, 255, 0.64);
-    background-image: var(--glass-sheen);
-    backdrop-filter: blur(34px) saturate(225%);
-    -webkit-backdrop-filter: blur(34px) saturate(225%);
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--glass-specular), var(--glass-shadow);
-  }
-
-  html[data-theme="dark"] .mobile-nav {
-    background: rgba(16, 20, 28, 0.54);
   }
 
   .m-nav-btn {
-    border-radius: 22px;
-    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s ease, color 0.16s ease, box-shadow 0.18s ease;
-  }
-
-  .m-nav-btn.active {
-    background: linear-gradient(180deg, rgba(30, 215, 96, 0.22) 0%, rgba(30, 215, 96, 0.11) 100%);
-    color: var(--emerald-ink);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px var(--emerald-border), 0 4px 12px -4px rgba(30, 215, 96, 0.28);
-  }
-}
-
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .topbar,
-  .schedule-studio,
-  .modal-sticky-venue,
-  .portal-sidebar,
-  .mobile-nav {
-    background: var(--surface);
+    border-radius: 20px;
   }
 }
 
