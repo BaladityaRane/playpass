@@ -439,7 +439,98 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         user["can_owner"] = role in ("owner", "admin")
         has_ev = bool(phone and conn.execute("SELECT 1 FROM events WHERE organizer_phone = ?", (phone,)).fetchone())
         user["can_organizer"] = role in ("organizer", "admin") or (role == "owner" and has_ev)
+        user["profile"] = self._parse_profile_json(user.pop("profile_json", "{}"))
         return user
+
+    def _parse_profile_json(self, raw_json) -> dict:
+        defaults = {
+            "primary_sport": "Football",
+            "favorite_sports": ["Football"],
+            "skill_level": "Intermediate",
+            "jersey_number": "",
+            "position": "",
+            "bio": "",
+            "home_area": "22.7244,75.8839",
+            "preferred_time": "evening",
+            "monthly_goal": 4,
+            "avatar_color": "emerald",
+            "tshirt_size": "M",
+            "blood_group": "O+",
+            "emergency_contact": "",
+            "favorite_venue_ids": [],
+            "squad": [],
+        }
+        try:
+            parsed = json.loads(raw_json or "{}")
+            if isinstance(parsed, dict):
+                defaults.update({k: v for k, v in parsed.items() if k in defaults})
+        except Exception:
+            pass
+        return defaults
+
+    def _sanitize_profile_payload(self, data: dict, existing: dict = None) -> dict:
+        base = dict(existing or self._parse_profile_json("{}"))
+        allowed_sports = ("Football", "Cricket", "Pickleball", "Padel", "Running")
+        allowed_skills = ("Casual", "Intermediate", "Competitive")
+        allowed_times = ("All", "morning", "evening", "tonight")
+        allowed_colors = ("emerald", "blue", "coral", "indigo", "graphite")
+        allowed_sizes = ("XS", "S", "M", "L", "XL", "XXL")
+        allowed_blood = ("O+", "A+", "B+", "AB+", "O-", "A-", "B-", "AB-")
+
+        if "primary_sport" in data and data["primary_sport"] in allowed_sports:
+            base["primary_sport"] = data["primary_sport"]
+        if isinstance(data.get("favorite_sports"), list):
+            clean_sp = [s for s in data["favorite_sports"] if s in allowed_sports]
+            base["favorite_sports"] = list(dict.fromkeys(clean_sp))[:5] or [base["primary_sport"]]
+        if "skill_level" in data and data["skill_level"] in allowed_skills:
+            base["skill_level"] = data["skill_level"]
+        if "jersey_number" in data:
+            jn = re.sub(r"\D", "", str(data.get("jersey_number") or ""))[:2]
+            base["jersey_number"] = jn
+        if "position" in data:
+            base["position"] = sanitize_text(data.get("position") or "", max_len=40)
+        if "bio" in data:
+            base["bio"] = sanitize_text(data.get("bio") or "", max_len=140)
+        if "home_area" in data:
+            area_val = sanitize_text(data.get("home_area") or "", max_len=40)
+            if re.fullmatch(r"-?\d+\.\d+,-?\d+\.\d+", area_val) or area_val == "gps":
+                base["home_area"] = area_val
+        if "preferred_time" in data and data["preferred_time"] in allowed_times:
+            base["preferred_time"] = data["preferred_time"]
+        if "monthly_goal" in data:
+            try:
+                base["monthly_goal"] = max(1, min(30, int(data["monthly_goal"])))
+            except (TypeError, ValueError):
+                pass
+        if "avatar_color" in data and data["avatar_color"] in allowed_colors:
+            base["avatar_color"] = data["avatar_color"]
+        if "tshirt_size" in data and data["tshirt_size"] in allowed_sizes:
+            base["tshirt_size"] = data["tshirt_size"]
+        if "blood_group" in data and data["blood_group"] in allowed_blood:
+            base["blood_group"] = data["blood_group"]
+        if "emergency_contact" in data:
+            base["emergency_contact"] = re.sub(r"\D", "", str(data.get("emergency_contact") or ""))[:10]
+        if isinstance(data.get("favorite_venue_ids"), list):
+            fids = []
+            for vid in data["favorite_venue_ids"][:25]:
+                try:
+                    n = int(vid)
+                    if n > 0 and n not in fids:
+                        fids.append(n)
+                except (TypeError, ValueError):
+                    continue
+            base["favorite_venue_ids"] = fids
+        if isinstance(data.get("squad"), list):
+            sq = []
+            for mem in data["squad"][:12]:
+                if not isinstance(mem, dict):
+                    continue
+                mname = sanitize_text(mem.get("name") or "", max_len=60)
+                mphone = re.sub(r"\D", "", str(mem.get("phone") or ""))[-10:]
+                if mname:
+                    sq.append({"name": mname, "phone": mphone})
+            base["squad"] = sq
+        return base
 
     def _require_role(self, conn, allowed_roles: tuple):
         user = self._extract_session_user(conn)
@@ -603,6 +694,13 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 user = self._extract_session_user(conn)
                 self._send_json(HTTPStatus.OK, {"user": user, "authenticated": bool(user)})
                 return
+            if path == "/api/profile":
+                user = self._extract_session_user(conn)
+                if not user:
+                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "Sign in to load your cloud player profile.")
+                    return
+                self._send_json(HTTPStatus.OK, {"user": user, "profile": user["profile"]})
+                return
             if path == "/api/venues":
                 self._get_venues(conn, query)
                 return
@@ -666,6 +764,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     {"logged_out": True},
                     extra_headers=[("Set-Cookie", f"pp_session=; HttpOnly; SameSite=Lax{sec_flag}; Path=/; Max-Age=0")],
                 )
+                return
+            if path == "/api/profile":
+                self._update_user_profile(conn, data)
                 return
             if path == "/api/payments/create-order":
                 self._payments_create_order(conn, data)
@@ -790,6 +891,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
     # ---------- AUTH & SESSIONS ----------
     def _issue_session_response(self, user_row) -> None:
         user_dict = dict(user_row)
+        user_dict["profile"] = self._parse_profile_json(user_dict.pop("profile_json", "{}"))
         token = create_session_token(user_dict)
         sec_flag = "; Secure" if self._is_https_request() else ""
         cookie = f"pp_session={token}; HttpOnly; SameSite=Lax{sec_flag}; Path=/; Max-Age={86400 * 14}"
@@ -798,6 +900,30 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             {"user": user_dict, "session_token": token},
             extra_headers=[("Set-Cookie", cookie)],
         )
+
+    def _update_user_profile(self, conn, data: dict) -> None:
+        user = self._extract_session_user(conn)
+        if not user:
+            self._send_error_json(HTTPStatus.UNAUTHORIZED, "Sign in to save your player profile.")
+            return
+        if not check_rate_limit("profile_update", f"{self._client_ip()}:{user['id']}", 40, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many profile updates. Please wait a minute.")
+            return
+        new_name = sanitize_text(data.get("display_name") or data.get("name") or "", max_len=80)
+        clean_profile = self._sanitize_profile_payload(data, existing=user.get("profile"))
+        if new_name:
+            conn.execute(
+                "UPDATE users SET name = ?, profile_json = ? WHERE id = ?",
+                (new_name, json.dumps(clean_profile), user["id"]),
+            )
+        else:
+            conn.execute(
+                "UPDATE users SET profile_json = ? WHERE id = ?",
+                (json.dumps(clean_profile), user["id"]),
+            )
+        conn.commit()
+        updated = self._extract_session_user(conn)
+        self._send_json(HTTPStatus.OK, {"user": updated, "profile": clean_profile})
 
     def _auth_send_otp(self, conn, data: dict) -> None:
         ip = self._client_ip()

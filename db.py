@@ -71,6 +71,8 @@ def init_db() -> None:
                 phone TEXT UNIQUE NOT NULL,
                 name TEXT NOT NULL,
                 auth_provider TEXT NOT NULL DEFAULT 'phone_otp',
+                role TEXT NOT NULL DEFAULT 'player',
+                profile_json TEXT NOT NULL DEFAULT '{}',
                 created_at TEXT NOT NULL
             );
 
@@ -274,6 +276,8 @@ def init_db() -> None:
         u_cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "role" not in u_cols:
             conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'player'")
+        if "profile_json" not in u_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN profile_json TEXT NOT NULL DEFAULT '{}'")
         otp_cols = {row["name"] for row in conn.execute("PRAGMA table_info(otp_codes)").fetchall()}
         if "attempts" not in otp_cols:
             conn.execute("ALTER TABLE otp_codes ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")

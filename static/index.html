@@ -45,7 +45,7 @@
         <button class="nav-btn" id="nav-list-venue-btn" type="button" onclick="openListTurfModal()">
           <span data-i18n="nav_list_venue">List Your Venue</span>
         </button>
-        <button class="nav-btn" id="nav-profile-btn" type="button" onclick="openProfileSheet()">
+        <button class="nav-btn" id="nav-profile-btn" type="button" data-view="profile">
           <span data-i18n="nav_profile">Profile</span>
         </button>
       </nav>
@@ -323,6 +323,11 @@
           <button type="button" class="btn btn-primary" onclick="switchView('discover')">Explore Turfs &amp; Events</button>
         </div>
       </div>
+    </section>
+
+    <!-- DEDICATED ATHLETE PROFILE HUB (/profile) -->
+    <section id="view-profile" class="view">
+      <div class="container section-pad" id="profile-hub-root"></div>
     </section>
 
     <!-- DEDICATED VENUE OWNER DASHBOARD (/owner) -->
@@ -1002,7 +1007,7 @@
       <svg class="m-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
       <span data-i18n="mob_events">Events</span>
     </button>
-    <button class="m-nav-btn" id="m-nav-profile" type="button">
+    <button class="m-nav-btn" id="m-nav-profile" type="button" data-view="profile">
       <svg class="m-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
       <span data-i18n="mob_profile">Profile</span>
     </button>

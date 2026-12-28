@@ -525,6 +525,117 @@ const I18N = {
   },
 };
 
+const AREA_COORDS_LABELS = {
+  "22.7244,75.8839": "Palasia / Saket",
+  "22.7533,75.8937": "Vijay Nagar",
+  "22.7705,75.9150": "Nipania / MR-10",
+  "22.7178,75.9082": "Scheme No. 140",
+  "22.6926,75.8676": "Bhawarkua / Palda",
+  "22.6718,75.8442": "Rajendra Nagar / Rau",
+  "22.7185,75.8551": "Rajwada",
+};
+
+const PROFILE_STORAGE_KEY = "playpass_profile_v1";
+
+function defaultPlayerProfile() {
+  return {
+    primary_sport: "Football",
+    favorite_sports: ["Football"],
+    skill_level: "Intermediate",
+    jersey_number: "",
+    position: "",
+    bio: "",
+    home_area: "22.7244,75.8839",
+    preferred_time: "evening",
+    monthly_goal: 4,
+    avatar_color: "emerald",
+    tshirt_size: "M",
+    blood_group: "O+",
+    emergency_contact: "",
+    favorite_venue_ids: [],
+    squad: [],
+    editing: false,
+  };
+}
+
+function getPlayerProfile() {
+  const base = defaultPlayerProfile();
+  try {
+    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") Object.assign(base, parsed);
+    }
+  } catch (e) {}
+  if (state.user && state.user.profile && typeof state.user.profile === "object") {
+    Object.assign(base, state.user.profile);
+  }
+  base.favorite_venue_ids = Array.isArray(base.favorite_venue_ids) ? base.favorite_venue_ids : [];
+  base.squad = Array.isArray(base.squad) ? base.squad : [];
+  base.favorite_sports = Array.isArray(base.favorite_sports) && base.favorite_sports.length ? base.favorite_sports : [base.primary_sport || "Football"];
+  return base;
+}
+
+function writeLocalProfile(prof) {
+  try {
+    const toStore = { ...prof };
+    delete toStore.editing;
+    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(toStore));
+  } catch (e) {}
+}
+
+async function savePlayerProfile(partial = {}, { toastMsg = "", rerender = true } = {}) {
+  const cur = getPlayerProfile();
+  const next = { ...cur, ...partial };
+  writeLocalProfile(next);
+  if (state.user) {
+    state.user.profile = { ...next };
+    if (partial.display_name) state.user.name = partial.display_name;
+    try {
+      const res = await api("/api/profile", { method: "POST", body: JSON.stringify(next) });
+      if (res.user) {
+        state.user = res.user;
+        localStorage.setItem("playpass_user", JSON.stringify(res.user));
+        renderAuthChip();
+      }
+    } catch (err) {
+      showToast(err.message);
+      return next;
+    }
+  }
+  if (partial.home_area) applySavedAreaPreference(partial.home_area);
+  if (rerender && state.view === "profile") renderProfileHub();
+  if (toastMsg) showToast(toastMsg);
+  return next;
+}
+
+function applySavedAreaPreference(homeArea) {
+  const areaSel = document.getElementById("user-area-select");
+  if (!areaSel || !homeArea || homeArea === "gps") return;
+  const parts = String(homeArea).split(",");
+  if (parts.length === 2 && !Number.isNaN(parseFloat(parts[0])) && !Number.isNaN(parseFloat(parts[1]))) {
+    areaSel.value = homeArea;
+    state.userCoords = { lat: parseFloat(parts[0]), lng: parseFloat(parts[1]) };
+  }
+}
+
+window.toggleFavoriteVenue = async (venueId) => {
+  const vid = Number(venueId);
+  if (!vid) return;
+  const prof = getPlayerProfile();
+  const exists = prof.favorite_venue_ids.includes(vid);
+  const nextIds = exists ? prof.favorite_venue_ids.filter((x) => x !== vid) : [vid, ...prof.favorite_venue_ids].slice(0, 25);
+  await savePlayerProfile({ favorite_venue_ids: nextIds }, {
+    toastMsg: exists ? "Removed from saved turfs." : "Saved to My Turfs in Profile!",
+    rerender: false,
+  });
+  renderDiscover();
+  if (state.bookingModal && state.bookingModal.venue?.id === vid) {
+    await refreshVenueModalSlots(true);
+  }
+  if (state.view === "profile") renderProfileHub();
+};
+
 function getOrCreateSessionId() {
   let sid = localStorage.getItem("playpass_sid");
   if (!sid) {
@@ -1541,6 +1652,7 @@ async function loadAllData() {
     renderHeroSpotlight();
     renderDiscover();
     if (state.view === "passes") renderPasses();
+    if (state.view === "profile") renderProfileHub();
     if (state.view === "owner" && canAccessOwner()) loadOwnerOverview();
     if (state.view === "organizer" && canAccessOrganizer()) loadOrganizerOverview();
     if (state.view === "admin" && canAccessAdmin()) loadAdminOverview();
@@ -1751,6 +1863,7 @@ function resolveRoutePath(pathname = window.location.pathname) {
   if (p === "/organizer" || p === "/organiser") return { view: "organizer" };
   if (p === "/admin") return { view: "admin" };
   if (p === "/bookings" || p === "/passes") return { view: "passes" };
+  if (p === "/profile") return { view: "profile" };
   if (p === "/events") return { view: "discover", tab: "events" };
   return { view: "discover", tab: "venues" };
 }
@@ -1761,6 +1874,7 @@ function syncUrlForView(viewName, push = true) {
   else if (viewName === "organizer") target = "/organizer";
   else if (viewName === "admin") target = "/admin";
   else if (viewName === "passes") target = "/bookings";
+  else if (viewName === "profile") target = "/profile";
   else if (viewName === "discover" && state.tab === "events") target = "/events";
 
   const curPath = window.location.pathname.replace(/\/+$/, "") || "/";
@@ -1791,6 +1905,7 @@ function switchView(viewName, options = {}) {
   });
 
   if (viewName === "passes") renderPasses();
+  if (viewName === "profile") renderProfileHub();
   if (viewName === "owner" && canAccessOwner()) loadOwnerOverview();
   if (viewName === "organizer" && canAccessOrganizer()) loadOrganizerOverview();
   if (viewName === "admin" && canAccessAdmin()) loadAdminOverview();
@@ -2406,6 +2521,7 @@ function renderVenueCard(v) {
     ? `${t("next_slot_prefix")} ${esc(v.next_available_slot)}`
     : t("check_tomorrow");
   const revCount = Number(v.reviews_count || 0);
+  const isFav = getPlayerProfile().favorite_venue_ids.includes(Number(v.id));
 
   return `
     <article class="card card-turf" tabindex="0" role="button" aria-label="${esc(v.name)}, ${esc(v.sport)} in ${esc(v.area)}" onclick="openVenueModal(${v.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openVenueModal(${v.id});}">
@@ -2417,7 +2533,10 @@ function renderVenueCard(v) {
               <span class="tag">${esc(v.sport)}</span>
               <span class="tag ${availTagClass}">${availIcon} ${esc(availText)}</span>
             </div>
-            <span class="rating-pill" aria-label="Rated ${esc(v.rating)} out of 5 from ${revCount} reviews">★ ${esc(v.rating)} (${revCount})</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="rating-pill" aria-label="Rated ${esc(v.rating)} out of 5 from ${revCount} reviews">★ ${esc(v.rating)} (${revCount})</span>
+              <button type="button" class="card-fav-btn ${isFav ? "is-fav" : ""}" aria-label="${isFav ? "Remove from favorites" : "Save venue to favorites"}" onclick="event.stopPropagation();toggleFavoriteVenue(${v.id})">${isFav ? "♥" : "♡"}</button>
+            </div>
           </div>
           <div class="card-media-bottom">
             <h3 class="card-title">${esc(v.name)}</h3>
@@ -3665,12 +3784,14 @@ async function refreshVenueModalSlots(skipFetch = false) {
     ? formatSlotRangeJS(m.selectedSlot.slot_time, m.durationMins)
     : t("choose_time_cta");
 
+  const isModalFav = getPlayerProfile().favorite_venue_ids.includes(Number(v.id));
   showModal(`
     <div class="modal-sticky-venue">
       <img src="${esc(v.image_url)}" alt="${esc(v.name)} — ${esc(v.sport)} venue in ${esc(v.area)}" />
       <div class="modal-sticky-venue-meta">
         <div class="msv-top">
           <strong>${esc(v.name)}</strong>
+          <button type="button" class="card-fav-btn ${isModalFav ? "is-fav" : ""}" style="width:26px;height:26px;font-size:12px" aria-label="${isModalFav ? "Remove from favorites" : "Save venue to favorites"}" onclick="event.stopPropagation();toggleFavoriteVenue(${v.id})">${isModalFav ? "♥" : "♡"}</button>
           <span class="rating-pill" style="padding:2px 8px;font-size:0.71rem">★ ${esc(v.rating)} (${esc(v.reviews_count)})</span>
           <span class="verified-badge-wrap verified-badge-modal">
             <button type="button" class="verified-pill-btn" aria-expanded="false" aria-describedby="modal-verified-tip" onclick="toggleVerifiedTooltip(this, event)">
@@ -4129,6 +4250,14 @@ window.openSplitModal = async (bookingId) => {
 
   const waSplitMsg = `💸 Turf Split for ${b.venue_name} (${formatHumanDate(b.booking_date)} ${b.slot_time})\nTotal Slot: ₹${b.slot_amount}\nPer Player (${b.players_count || 10}): ₹${defaultShare}\nPlease pay your share & I'll mark you Paid in PlayPass (${b.booking_code})!`;
 
+  const profSquad = getPlayerProfile().squad || [];
+  const quickSquadHtml = profSquad.length
+    ? `<div style="margin-bottom:10px">
+         <div class="muted sm" style="margin-bottom:6px">Tap teammate from Saved Squad to add ₹${defaultShare}:</div>
+         <div class="code-chip">${profSquad.map((sq, idx) => `<button type="button" class="code-chip" onclick="quickAddSquadSplit(${bookingId}, ${idx})">+ ${esc(sq.name)}</button>`).join("")}</div>
+       </div>`
+    : "";
+
   showModal(`
     <div class="modal-content" style="padding-top:26px">
       <div class="section-kicker">SQUAD SPLIT &amp; TRACKER</div>
@@ -4139,6 +4268,7 @@ window.openSplitModal = async (bookingId) => {
 
       <div class="split-box" style="margin-bottom:12px">
         <strong>+ Add Squad Player</strong>
+        ${quickSquadHtml}
         <div class="form-row">
           <label>Name <input type="text" id="split-name" placeholder="Rohan" /></label>
           <label>Phone (optional) <input type="tel" id="split-phone" placeholder="98260XXXXX" /></label>
@@ -4152,6 +4282,22 @@ window.openSplitModal = async (bookingId) => {
       <a class="btn btn-dark" href="https://wa.me/?text=${encodeURIComponent(waSplitMsg)}" target="_blank" rel="noopener">💬 Send Payment Request on WhatsApp</a>
     </div>
   `);
+};
+
+window.quickAddSquadSplit = async (bookingId, idx) => {
+  const b = state.bookings.find((x) => x.id === bookingId);
+  const mem = (getPlayerProfile().squad || [])[idx];
+  if (!b || !mem) return;
+  const share_amount = Math.round(b.slot_amount / Math.max(1, b.players_count || 10));
+  try {
+    await api(`/api/bookings/${bookingId}/splits`, {
+      method: "POST",
+      body: JSON.stringify({ action: "add", player_name: mem.name, phone: mem.phone || "", share_amount }),
+    });
+    await window.openSplitModal(bookingId);
+  } catch (err) {
+    showToast(err.message);
+  }
 };
 
 window.addSplitPlayer = async (bookingId) => {
@@ -4360,127 +4506,436 @@ window.openPolicyModal = (kind = "refund") => {
   `);
 };
 
-window.openProfileSheet = () => {
+let _profileEditing = false;
+
+function computeAthleteStats() {
+  const bookings = getVisibleMyBookings();
+  const active = bookings.filter((b) => b.status !== "cancelled");
+  const thisMonthPrefix = todayIso(0).slice(0, 7);
+  const thisMonthCount = active.filter((b) => String(b.booking_date || "").startsWith(thisMonthPrefix)).length;
+  const totalMinutes = active.reduce((sum, b) => sum + Number(b.duration_mins || 60), 0);
+  const sportCounts = {};
+  const distinctSports = new Set();
+  let hasEarlyBird = false;
+  let hasNightOwl = false;
+  let hasSquad = false;
+  let hasMarathon = false;
+  let hasReview = false;
+
+  active.forEach((b) => {
+    const v = state.venues.find((x) => x.id === b.venue_id);
+    const sp = b.kind === "event" ? "Events / Runs" : (v?.sport || "Football");
+    sportCounts[sp] = (sportCounts[sp] || 0) + 1;
+    distinctSports.add(sp);
+    const startMin = parseHmToMin(String(b.slot_time || "00:00").split("-")[0]);
+    if (b.kind === "venue" && startMin >= 360 && startMin < 600) hasEarlyBird = true;
+    if (b.kind === "venue" && startMin >= 1140) hasNightOwl = true;
+    if (Number(b.players_count || 0) >= 8) hasSquad = true;
+    if (b.kind === "event") hasMarathon = true;
+    if (b.user_rating) hasReview = true;
+  });
+
+  const badges = [
+    { id: "early", ico: "🌅", name: "Early Bird", hint: "Play a 6–10 AM session", earned: hasEarlyBird },
+    { id: "night", ico: "🌙", name: "Floodlight Regular", hint: "Book a 7 PM+ night slot", earned: hasNightOwl },
+    { id: "squad", ico: "🤝", name: "Squad Captain", hint: "8+ player team booking", earned: hasSquad },
+    { id: "run", ico: "🏃", name: "Event Finisher", hint: "Join a marathon or cup", earned: hasMarathon },
+    { id: "all", ico: "⚡", name: "All-Rounder", hint: "Play 2+ different sports", earned: distinctSports.size >= 2 },
+    { id: "review", ico: "★", name: "Verified Critic", hint: "Rate a venue after play", earned: hasReview },
+  ];
+
+  return {
+    totalBookings: active.length,
+    upcomingCount: active.filter((b) => b.status === "confirmed" || b.status === "pending_owner").length,
+    thisMonthCount,
+    totalHours: Math.round((totalMinutes / 60) * 10) / 10,
+    sportCounts,
+    badges,
+  };
+}
+
+function renderProfileHub() {
+  const root = document.getElementById("profile-hub-root");
+  if (!root) return;
+  const prof = getPlayerProfile();
+  const stats = computeAthleteStats();
   const isDark = document.documentElement.getAttribute("data-theme") === "dark";
   const hasPortal = canAccessOwner() || canAccessOrganizer() || canAccessAdmin();
   const displayName = state.user ? state.user.name : t("guest_player");
   const initials = String(displayName || "P").trim().slice(0, 1).toUpperCase();
   const roleLabel = state.user ? (state.user.role || "player").toUpperCase() : "GUEST";
-  const myBookings = getVisibleMyBookings();
-  const upcomingCount = myBookings.filter((b) => b.status === "confirmed" || b.status === "pending_owner").length;
+  const homeAreaName = AREA_COORDS_LABELS[prof.home_area] || "Indore";
+  const sportEmoji = SPORT_ICONS[prof.primary_sport] || "⚡";
+  const goalTarget = Math.max(1, Number(prof.monthly_goal || 4));
+  const goalPct = Math.min(100, Math.round((stats.thisMonthCount / goalTarget) * 100));
   const unreadNotifs = (state.notifications || []).filter((n) => !n.is_read).length || (state.notifications || []).length;
+
+  const mixEntries = Object.entries(stats.sportCounts);
+  const mixColors = ["#16a34a", "#007aff", "#ea580c", "#8b5cf6", "#0d9488"];
+  const mixTotal = mixEntries.reduce((s, [, c]) => s + c, 0) || 1;
+  const mixBarHtml = mixEntries.length
+    ? `<div class="sport-mix-bar">${mixEntries.map(([, cnt], idx) => `<div class="sport-mix-seg" style="width:${Math.round((cnt / mixTotal) * 100)}%;background:${mixColors[idx % mixColors.length]}"></div>`).join("")}</div>
+       <div class="muted sm">${mixEntries.map(([sp, cnt]) => `${esc(sp)}: ${cnt}`).join(" · ")}</div>`
+    : `<div class="muted sm" style="margin-top:6px">Book your first turf or run to unlock your live sports breakdown.</div>`;
+
+  const favVenues = prof.favorite_venue_ids
+    .map((vid) => state.venues.find((v) => v.id === vid))
+    .filter(Boolean);
+
+  const favVenuesHtml = favVenues.length
+    ? favVenues
+        .map(
+          (v) => `
+          <div class="fav-turf-row">
+            <img src="${esc(v.image_url)}" alt="${esc(v.name)}" />
+            <div class="fav-turf-meta">
+              <strong>${esc(v.name)}</strong>
+              <span>${esc(v.sport)} · ${esc(v.area)} · ★ ${esc(v.rating)} · ${Number(v.available_slots_count || 0)} open</span>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openVenueModal(${v.id})">Book</button>
+            <button type="button" class="btn btn-outline btn-sm" aria-label="Remove ${esc(v.name)} from favorites" onclick="toggleFavoriteVenue(${v.id})">✕</button>
+          </div>`
+        )
+        .join("")
+    : `<div class="muted sm">Tap the <strong>♡</strong> heart on any turf or court in Explore to pin your home venues here for 1-tap rebooking.</div>`;
+
+  const squadHtml = prof.squad.length
+    ? `<div class="code-chip">${prof.squad
+        .map(
+          (mem, idx) => `
+          <span class="mini-chip" style="gap:6px;padding:6px 10px">
+            <strong>${esc(mem.name)}</strong>${mem.phone ? ` · ${esc(mem.phone)}` : ""}
+            <button type="button" style="border:0;background:none;color:var(--red-text);font-weight:700;cursor:pointer;padding:0 2px" aria-label="Remove ${esc(mem.name)}" onclick="removeSquadMember(${idx})">×</button>
+          </span>`
+        )
+        .join("")}</div>`
+    : `<div class="muted sm">Save regular teammates so Cost Splitting &amp; Squad rosters fill in 1 tap.</div>`;
+
+  const editFormHtml = _profileEditing
+    ? `
+      <form id="profile-custom-form" class="profile-panel-card" onsubmit="submitProfileCustomization(event)">
+        <div class="profile-panel-head">
+          <h3>Customize Athlete Pass &amp; Autofill</h3>
+          <button type="button" class="btn btn-outline btn-sm" onclick="toggleProfileEdit(false)">Cancel</button>
+        </div>
+        <div class="stack-form">
+          <div class="form-row">
+            <label>Display Name <input type="text" id="prof-edit-name" value="${esc(state.user?.name || "")}" placeholder="Your athlete name" maxlength="80" /></label>
+            <label>Jersey # (0–99) <input type="text" id="prof-edit-jersey" value="${esc(prof.jersey_number || "")}" placeholder="10" maxlength="2" /></label>
+          </div>
+          <div class="form-row">
+            <label>Primary Sport
+              <select id="prof-edit-sport">
+                ${["Football", "Cricket", "Pickleball", "Padel", "Running"].map((s) => `<option value="${s}" ${prof.primary_sport === s ? "selected" : ""}>${SPORT_ICONS[s] || ""} ${s}</option>`).join("")}
+              </select>
+            </label>
+            <label>Skill Level
+              <select id="prof-edit-skill">
+                ${["Casual", "Intermediate", "Competitive"].map((sk) => `<option value="${sk}" ${prof.skill_level === sk ? "selected" : ""}>${sk}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+          <div class="form-row">
+            <label>Position / Style <input type="text" id="prof-edit-pos" value="${esc(prof.position || "")}" placeholder="Striker, All-Rounder, 10K Pacer..." maxlength="40" /></label>
+            <label>Home Indore Area
+              <select id="prof-edit-area">
+                ${Object.entries(AREA_COORDS_LABELS).map(([coord, lbl]) => `<option value="${coord}" ${prof.home_area === coord ? "selected" : ""}>${esc(lbl)}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+          <label>Short Athlete Bio <input type="text" id="prof-edit-bio" value="${esc(prof.bio || "")}" placeholder="Always up for 8 PM floodlight 6v6..." maxlength="140" /></label>
+          <div class="form-row">
+            <label>T-Shirt Size (Events)
+              <select id="prof-edit-tshirt">
+                ${["XS", "S", "M", "L", "XL", "XXL"].map((sz) => `<option value="${sz}" ${prof.tshirt_size === sz ? "selected" : ""}>${sz}</option>`).join("")}
+              </select>
+            </label>
+            <label>Blood Group
+              <select id="prof-edit-blood">
+                ${["O+", "A+", "B+", "AB+", "O-", "A-", "B-", "AB-"].map((bg) => `<option value="${bg}" ${prof.blood_group === bg ? "selected" : ""}>${bg}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+          <label>Emergency Contact (Auto-fill for Marathons) <input type="tel" id="prof-edit-emerg" value="${esc(prof.emergency_contact || "")}" placeholder="10-digit family mobile" maxlength="10" /></label>
+          <div>
+            <span class="cluster-label">Pass Card Theme</span>
+            <div class="color-swatches-row" style="margin-top:6px">
+              ${[
+                ["emerald", "#047857"],
+                ["blue", "#0369a1"],
+                ["coral", "#b91c1c"],
+                ["indigo", "#4338ca"],
+                ["graphite", "#374151"],
+              ]
+                .map(([key, hex]) => `<button type="button" class="swatch-btn ${prof.avatar_color === key ? "active" : ""}" style="background:${hex}" aria-label="Card color ${key}" onclick="selectProfileColor('${key}')"></button>`)
+                .join("")}
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Save Athlete Profile</button>
+        </div>
+      </form>`
+    : "";
 
   const partnerRows = hasPortal
     ? `
       <div class="section-label">${esc(t("partner_portals"))}</div>
       <div class="apple-list-group">
-        ${canAccessOwner() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('owner')"><span class="apple-row-lead"><span class="apple-row-ico ico-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg></span><span><span class="apple-row-title">${esc(t("owner_dash_btn"))}</span><span class="apple-row-sub">Slots, walk-ins, QR desk &amp; payouts</span></span></span><span class="row-val">›</span></button>` : ""}
-        ${canAccessOrganizer() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('organizer')"><span class="apple-row-lead"><span class="apple-row-ico ico-coral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span><span><span class="apple-row-title">${esc(t("nav_organizer"))}</span><span class="apple-row-sub">Registrations, Bib scan &amp; fixtures</span></span></span><span class="row-val">›</span></button>` : ""}
-        ${canAccessAdmin() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('admin')"><span class="apple-row-lead"><span class="apple-row-ico ico-indigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span><span><span class="apple-row-title">${esc(t("admin_console_btn"))}</span><span class="apple-row-sub">Approvals, settlements &amp; PIN rotation</span></span></span><span class="row-val">›</span></button>` : ""}
+        ${canAccessOwner() ? `<button type="button" class="apple-list-row" onclick="switchView('owner')"><span class="apple-row-lead"><span class="apple-row-ico ico-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg></span><span><span class="apple-row-title">${esc(t("owner_dash_btn"))}</span><span class="apple-row-sub">Slots, walk-ins, QR desk &amp; payouts</span></span></span><span class="row-val">›</span></button>` : ""}
+        ${canAccessOrganizer() ? `<button type="button" class="apple-list-row" onclick="switchView('organizer')"><span class="apple-row-lead"><span class="apple-row-ico ico-coral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span><span><span class="apple-row-title">${esc(t("nav_organizer"))}</span><span class="apple-row-sub">Registrations, Bib scan &amp; fixtures</span></span></span><span class="row-val">›</span></button>` : ""}
+        ${canAccessAdmin() ? `<button type="button" class="apple-list-row" onclick="switchView('admin')"><span class="apple-row-lead"><span class="apple-row-ico ico-indigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span><span><span class="apple-row-title">${esc(t("admin_console_btn"))}</span><span class="apple-row-sub">Approvals, settlements &amp; PIN rotation</span></span></span><span class="row-val">›</span></button>` : ""}
       </div>`
     : `
       <div class="section-label">${esc(t("for_owners_orgs"))}</div>
       <div class="apple-list-group">
-        <button type="button" class="apple-list-row" onclick="closeModal(); openListTurfModal()">
+        <button type="button" class="apple-list-row" onclick="openListTurfModal()">
           <span class="apple-row-lead"><span class="apple-row-ico ico-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="12" y1="5" x2="12" y2="19"/></svg></span><span><span class="apple-row-title">${esc(t("footer_list_turf"))}</span><span class="apple-row-sub">Onboard your turf or court on PlayPass</span></span></span>
           <span class="row-val">›</span>
         </button>
-        <button type="button" class="apple-list-row" onclick="closeModal(); openHostEventModal()">
+        <button type="button" class="apple-list-row" onclick="openHostEventModal()">
           <span class="apple-row-lead"><span class="apple-row-ico ico-coral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span><span><span class="apple-row-title">${esc(t("footer_host_event"))}</span><span class="apple-row-sub">Publish marathons, runs &amp; knockout cups</span></span></span>
           <span class="row-val">›</span>
         </button>
-        <button type="button" class="apple-list-row" onclick="closeModal(); openPartnerLoginModal('owner')">
+        <button type="button" class="apple-list-row" onclick="openPartnerLoginModal('owner')">
           <span class="apple-row-lead"><span class="apple-row-ico ico-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span><span><span class="apple-row-title">${esc(t("footer_owner_login"))}</span><span class="apple-row-sub">Manage daily board &amp; check-ins</span></span></span>
           <span class="row-val">›</span>
         </button>
-        <button type="button" class="apple-list-row" onclick="closeModal(); openPartnerLoginModal('organizer')">
+        <button type="button" class="apple-list-row" onclick="openPartnerLoginModal('organizer')">
           <span class="apple-row-lead"><span class="apple-row-ico ico-purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg></span><span><span class="apple-row-title">${esc(t("footer_org_login"))}</span><span class="apple-row-sub">Participant gate &amp; live fixtures</span></span></span>
           <span class="row-val">›</span>
         </button>
       </div>`;
 
-  showModal(`
-    <div class="modal-content" style="padding-top:24px">
-      <div class="profile-hero-card">
-        <div class="profile-sheet-head">
-          <div class="profile-avatar-badge" aria-hidden="true">${esc(initials)}</div>
-          <div style="min-width:0">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:2px">
-              <h2 style="margin:0;font-size:1.3rem">${esc(displayName)}</h2>
-              <span class="profile-role-pill">${esc(roleLabel)}</span>
-            </div>
-            <div class="muted sm">${state.user ? `+91 ${esc(state.user.phone)} · ${esc(state.city || "Indore")}` : esc(t("guest_sub"))}</div>
-          </div>
-        </div>
-        <button type="button" class="btn ${state.user ? "btn-outline" : "btn-primary"} btn-sm" onclick="closeModal(); openAuthModal()">${esc(state.user ? t("sign_out_switch") : t("sign_in"))}</button>
+  root.innerHTML = `
+    <div class="section-header">
+      <div>
+        <div class="section-kicker">PLAYPASS ATHLETE HUB</div>
+        <h2>${state.user ? esc(displayName) : "Your Athlete Pass"}</h2>
+        <p class="muted">Personalize your sports identity, saved turfs, squad mates, and instant checkout defaults.</p>
       </div>
-
-      <div class="profile-stats-strip">
-        <button type="button" class="profile-stat-tile" onclick="closeModal(); switchView('passes')">
-          <span>${esc(t("nav_bookings"))}</span>
-          <strong>${myBookings.length}</strong>
-        </button>
-        <button type="button" class="profile-stat-tile" onclick="closeModal(); switchView('passes')">
-          <span>Active Passes</span>
-          <strong style="color:var(--accent-text)">${upcomingCount}</strong>
-        </button>
-        <button type="button" class="profile-stat-tile" onclick="closeModal(); openNotificationsModal()">
-          <span>Alerts</span>
-          <strong style="color:var(--blue-text)">${unreadNotifs}</strong>
-        </button>
-      </div>
-
-      <div class="section-label">Account &amp; Preferences</div>
-      <div class="apple-list-group">
-        <button type="button" class="apple-list-row" onclick="closeModal(); switchView('passes')">
-          <span class="apple-row-lead">
-            <span class="apple-row-ico ico-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
-            <span><span class="apple-row-title">${esc(t("nav_bookings"))}</span><span class="apple-row-sub">QR passes, splits &amp; receipts</span></span>
-          </span>
-          <span class="row-val"><span class="apple-count-badge">${myBookings.length}</span> ›</span>
-        </button>
-
-        <button type="button" class="apple-list-row" onclick="closeModal(); openNotificationsModal()">
-          <span class="apple-row-lead">
-            <span class="apple-row-ico ico-coral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
-            <span><span class="apple-row-title">Notifications &amp; Reminders</span><span class="apple-row-sub">Booking confirmations &amp; alerts</span></span>
-          </span>
-          <span class="row-val"><span class="apple-count-badge">${unreadNotifs}</span> ›</span>
-        </button>
-
-        <div class="apple-list-row" style="cursor:default">
-          <span class="apple-row-lead">
-            <span class="apple-row-ico ico-indigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.5 13A8.5 8.5 0 1 1 11 3.5 6.8 6.8 0 0 0 20.5 13z"/></svg></span>
-            <span><span class="apple-row-title">${esc(t("theme_word"))}</span><span class="apple-row-sub">${isDark ? esc(t("theme_dark")) : esc(t("theme_light"))} appearance</span></span>
-          </span>
-          <button type="button" class="apple-switch" role="switch" aria-checked="${isDark ? "true" : "false"}" aria-label="Toggle Dark Appearance" onclick="document.getElementById('btn-theme').click(); openProfileSheet();"></button>
-        </div>
-
-        <div class="apple-list-row" style="cursor:default">
-          <span class="apple-row-lead">
-            <span class="apple-row-ico ico-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
-            <span><span class="apple-row-title">${esc(t("language_word"))}</span><span class="apple-row-sub">English / हिंदी</span></span>
-          </span>
-          <div class="apple-seg-inline" role="group" aria-label="Language toggle">
-            <button type="button" class="${state.lang !== "hi" ? "active" : ""}" onclick="if(state.lang!=='en'){applyLang('en');openProfileSheet();}">EN</button>
-            <button type="button" class="${state.lang === "hi" ? "active" : ""}" onclick="if(state.lang!=='hi'){applyLang('hi');openProfileSheet();}">हिंदी</button>
-          </div>
-        </div>
-      </div>
-
-      ${partnerRows}
-
-      <div class="apple-list-group" style="margin-bottom:0">
-        <button type="button" class="apple-list-row" onclick="closeModal(); openPolicyModal('contact')">
-          <span class="apple-row-lead">
-            <span class="apple-row-ico ico-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
-            <span><span class="apple-row-title">Help, Refunds &amp; Support</span><span class="apple-row-sub">100% refund policy &amp; WhatsApp helpline</span></span>
-          </span>
-          <span class="row-val">›</span>
-        </button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-outline" onclick="applyProfileFiltersToExplore()">Explore For Me →</button>
+        <button type="button" class="btn ${state.user ? "btn-outline" : "btn-primary"}" onclick="openAuthModal()">${esc(state.user ? t("sign_out_switch") : t("sign_in"))}</button>
       </div>
     </div>
-  `);
+
+    <div class="profile-hub-grid">
+      <div class="profile-hub-col">
+        <div class="athlete-pass-card" data-accent="${esc(prof.avatar_color || "emerald")}">
+          <div class="athlete-pass-top">
+            <span class="athlete-jersey-chip">${sportEmoji} ${esc(prof.primary_sport)} · ${esc(prof.skill_level)}</span>
+            <span class="athlete-jersey-chip">${prof.jersey_number ? `#${esc(prof.jersey_number)}` : esc(roleLabel)}</span>
+          </div>
+          <div class="athlete-main-row">
+            <div class="athlete-avatar-lg" aria-hidden="true">${esc(initials)}</div>
+            <div style="min-width:0">
+              <div class="athlete-name">${esc(displayName)}</div>
+              <div class="athlete-meta-line">${esc(prof.position || prof.primary_sport + " Player")} · ${esc(homeAreaName)}</div>
+              <div class="athlete-meta-line">${state.user ? `+91 ${esc(state.user.phone)}` : "Guest mode · Syncs when signed in"}</div>
+            </div>
+          </div>
+          ${prof.bio ? `<div class="athlete-bio-line">“${esc(prof.bio)}”</div>` : ""}
+          <div class="athlete-card-actions">
+            <button type="button" class="athlete-glass-btn is-solid" onclick="toggleProfileEdit(true)">✎ Customize Pass</button>
+            <button type="button" class="athlete-glass-btn" onclick="switchView('passes')">QR Passes (${stats.totalBookings})</button>
+          </div>
+        </div>
+
+        <div class="play-goal-card">
+          <div class="goal-header">
+            <div>
+              <div class="section-kicker" style="margin-bottom:2px">MONTHLY PLAY GOAL</div>
+              <strong>${stats.thisMonthCount} / ${goalTarget} games this month</strong>
+            </div>
+            <div class="stepper-box">
+              <button type="button" class="stepper-btn" aria-label="Decrease monthly goal" onclick="stepMonthlyGoal(-1)">-</button>
+              <strong style="padding:0 6px">${goalTarget}</strong>
+              <button type="button" class="stepper-btn" aria-label="Increase monthly goal" onclick="stepMonthlyGoal(1)">+</button>
+            </div>
+          </div>
+          <div class="goal-track"><div class="goal-fill" style="width:${goalPct}%"></div></div>
+          <div class="profile-stats-strip" style="margin:12px 0 6px">
+            <button type="button" class="profile-stat-tile" onclick="switchView('passes')">
+              <span>Matches</span>
+              <strong>${stats.totalBookings}</strong>
+            </button>
+            <button type="button" class="profile-stat-tile" onclick="switchView('passes')">
+              <span>Turf Hours</span>
+              <strong style="color:var(--accent-text)">${stats.totalHours}h</strong>
+            </button>
+            <button type="button" class="profile-stat-tile" onclick="openNotificationsModal()">
+              <span>Alerts</span>
+              <strong style="color:var(--blue-text)">${unreadNotifs}</strong>
+            </button>
+          </div>
+          ${mixBarHtml}
+        </div>
+
+        <div class="profile-panel-card">
+          <div class="profile-panel-head">
+            <h3>Milestones &amp; Badges</h3>
+            <span class="mini-chip">${stats.badges.filter((b) => b.earned).length}/${stats.badges.length} Earned</span>
+          </div>
+          <div class="badges-grid">
+            ${stats.badges
+              .map(
+                (b) => `
+              <div class="milestone-badge ${b.earned ? "is-earned" : ""}">
+                <span class="milestone-ico" aria-hidden="true">${b.ico}</span>
+                <div>
+                  <strong>${esc(b.name)}</strong>
+                  <span>${esc(b.hint)}</span>
+                </div>
+              </div>`
+              )
+              .join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="profile-hub-col">
+        ${editFormHtml}
+
+        <div class="profile-panel-card">
+          <div class="profile-panel-head">
+            <h3>Saved Turfs &amp; Quick Rebook</h3>
+            <button type="button" class="btn btn-outline btn-sm" onclick="switchView('discover')">+ Browse Venues</button>
+          </div>
+          <div class="fav-turfs-list">${favVenuesHtml}</div>
+        </div>
+
+        <div class="profile-panel-card">
+          <div class="profile-panel-head">
+            <h3>Saved Squad (${prof.squad.length}/12)</h3>
+            <span class="muted sm">1-tap cost splits &amp; team rosters</span>
+          </div>
+          <div class="fav-turfs-list" style="margin-bottom:12px">${squadHtml}</div>
+          <form class="inline-form" onsubmit="addSquadTeammate(event)" style="margin-top:0">
+            <input type="text" id="prof-squad-name" placeholder="Teammate name" maxlength="60" required />
+            <input type="tel" id="prof-squad-phone" placeholder="Mobile (optional)" maxlength="10" />
+            <button type="submit" class="btn btn-primary btn-sm">+ Add Teammate</button>
+          </form>
+        </div>
+
+        <div>
+          <div class="section-label" style="margin-top:0">App Preferences &amp; Smart Autofill</div>
+          <div class="apple-list-group">
+            <div class="apple-list-row" style="cursor:default">
+              <span class="apple-row-lead">
+                <span class="apple-row-ico ico-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2.5"/></svg></span>
+                <span><span class="apple-row-title">Home Area · ${esc(homeAreaName)}</span><span class="apple-row-sub">Event Kit: Tee ${esc(prof.tshirt_size)} · Blood ${esc(prof.blood_group)}</span></span>
+              </span>
+              <button type="button" class="btn btn-outline btn-sm" onclick="toggleProfileEdit(true)">Edit</button>
+            </div>
+
+            <button type="button" class="apple-list-row" onclick="openNotificationsModal()">
+              <span class="apple-row-lead">
+                <span class="apple-row-ico ico-coral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
+                <span><span class="apple-row-title">Notifications &amp; Reminders</span><span class="apple-row-sub">Booking confirmations &amp; alerts</span></span>
+              </span>
+              <span class="row-val"><span class="apple-count-badge">${unreadNotifs}</span> ›</span>
+            </button>
+
+            <div class="apple-list-row" style="cursor:default">
+              <span class="apple-row-lead">
+                <span class="apple-row-ico ico-indigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.5 13A8.5 8.5 0 1 1 11 3.5 6.8 6.8 0 0 0 20.5 13z"/></svg></span>
+                <span><span class="apple-row-title">${esc(t("theme_word"))}</span><span class="apple-row-sub">${isDark ? esc(t("theme_dark")) : esc(t("theme_light"))} appearance</span></span>
+              </span>
+              <button type="button" class="apple-switch" role="switch" aria-checked="${isDark ? "true" : "false"}" aria-label="Toggle Dark Appearance" onclick="document.getElementById('btn-theme').click(); renderProfileHub();"></button>
+            </div>
+
+            <div class="apple-list-row" style="cursor:default">
+              <span class="apple-row-lead">
+                <span class="apple-row-ico ico-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+                <span><span class="apple-row-title">${esc(t("language_word"))}</span><span class="apple-row-sub">English / हिंदी</span></span>
+              </span>
+              <div class="apple-seg-inline" role="group" aria-label="Language toggle">
+                <button type="button" class="${state.lang !== "hi" ? "active" : ""}" onclick="if(state.lang!=='en'){applyLang('en');renderProfileHub();}">EN</button>
+                <button type="button" class="${state.lang === "hi" ? "active" : ""}" onclick="if(state.lang!=='hi'){applyLang('hi');renderProfileHub();}">हिंदी</button>
+              </div>
+            </div>
+          </div>
+
+          ${partnerRows}
+
+          <div class="apple-list-group" style="margin-bottom:0">
+            <button type="button" class="apple-list-row" onclick="openPolicyModal('contact')">
+              <span class="apple-row-lead">
+                <span class="apple-row-ico ico-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+                <span><span class="apple-row-title">Help, Refunds &amp; Support</span><span class="apple-row-sub">100% refund policy &amp; WhatsApp helpline</span></span>
+              </span>
+              <span class="row-val">›</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+window.toggleProfileEdit = (editing) => {
+  _profileEditing = Boolean(editing);
+  renderProfileHub();
+};
+
+window.selectProfileColor = (colorKey) => {
+  savePlayerProfile({ avatar_color: colorKey }, { toastMsg: "" });
+};
+
+window.stepMonthlyGoal = (delta) => {
+  const cur = Number(getPlayerProfile().monthly_goal || 4);
+  const next = Math.max(1, Math.min(30, cur + delta));
+  savePlayerProfile({ monthly_goal: next }, { toastMsg: `Monthly target set to ${next} games.` });
+};
+
+window.submitProfileCustomization = async (e) => {
+  e.preventDefault();
+  const patch = {
+    display_name: document.getElementById("prof-edit-name")?.value.trim() || undefined,
+    jersey_number: document.getElementById("prof-edit-jersey")?.value.trim() || "",
+    primary_sport: document.getElementById("prof-edit-sport")?.value || "Football",
+    skill_level: document.getElementById("prof-edit-skill")?.value || "Intermediate",
+    position: document.getElementById("prof-edit-pos")?.value.trim() || "",
+    home_area: document.getElementById("prof-edit-area")?.value || "22.7244,75.8839",
+    bio: document.getElementById("prof-edit-bio")?.value.trim() || "",
+    tshirt_size: document.getElementById("prof-edit-tshirt")?.value || "M",
+    blood_group: document.getElementById("prof-edit-blood")?.value || "O+",
+    emergency_contact: document.getElementById("prof-edit-emerg")?.value.trim() || "",
+  };
+  _profileEditing = false;
+  await savePlayerProfile(patch, { toastMsg: "Athlete profile updated!" });
+};
+
+window.addSquadTeammate = async (e) => {
+  e.preventDefault();
+  const name = document.getElementById("prof-squad-name")?.value.trim();
+  const phone = document.getElementById("prof-squad-phone")?.value.trim() || "";
+  if (!name) return;
+  const prof = getPlayerProfile();
+  const nextSquad = [...prof.squad, { name, phone: phone.replace(/\D/g, "").slice(-10) }].slice(0, 12);
+  await savePlayerProfile({ squad: nextSquad }, { toastMsg: `Added ${name} to Saved Squad!` });
+};
+
+window.removeSquadMember = async (idx) => {
+  const prof = getPlayerProfile();
+  const nextSquad = prof.squad.filter((_, i) => i !== idx);
+  await savePlayerProfile({ squad: nextSquad }, { toastMsg: "Teammate removed." });
+};
+
+window.applyProfileFiltersToExplore = () => {
+  const prof = getPlayerProfile();
+  applySavedAreaPreference(prof.home_area);
+  switchView("discover");
+  setDiscoverTab("venues");
+  if (prof.primary_sport && prof.primary_sport !== "Running") {
+    state.sport = prof.primary_sport;
+    document.querySelectorAll("#sport-pills .pill").forEach((p) => p.classList.toggle("active", p.dataset.sport === prof.primary_sport));
+  }
+  loadAllData();
+  showToast(`Filtered for ${prof.primary_sport} near ${AREA_COORDS_LABELS[prof.home_area] || "you"}!`);
+};
+
+window.openProfileSheet = () => {
+  switchView("profile");
 };
 
 const EVENT_PRESETS = {
@@ -4693,6 +5148,7 @@ window.openEventModal = (eventId) => {
   if (!e) return;
   const cats = e.categories || [];
   const firstOpenCat = cats.find((c) => c.spots_left > 0) || cats[0] || null;
+  const prof = getPlayerProfile();
   state.eventModal = {
     event: e,
     activeTab: "register", // "register" | "info"
@@ -4701,7 +5157,7 @@ window.openEventModal = (eventId) => {
     skillLevel: "Open",
     splitMode: "captain_pays",
     payMethod: isPilotMode() ? "Pay at Venue / Organizer Desk" : "GPay (UPI Intent)",
-    tshirtSize: "M",
+    tshirtSize: prof.tshirt_size || "M",
     confirmedBooking: null,
   };
   renderEventModal();
@@ -4876,7 +5332,7 @@ function renderEventModal() {
         </div>
       </div>
       <div class="booking-options-grid" style="margin-top:8px">
-        <label>Emergency Contact <input type="tel" id="ev-emergency" placeholder="Family mobile" /></label>
+        <label>Emergency Contact <input type="tel" id="ev-emergency" value="${esc(getPlayerProfile().emergency_contact || "")}" placeholder="Family mobile" /></label>
         <label>Age <input type="number" id="ev-age" min="8" max="85" value="25" /></label>
         <label>Gender
           <select id="ev-gender">
@@ -4887,8 +5343,7 @@ function renderEventModal() {
         </label>
         <label>Blood Group
           <select id="ev-blood">
-            <option>O+</option><option>A+</option><option>B+</option><option>AB+</option>
-            <option>O-</option><option>A-</option><option>B-</option><option>AB-</option>
+            ${["O+", "A+", "B+", "AB+", "O-", "A-", "B-", "AB-"].map((bg) => `<option ${getPlayerProfile().blood_group === bg ? "selected" : ""}>${bg}</option>`).join("")}
           </select>
         </label>
       </div>
@@ -6472,8 +6927,6 @@ function initEventListeners() {
     });
   });
 
-  document.getElementById("m-nav-profile")?.addEventListener("click", openProfileSheet);
-
   const toggleMoreFilters = (open) => {
     const vf = document.getElementById("venue-filters");
     const sb = document.getElementById("sort-bar");
@@ -6915,6 +7368,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (me.authenticated && me.user) {
       state.user = me.user;
       localStorage.setItem("playpass_user", JSON.stringify(me.user));
+      applySavedAreaPreference(getPlayerProfile().home_area);
     } else {
       state.user = null;
       state.sessionToken = "";
@@ -6923,6 +7377,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   } catch (e) {}
   renderAuthChip();
+  applySavedAreaPreference(getPlayerProfile().home_area);
   const initialRoute = resolveRoutePath();
   if (initialRoute.tab) state.tab = initialRoute.tab;
   if (initialRoute.view !== "discover" || initialRoute.tab === "events") {
