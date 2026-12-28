@@ -4521,6 +4521,7 @@ function computeAthleteStats() {
   let hasSquad = false;
   let hasMarathon = false;
   let hasReview = false;
+  let squadMax = 0;
 
   active.forEach((b) => {
     const v = state.venues.find((x) => x.id === b.venue_id);
@@ -4528,36 +4529,75 @@ function computeAthleteStats() {
     sportCounts[sp] = (sportCounts[sp] || 0) + 1;
     distinctSports.add(sp);
     const startMin = parseHmToMin(String(b.slot_time || "00:00").split("-")[0]);
+    const pCount = Number(b.players_count || 0);
+    if (pCount > squadMax) squadMax = pCount;
     if (b.kind === "venue" && startMin >= 360 && startMin < 600) hasEarlyBird = true;
     if (b.kind === "venue" && startMin >= 1140) hasNightOwl = true;
-    if (Number(b.players_count || 0) >= 8) hasSquad = true;
+    if (pCount >= 8) hasSquad = true;
     if (b.kind === "event") hasMarathon = true;
     if (b.user_rating) hasReview = true;
   });
 
   const badges = [
-    { id: "early", ico: "🌅", name: "Early Bird", hint: "Play a 6–10 AM session", earned: hasEarlyBird },
-    { id: "night", ico: "🌙", name: "Floodlight Regular", hint: "Book a 7 PM+ night slot", earned: hasNightOwl },
-    { id: "squad", ico: "🤝", name: "Squad Captain", hint: "8+ player team booking", earned: hasSquad },
-    { id: "run", ico: "🏃", name: "Event Finisher", hint: "Join a marathon or cup", earned: hasMarathon },
-    { id: "all", ico: "⚡", name: "All-Rounder", hint: "Play 2+ different sports", earned: distinctSports.size >= 2 },
-    { id: "review", ico: "★", name: "Verified Critic", hint: "Rate a venue after play", earned: hasReview },
+    { id: "early", ico: "🌅", name: "Early Bird", hint: "6–10 AM session", earned: hasEarlyBird, prog: hasEarlyBird ? "1/1" : "0/1", c1: "#ffd60a", c2: "#ff9f0a", glyph: "sun" },
+    { id: "night", ico: "🌙", name: "Floodlight Regular", hint: "7 PM+ night slot", earned: hasNightOwl, prog: hasNightOwl ? "1/1" : "0/1", c1: "#64d2ff", c2: "#0a84ff", glyph: "moon" },
+    { id: "squad", ico: "🤝", name: "Squad Captain", hint: "8+ player booking", earned: hasSquad, prog: `${Math.min(8, squadMax)}/8`, c1: "#30d158", c2: "#0b8043", glyph: "users" },
+    { id: "run", ico: "🏃", name: "Event Finisher", hint: "Marathon or cup", earned: hasMarathon, prog: hasMarathon ? "1/1" : "0/1", c1: "#ff6b35", c2: "#ff375f", glyph: "trophy" },
+    { id: "all", ico: "⚡", name: "All-Rounder", hint: "Play 2+ sports", earned: distinctSports.size >= 2, prog: `${Math.min(2, distinctSports.size)}/2`, c1: "#bf5af2", c2: "#5e5ce6", glyph: "bolt" },
+    { id: "review", ico: "★", name: "Verified Critic", hint: "Rate after play", earned: hasReview, prog: hasReview ? "1/1" : "0/1", c1: "#5ac8fa", c2: "#32ade6", glyph: "star" },
   ];
+
+  const totalHours = Math.round((totalMinutes / 60) * 10) / 10;
+  const strainScore = Math.min(21.0, Math.round((totalHours * 2.2 + thisMonthCount * 1.9 + (hasMarathon ? 2.4 : 0)) * 10) / 10);
 
   return {
     totalBookings: active.length,
     upcomingCount: active.filter((b) => b.status === "confirmed" || b.status === "pending_owner").length,
     thisMonthCount,
-    totalHours: Math.round((totalMinutes / 60) * 10) / 10,
+    totalHours,
     sportCounts,
+    distinctSportsCount: distinctSports.size,
+    strainScore: strainScore.toFixed(1),
     badges,
   };
+}
+
+function renderMedalSvg(b) {
+  const gradRim = `medal-rim-${b.id}`;
+  const gradCore = `medal-core-${b.id}`;
+  const glyphMap = {
+    sun: `<circle cx="32" cy="32" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M32 19v4M32 41v4M19 32h4M41 32h4M22.8 22.8l2.8 2.8M38.4 38.4l2.8 2.8M41.2 22.8l-2.8 2.8M25.6 38.4l-2.8 2.8" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
+    moon: `<path d="M38.5 36.8A10.5 10.5 0 0 1 25.2 23.5a10.5 10.5 0 1 0 13.3 13.3Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="39" cy="24" r="1.5" fill="currentColor"/>`,
+    users: `<circle cx="27.5" cy="27" r="4" fill="none" stroke="currentColor" stroke-width="2.1"/><circle cx="37.5" cy="28.5" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M21 41c0-3.8 2.9-6.5 6.5-6.5s6.5 2.7 6.5 6.5M34.5 41c.4-2.9 2.3-5 4.8-5 2.3 0 4 1.8 4.4 5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
+    trophy: `<path d="M25 22h14v7.5a7 7 0 0 1-14 0V22Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><path d="M25 24h-3.5a2.5 2.5 0 0 0 0 5H25M39 24h3.5a2.5 2.5 0 0 1 0 5H39M32 36.5v4.5M27 41h10" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
+    bolt: `<path d="M34 19 23.5 33.5h7.5L29.5 45 41 29.5h-7.5L34 19Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>`,
+    star: `<path d="m32 20 3.4 6.9 7.6 1.1-5.5 5.4 1.3 7.6L32 37.4 25.2 41l1.3-7.6L21 28l7.6-1.1L32 20Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>`,
+  };
+  return `
+    <svg class="medal-svg" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="${gradRim}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="${b.c1}" stop-opacity="${b.earned ? "1" : "0.45"}" />
+          <stop offset="100%" stop-color="${b.c2}" stop-opacity="${b.earned ? "1" : "0.35"}" />
+        </linearGradient>
+        <linearGradient id="${gradCore}" x1="15%" y1="10%" x2="85%" y2="90%">
+          <stop offset="0%" stop-color="${b.earned ? b.c1 : "#3a3a40"}" stop-opacity="${b.earned ? "0.28" : "0.22"}" />
+          <stop offset="100%" stop-color="${b.earned ? b.c2 : "#1c1c20"}" stop-opacity="${b.earned ? "0.44" : "0.35"}" />
+        </linearGradient>
+      </defs>
+      <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="url(#${gradCore})" stroke="url(#${gradRim})" stroke-width="2.6" stroke-linejoin="round"/>
+      <polygon points="32,10 50.5,20.8 50.5,43.2 32,54 13.5,43.2 13.5,20.8" fill="none" stroke="rgba(255,255,255,${b.earned ? "0.28" : "0.10"})" stroke-width="1.1"/>
+      <g style="color:${b.earned ? b.c1 : "#8e8e93"}">${glyphMap[b.glyph] || glyphMap.star}</g>
+    </svg>
+  `;
 }
 
 function renderProfileHub() {
   const root = document.getElementById("profile-hub-root");
   if (!root) return;
   const prof = getPlayerProfile();
+  const viewSection = document.getElementById("view-profile");
+  if (viewSection) viewSection.setAttribute("data-profile-accent", prof.avatar_color || "emerald");
   const stats = computeAthleteStats();
   const isDark = document.documentElement.getAttribute("data-theme") === "dark";
   const hasPortal = canAccessOwner() || canAccessOrganizer() || canAccessAdmin();
@@ -4735,15 +4775,31 @@ function renderProfileHub() {
           </div>
           ${prof.bio ? `<div class="athlete-bio-line">“${esc(prof.bio)}”</div>` : ""}
           <div class="athlete-card-actions">
-            <button type="button" class="athlete-glass-btn is-solid" onclick="toggleProfileEdit(true)">✎ Customize Pass</button>
-            <button type="button" class="athlete-glass-btn" onclick="switchView('passes')">QR Passes (${stats.totalBookings})</button>
+            <button type="button" class="athlete-glass-btn is-solid" onclick="openShareProfileCard()">📤 Share Card</button>
+            <button type="button" class="athlete-glass-btn" onclick="toggleProfileEdit(true)">✎ Customize</button>
+            <button type="button" class="athlete-glass-btn" onclick="switchView('passes')">QR (${stats.totalBookings})</button>
           </div>
         </div>
 
+        ${(() => {
+          const earnedCount = stats.badges.filter((b) => b.earned).length;
+          const hoursTarget = Math.max(4, Math.round(goalTarget * 1.5));
+          const ringGamesPct = Math.min(100, Math.round((stats.thisMonthCount / Math.max(1, goalTarget)) * 100));
+          const ringHoursPct = Math.min(100, Math.round((stats.totalHours / hoursTarget) * 100));
+          const ringBadgesPct = Math.min(100, Math.round((earnedCount / stats.badges.length) * 100));
+          const c1 = 2 * Math.PI * 52;
+          const c2 = 2 * Math.PI * 39;
+          const c3 = 2 * Math.PI * 26;
+          const o1 = c1 * (1 - ringGamesPct / 100);
+          const o2 = c2 * (1 - ringHoursPct / 100);
+          const o3 = c3 * (1 - ringBadgesPct / 100);
+          const strainNum = Number(stats.strainScore || 0);
+          const readinessLabel = strainNum >= 14 ? "Peak Form" : strainNum >= 6 ? "Optimal Load" : "Fresh & Ready";
+          return `
         <div class="play-goal-card">
           <div class="goal-header">
             <div>
-              <div class="section-kicker" style="margin-bottom:2px">MONTHLY PLAY GOAL</div>
+              <div class="section-kicker" style="margin-bottom:2px">PERFORMANCE TELEMETRY</div>
               <strong>${stats.thisMonthCount} / ${goalTarget} games this month</strong>
             </div>
             <div class="stepper-box">
@@ -4752,7 +4808,42 @@ function renderProfileHub() {
               <button type="button" class="stepper-btn" aria-label="Increase monthly goal" onclick="stepMonthlyGoal(1)">+</button>
             </div>
           </div>
-          <div class="goal-track"><div class="goal-fill" style="width:${goalPct}%"></div></div>
+          <div class="fitness-rings-row">
+            <div class="fitness-ring-svg-wrap" aria-label="Activity rings showing ${ringGamesPct}% games, ${ringHoursPct}% turf hours, ${ringBadgesPct}% medals">
+              <svg viewBox="0 0 132 132" width="132" height="132">
+                <circle cx="66" cy="66" r="56" fill="none" stroke="rgba(255,55,95,0.16)" stroke-width="10"/>
+                <circle cx="66" cy="66" r="43" fill="none" stroke="rgba(0,214,100,0.16)" stroke-width="10"/>
+                <circle cx="66" cy="66" r="30" fill="none" stroke="rgba(10,132,255,0.16)" stroke-width="10"/>
+                <g transform="rotate(-90 66 66)">
+                  <circle cx="66" cy="66" r="56" fill="none" stroke="#ff375f" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 56).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 56) * (1 - ringGamesPct / 100)).toFixed(1)}"/>
+                  <circle cx="66" cy="66" r="43" fill="none" stroke="#00d664" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 43).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 43) * (1 - ringHoursPct / 100)).toFixed(1)}"/>
+                  <circle cx="66" cy="66" r="30" fill="none" stroke="#0a84ff" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 30).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 30) * (1 - ringBadgesPct / 100)).toFixed(1)}"/>
+                </g>
+              </svg>
+              <div class="fitness-ring-center">
+                <strong>${stats.strainScore}</strong>
+                <span>STRAIN</span>
+              </div>
+            </div>
+            <div class="fitness-legend-col">
+              <div class="whoop-strain-pill">
+                <span class="ring-dot" style="margin-right:0;background:var(--accent)"></span>
+                <span>Match Strain ${stats.strainScore} · ${readinessLabel}</span>
+              </div>
+              <div class="ring-metric-line">
+                <span><span class="ring-dot" style="background:#ff375f"></span>Monthly Games</span>
+                <strong>${stats.thisMonthCount}/${goalTarget} (${ringGamesPct}%)</strong>
+              </div>
+              <div class="ring-metric-line">
+                <span><span class="ring-dot" style="background:#00d664"></span>Turf Hours</span>
+                <strong>${stats.totalHours}/${hoursTarget}h (${ringHoursPct}%)</strong>
+              </div>
+              <div class="ring-metric-line">
+                <span><span class="ring-dot" style="background:#0a84ff"></span>Medals Earned</span>
+                <strong>${earnedCount}/${stats.badges.length} (${ringBadgesPct}%)</strong>
+              </div>
+            </div>
+          </div>
           <div class="profile-stats-strip" style="margin:12px 0 6px">
             <button type="button" class="profile-stat-tile" onclick="switchView('passes')">
               <span>Matches</span>
@@ -4768,23 +4859,31 @@ function renderProfileHub() {
             </button>
           </div>
           ${mixBarHtml}
-        </div>
+        </div>`;
+        })()}
 
         <div class="profile-panel-card">
           <div class="profile-panel-head">
-            <h3>Milestones &amp; Badges</h3>
-            <span class="mini-chip">${stats.badges.filter((b) => b.earned).length}/${stats.badges.length} Earned</span>
+            <div>
+              <div class="section-kicker" style="margin-bottom:2px">TROPHY CASE</div>
+              <h3>Milestones &amp; Awards</h3>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <span class="mini-chip">${stats.badges.filter((b) => b.earned).length}/${stats.badges.length} Earned</span>
+              <button type="button" class="btn btn-outline btn-sm" onclick="openShareProfileCard()">📤 Share</button>
+            </div>
           </div>
-          <div class="badges-grid">
+          <div class="badges-grid awards-grid">
             ${stats.badges
               .map(
                 (b) => `
-              <div class="milestone-badge ${b.earned ? "is-earned" : ""}">
-                <span class="milestone-ico" aria-hidden="true">${b.ico}</span>
+              <div class="award-medal-card ${b.earned ? "is-earned" : "is-locked"}">
+                <div class="medal-svg-wrap">${renderMedalSvg(b)}</div>
                 <div>
                   <strong>${esc(b.name)}</strong>
                   <span>${esc(b.hint)}</span>
                 </div>
+                <span class="medal-prog-pill">${b.earned ? "✓ Unlocked" : esc(b.prog)}</span>
               </div>`
               )
               .join("")}
@@ -4936,6 +5035,323 @@ window.applyProfileFiltersToExplore = () => {
 
 window.openProfileSheet = () => {
   switchView("profile");
+};
+
+const SHARE_ACCENT_PALETTES = {
+  emerald: { primary: "#00c853", secondary: "#0b8043", glow: "rgba(0, 214, 100, 0.34)" },
+  blue: { primary: "#0a84ff", secondary: "#0040dd", glow: "rgba(10, 132, 255, 0.36)" },
+  coral: { primary: "#ff6b35", secondary: "#c93b10", glow: "rgba(255, 107, 53, 0.36)" },
+  indigo: { primary: "#5e5ce6", secondary: "#3634a3", glow: "rgba(94, 92, 230, 0.36)" },
+  graphite: { primary: "#a1a1aa", secondary: "#48484a", glow: "rgba(161, 161, 170, 0.28)" },
+};
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawAthleteShareCanvas() {
+  const canvas = document.getElementById("athlete-share-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const prof = getPlayerProfile();
+  const stats = computeAthleteStats();
+  const pal = SHARE_ACCENT_PALETTES[prof.avatar_color] || SHARE_ACCENT_PALETTES.emerald;
+  const W = canvas.width;
+  const H = canvas.height;
+  const name = state.user?.name || "PlayPass Athlete";
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || "").join("") || "PP";
+  const handle = prof.handle ? `@${prof.handle.replace(/^@+/, "")}` : "Indore Player";
+  const areaLabel = AREA_COORDS_LABELS[prof.home_area] || "Indore";
+  const goalTarget = Math.max(1, Number(prof.monthly_goal || 6));
+  const hoursTarget = Math.max(4, Math.round(goalTarget * 1.5));
+  const earnedCount = stats.badges.filter((b) => b.earned).length;
+  const gamesPct = Math.min(1, stats.thisMonthCount / goalTarget);
+  const hoursPct = Math.min(1, stats.totalHours / hoursTarget);
+  const medalsPct = Math.min(1, earnedCount / Math.max(1, stats.badges.length));
+
+  // 1. Deep dark stadium background + spotlight
+  ctx.fillStyle = "#06090c";
+  ctx.fillRect(0, 0, W, H);
+
+  const g1 = ctx.createRadialGradient(W * 0.8, H * 0.14, 30, W * 0.8, H * 0.14, 580);
+  g1.addColorStop(0, pal.glow);
+  g1.addColorStop(1, "rgba(6, 9, 12, 0)");
+  ctx.fillStyle = g1;
+  ctx.fillRect(0, 0, W, H);
+
+  const g2 = ctx.createRadialGradient(W * 0.16, H * 0.85, 20, W * 0.16, H * 0.85, 500);
+  g2.addColorStop(0, "rgba(10, 132, 255, 0.22)");
+  g2.addColorStop(1, "rgba(6, 9, 12, 0)");
+  ctx.fillStyle = g2;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle architectural grid
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 60) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y < H; y += 60) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // Outer card frame
+  drawRoundedRect(ctx, 44, 44, W - 88, H - 88, 44);
+  ctx.fillStyle = "rgba(20, 26, 32, 0.82)";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.stroke();
+
+  // Header badge & PlayPass mark
+  ctx.fillStyle = pal.primary;
+  drawRoundedRect(ctx, 88, 92, 224, 38, 19);
+  ctx.fill();
+  ctx.fillStyle = "#04120a";
+  ctx.font = "800 17px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("PLAYPASS ATHLETE", 112, 117);
+
+  ctx.fillStyle = "rgba(255,255,255,0.68)";
+  ctx.font = "700 18px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(`INDORE · ${areaLabel.toUpperCase()}`, W - 88, 117);
+  ctx.textAlign = "left";
+
+  // Initials Avatar + Identity
+  const avGrad = ctx.createLinearGradient(88, 168, 200, 280);
+  avGrad.addColorStop(0, pal.primary);
+  avGrad.addColorStop(1, pal.secondary);
+  drawRoundedRect(ctx, 88, 168, 112, 112, 32);
+  ctx.fillStyle = avGrad;
+  ctx.fill();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 44px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(initials, 144, 240);
+  ctx.textAlign = "left";
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 42px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(name.slice(0, 20), 224, 212);
+
+  ctx.fillStyle = "rgba(255,255,255,0.72)";
+  ctx.font = "600 22px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(`${handle} · ${prof.primary_sport || "Football"} · ${prof.skill_level || "Regular"}`, 224, 248);
+
+  if (prof.bio) {
+    ctx.fillStyle = "rgba(255,255,255,0.58)";
+    ctx.font = "500 19px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(`“${prof.bio.slice(0, 48)}”`, 224, 279);
+  }
+
+  // Concentric Activity Rings Panel
+  drawRoundedRect(ctx, 88, 322, W - 176, 320, 32);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
+  ctx.stroke();
+
+  const cx = 246;
+  const cy = 482;
+  const rings = [
+    { r: 108, pct: gamesPct, color: "#ff375f", track: "rgba(255,55,95,0.18)" },
+    { r: 81, pct: hoursPct, color: "#00d664", track: "rgba(0,214,100,0.18)" },
+    { r: 54, pct: medalsPct, color: "#0a84ff", track: "rgba(10,132,255,0.18)" },
+  ];
+  rings.forEach((rg) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, rg.r, 0, Math.PI * 2);
+    ctx.strokeStyle = rg.track;
+    ctx.lineWidth = 20;
+    ctx.stroke();
+    if (rg.pct > 0) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, rg.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * rg.pct);
+      ctx.strokeStyle = rg.color;
+      ctx.lineWidth = 20;
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+  });
+
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.font = "800 30px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(stats.strainScore, cx, cy + 7);
+  ctx.fillStyle = "rgba(255,255,255,0.62)";
+  ctx.font = "700 13px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("STRAIN", cx, cy + 27);
+  ctx.textAlign = "left";
+
+  // Ring Legend Right Column
+  const lx = 406;
+  ctx.fillStyle = pal.primary;
+  ctx.font = "800 18px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(`MATCH STRAIN ${stats.strainScore} / 21.0`, lx, 386);
+
+  const legend = [
+    { color: "#ff375f", label: "Monthly Games", val: `${stats.thisMonthCount} / ${goalTarget} games`, y: 444 },
+    { color: "#00d664", label: "Turf Hours", val: `${stats.totalHours}h logged`, y: 506 },
+    { color: "#0a84ff", label: "Awards Unlocked", val: `${earnedCount} / ${stats.badges.length} medals`, y: 568 },
+  ];
+  legend.forEach((row) => {
+    ctx.fillStyle = row.color;
+    ctx.beginPath();
+    ctx.arc(lx + 10, row.y - 7, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.72)";
+    ctx.font = "600 20px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(row.label, lx + 30, row.y);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "800 22px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(row.val, W - 122, row.y);
+    ctx.textAlign = "left";
+  });
+
+  // 3 KPI Tiles Row
+  const kpis = [
+    { label: "MATCHES", val: String(stats.totalBookings) },
+    { label: "TURF HOURS", val: `${stats.totalHours}h` },
+    { label: "SPORTS", val: String(stats.distinctSportsCount || 1) },
+  ];
+  const tileW = (W - 176 - 32) / 3;
+  kpis.forEach((k, idx) => {
+    const tx = 88 + idx * (tileW + 16);
+    drawRoundedRect(ctx, tx, 676, tileW, 134, 24);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.6)";
+    ctx.font = "700 15px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(k.label, tx + 24, 718);
+    ctx.fillStyle = idx === 1 ? pal.primary : "#ffffff";
+    ctx.font = "800 44px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(k.val, tx + 24, 778);
+  });
+
+  // Trophy Hex Row
+  ctx.fillStyle = "rgba(255,255,255,0.62)";
+  ctx.font = "700 16px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("TROPHY CASE", 88, 862);
+
+  const hexStep = (W - 176) / stats.badges.length;
+  stats.badges.forEach((b, i) => {
+    const hx = 88 + hexStep * i + hexStep / 2;
+    const hy = 934;
+    const hr = 42;
+    ctx.beginPath();
+    for (let s = 0; s < 6; s++) {
+      const ang = (Math.PI / 3) * s - Math.PI / 2;
+      const px = hx + hr * Math.cos(ang);
+      const py = hy + hr * Math.sin(ang);
+      if (s === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = b.earned ? "rgba(255, 255, 255, 0.12)" : "rgba(255, 255, 255, 0.03)";
+    ctx.fill();
+    ctx.strokeStyle = b.earned ? b.c1 : "rgba(255,255,255,0.16)";
+    ctx.lineWidth = b.earned ? 3 : 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = b.earned ? b.c1 : "rgba(255,255,255,0.35)";
+    ctx.font = "700 15px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(b.earned ? "★" : b.prog, hx, hy + 6);
+    ctx.fillStyle = b.earned ? "#ffffff" : "rgba(255,255,255,0.45)";
+    ctx.font = "600 13px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(b.name.split(" ")[0], hx, hy + 64);
+  });
+  ctx.textAlign = "left";
+
+  // Footer
+  ctx.fillStyle = "rgba(255,255,255,0.45)";
+  ctx.font = "600 17px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("PLAYPASS · INDORE SPORTS EDITION", 88, H - 78);
+  ctx.textAlign = "right";
+  ctx.fillText("playpass-indore.onrender.com", W - 88, H - 78);
+  ctx.textAlign = "left";
+}
+
+window.openShareProfileCard = () => {
+  const prof = getPlayerProfile();
+  const stats = computeAthleteStats();
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">ATHLETE COLLECTOR CARD</div>
+      <h2 style="margin:0 0 6px">Share Your PlayPass Card</h2>
+      <p class="muted sm" style="margin:0 0 14px">High-resolution PNG pass synced with your live Strain, Activity Rings &amp; Trophy medals.</p>
+      <div class="share-card-preview-wrap">
+        <canvas id="athlete-share-canvas" class="share-card-canvas" width="900" height="1120"></canvas>
+        <div class="cta-row" style="width:100%;justify-content:center;flex-wrap:wrap">
+          <button type="button" class="btn btn-primary" onclick="nativeShareAthleteCard()">📤 Share Image</button>
+          <button type="button" class="btn btn-outline" onclick="downloadAthleteShareCard()">↓ Download PNG</button>
+          <button type="button" class="btn btn-outline" onclick="whatsappShareAthleteCard()">💬 WhatsApp</button>
+        </div>
+      </div>
+    </div>
+  `);
+  requestAnimationFrame(drawAthleteShareCanvas);
+};
+
+window.downloadAthleteShareCard = () => {
+  const canvas = document.getElementById("athlete-share-canvas");
+  if (!canvas) return;
+  const url = canvas.toDataURL("image/png");
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `playpass-athlete-${(getPlayerProfile().handle || "card").replace(/[^a-z0-9_-]/gi, "")}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast("Athlete Card PNG downloaded!");
+};
+
+window.nativeShareAthleteCard = async () => {
+  const canvas = document.getElementById("athlete-share-canvas");
+  if (!canvas) return;
+  const stats = computeAthleteStats();
+  const name = state.user?.name || "PlayPass Athlete";
+  const shareText = `${name} on PlayPass · Match Strain ${stats.strainScore} · ${stats.totalBookings} matches · ${stats.totalHours}h logged`;
+  try {
+    if (navigator.share && canvas.toBlob) {
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (blob) {
+        const file = new File([blob], "playpass-athlete-card.png", { type: "image/png" });
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+          await navigator.share({ title: "My PlayPass Athlete Card", text: shareText, files: [file] });
+          return;
+        }
+      }
+      await navigator.share({ title: "My PlayPass Athlete Card", text: shareText, url: window.location.origin });
+      return;
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+  }
+  window.downloadAthleteShareCard();
+};
+
+window.whatsappShareAthleteCard = () => {
+  const stats = computeAthleteStats();
+  const prof = getPlayerProfile();
+  const name = state.user?.name || "PlayPass Athlete";
+  const earned = stats.badges.filter((b) => b.earned).length;
+  const msg = `Check out my PlayPass Athlete Card! 🏆\n${name} (${prof.primary_sport || "Football"} · ${AREA_COORDS_LABELS[prof.home_area] || "Indore"})\n• Matches: ${stats.totalBookings} (${stats.totalHours}h turf time)\n• Match Strain: ${stats.strainScore}/21.0\n• Medals Earned: ${earned}/${stats.badges.length}\nBook a game: ${window.location.origin}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
 };
 
 const EVENT_PRESETS = {
