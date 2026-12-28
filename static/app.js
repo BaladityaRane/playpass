@@ -1825,6 +1825,8 @@ function setDiscoverTab(tab) {
   document.querySelectorAll(".m-nav-btn[data-mob-tab]").forEach((b) => {
     b.classList.toggle("active", state.view === "discover" && b.dataset.mobTab === tab);
   });
+  const searchBtn = document.getElementById("btn-hero-search");
+  if (searchBtn) searchBtn.textContent = tab === "events" ? t("tab_events") : t("hero_search_btn");
   renderHeroSpotlight();
   renderDiscover();
   if (state.view === "discover") syncUrlForView("discover", true);
@@ -4360,56 +4362,123 @@ window.openPolicyModal = (kind = "refund") => {
 
 window.openProfileSheet = () => {
   const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-  const curTheme = isDark ? t("theme_dark") : t("theme_light");
   const hasPortal = canAccessOwner() || canAccessOrganizer() || canAccessAdmin();
   const displayName = state.user ? state.user.name : t("guest_player");
   const initials = String(displayName || "P").trim().slice(0, 1).toUpperCase();
+  const roleLabel = state.user ? (state.user.role || "player").toUpperCase() : "GUEST";
+  const myBookings = getVisibleMyBookings();
+  const upcomingCount = myBookings.filter((b) => b.status === "confirmed" || b.status === "pending_owner").length;
+  const unreadNotifs = (state.notifications || []).filter((n) => !n.is_read).length || (state.notifications || []).length;
+
   const partnerRows = hasPortal
     ? `
       <div class="section-label">${esc(t("partner_portals"))}</div>
       <div class="apple-list-group">
-        ${canAccessOwner() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('owner')"><span>${esc(t("owner_dash_btn"))}</span><span class="row-val">›</span></button>` : ""}
-        ${canAccessOrganizer() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('organizer')"><span>${esc(t("nav_organizer"))}</span><span class="row-val">›</span></button>` : ""}
-        ${canAccessAdmin() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('admin')"><span>${esc(t("admin_console_btn"))}</span><span class="row-val">›</span></button>` : ""}
+        ${canAccessOwner() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('owner')"><span class="apple-row-lead"><span class="apple-row-ico ico-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg></span><span><span class="apple-row-title">${esc(t("owner_dash_btn"))}</span><span class="apple-row-sub">Slots, walk-ins, QR desk &amp; payouts</span></span></span><span class="row-val">›</span></button>` : ""}
+        ${canAccessOrganizer() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('organizer')"><span class="apple-row-lead"><span class="apple-row-ico ico-coral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span><span><span class="apple-row-title">${esc(t("nav_organizer"))}</span><span class="apple-row-sub">Registrations, Bib scan &amp; fixtures</span></span></span><span class="row-val">›</span></button>` : ""}
+        ${canAccessAdmin() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('admin')"><span class="apple-row-lead"><span class="apple-row-ico ico-indigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span><span><span class="apple-row-title">${esc(t("admin_console_btn"))}</span><span class="apple-row-sub">Approvals, settlements &amp; PIN rotation</span></span></span><span class="row-val">›</span></button>` : ""}
       </div>`
     : `
       <div class="section-label">${esc(t("for_owners_orgs"))}</div>
       <div class="apple-list-group">
-        <button type="button" class="apple-list-row" onclick="closeModal(); openListTurfModal()"><span>${esc(t("footer_list_turf"))}</span><span class="row-val">›</span></button>
-        <button type="button" class="apple-list-row" onclick="closeModal(); openHostEventModal()"><span>${esc(t("footer_host_event"))}</span><span class="row-val">›</span></button>
-        <button type="button" class="apple-list-row" onclick="closeModal(); openPartnerLoginModal('owner')"><span>${esc(t("footer_owner_login"))}</span><span class="row-val">›</span></button>
-        <button type="button" class="apple-list-row" onclick="closeModal(); openPartnerLoginModal('organizer')"><span>${esc(t("footer_org_login"))}</span><span class="row-val">›</span></button>
+        <button type="button" class="apple-list-row" onclick="closeModal(); openListTurfModal()">
+          <span class="apple-row-lead"><span class="apple-row-ico ico-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="12" y1="5" x2="12" y2="19"/></svg></span><span><span class="apple-row-title">${esc(t("footer_list_turf"))}</span><span class="apple-row-sub">Onboard your turf or court on PlayPass</span></span></span>
+          <span class="row-val">›</span>
+        </button>
+        <button type="button" class="apple-list-row" onclick="closeModal(); openHostEventModal()">
+          <span class="apple-row-lead"><span class="apple-row-ico ico-coral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span><span><span class="apple-row-title">${esc(t("footer_host_event"))}</span><span class="apple-row-sub">Publish marathons, runs &amp; knockout cups</span></span></span>
+          <span class="row-val">›</span>
+        </button>
+        <button type="button" class="apple-list-row" onclick="closeModal(); openPartnerLoginModal('owner')">
+          <span class="apple-row-lead"><span class="apple-row-ico ico-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span><span><span class="apple-row-title">${esc(t("footer_owner_login"))}</span><span class="apple-row-sub">Manage daily board &amp; check-ins</span></span></span>
+          <span class="row-val">›</span>
+        </button>
+        <button type="button" class="apple-list-row" onclick="closeModal(); openPartnerLoginModal('organizer')">
+          <span class="apple-row-lead"><span class="apple-row-ico ico-purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg></span><span><span class="apple-row-title">${esc(t("footer_org_login"))}</span><span class="apple-row-sub">Participant gate &amp; live fixtures</span></span></span>
+          <span class="row-val">›</span>
+        </button>
       </div>`;
 
   showModal(`
     <div class="modal-content" style="padding-top:24px">
-      <div class="profile-sheet-head">
-        <div class="profile-avatar-badge" aria-hidden="true">${esc(initials)}</div>
-        <div>
-          <div class="section-kicker">${esc(t("profile_kicker"))}</div>
-          <h2 style="margin:0 0 2px">${esc(displayName)}</h2>
-          <div class="muted sm">${state.user ? `${esc(t("mobile_word"))}: ${esc(state.user.phone)} · ${esc((state.user.role || "player").toUpperCase())}` : esc(t("guest_sub"))}</div>
+      <div class="profile-hero-card">
+        <div class="profile-sheet-head">
+          <div class="profile-avatar-badge" aria-hidden="true">${esc(initials)}</div>
+          <div style="min-width:0">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:2px">
+              <h2 style="margin:0;font-size:1.3rem">${esc(displayName)}</h2>
+              <span class="profile-role-pill">${esc(roleLabel)}</span>
+            </div>
+            <div class="muted sm">${state.user ? `+91 ${esc(state.user.phone)} · ${esc(state.city || "Indore")}` : esc(t("guest_sub"))}</div>
+          </div>
         </div>
+        <button type="button" class="btn ${state.user ? "btn-outline" : "btn-primary"} btn-sm" onclick="closeModal(); openAuthModal()">${esc(state.user ? t("sign_out_switch") : t("sign_in"))}</button>
       </div>
 
+      <div class="profile-stats-strip">
+        <button type="button" class="profile-stat-tile" onclick="closeModal(); switchView('passes')">
+          <span>${esc(t("nav_bookings"))}</span>
+          <strong>${myBookings.length}</strong>
+        </button>
+        <button type="button" class="profile-stat-tile" onclick="closeModal(); switchView('passes')">
+          <span>Active Passes</span>
+          <strong style="color:var(--accent-text)">${upcomingCount}</strong>
+        </button>
+        <button type="button" class="profile-stat-tile" onclick="closeModal(); openNotificationsModal()">
+          <span>Alerts</span>
+          <strong style="color:var(--blue-text)">${unreadNotifs}</strong>
+        </button>
+      </div>
+
+      <div class="section-label">Account &amp; Preferences</div>
       <div class="apple-list-group">
         <button type="button" class="apple-list-row" onclick="closeModal(); switchView('passes')">
-          <span>${esc(t("nav_bookings"))}</span>
-          <span class="row-val">${getVisibleMyBookings().length} ›</span>
+          <span class="apple-row-lead">
+            <span class="apple-row-ico ico-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+            <span><span class="apple-row-title">${esc(t("nav_bookings"))}</span><span class="apple-row-sub">QR passes, splits &amp; receipts</span></span>
+          </span>
+          <span class="row-val"><span class="apple-count-badge">${myBookings.length}</span> ›</span>
         </button>
-        <button type="button" class="apple-list-row" onclick="document.getElementById('btn-theme').click(); openProfileSheet();">
-          <span>${esc(t("theme_word"))}</span>
-          <span class="row-val">${esc(curTheme)} ›</span>
+
+        <button type="button" class="apple-list-row" onclick="closeModal(); openNotificationsModal()">
+          <span class="apple-row-lead">
+            <span class="apple-row-ico ico-coral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
+            <span><span class="apple-row-title">Notifications &amp; Reminders</span><span class="apple-row-sub">Booking confirmations &amp; alerts</span></span>
+          </span>
+          <span class="row-val"><span class="apple-count-badge">${unreadNotifs}</span> ›</span>
         </button>
-        <button type="button" class="apple-list-row" onclick="document.getElementById('btn-lang').click(); closeModal(); openProfileSheet();">
-          <span>${esc(t("language_word"))}</span>
-          <span class="row-val">${state.lang === "hi" ? "हिंदी" : "English"} ›</span>
-        </button>
+
+        <div class="apple-list-row" style="cursor:default">
+          <span class="apple-row-lead">
+            <span class="apple-row-ico ico-indigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.5 13A8.5 8.5 0 1 1 11 3.5 6.8 6.8 0 0 0 20.5 13z"/></svg></span>
+            <span><span class="apple-row-title">${esc(t("theme_word"))}</span><span class="apple-row-sub">${isDark ? esc(t("theme_dark")) : esc(t("theme_light"))} appearance</span></span>
+          </span>
+          <button type="button" class="apple-switch" role="switch" aria-checked="${isDark ? "true" : "false"}" aria-label="Toggle Dark Appearance" onclick="document.getElementById('btn-theme').click(); openProfileSheet();"></button>
+        </div>
+
+        <div class="apple-list-row" style="cursor:default">
+          <span class="apple-row-lead">
+            <span class="apple-row-ico ico-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+            <span><span class="apple-row-title">${esc(t("language_word"))}</span><span class="apple-row-sub">English / हिंदी</span></span>
+          </span>
+          <div class="apple-seg-inline" role="group" aria-label="Language toggle">
+            <button type="button" class="${state.lang !== "hi" ? "active" : ""}" onclick="if(state.lang!=='en'){applyLang('en');openProfileSheet();}">EN</button>
+            <button type="button" class="${state.lang === "hi" ? "active" : ""}" onclick="if(state.lang!=='hi'){applyLang('hi');openProfileSheet();}">हिंदी</button>
+          </div>
+        </div>
       </div>
 
       ${partnerRows}
 
-      <button type="button" class="btn btn-primary" style="width:100%" onclick="closeModal(); openAuthModal()">${esc(state.user ? t("sign_out_switch") : t("sign_in"))}</button>
+      <div class="apple-list-group" style="margin-bottom:0">
+        <button type="button" class="apple-list-row" onclick="closeModal(); openPolicyModal('contact')">
+          <span class="apple-row-lead">
+            <span class="apple-row-ico ico-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+            <span><span class="apple-row-title">Help, Refunds &amp; Support</span><span class="apple-row-sub">100% refund policy &amp; WhatsApp helpline</span></span>
+          </span>
+          <span class="row-val">›</span>
+        </button>
+      </div>
     </div>
   `);
 };
@@ -6431,6 +6500,9 @@ function initEventListeners() {
     state.viewMode = btn.dataset.viewMode;
     document.querySelectorAll("#view-mode-toggle [data-view-mode]").forEach((b) => b.classList.toggle("active", b === btn));
     renderDiscover();
+    if (state.viewMode === "map") {
+      document.getElementById("discover-map")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   });
 
   document.querySelectorAll(".metric-pill").forEach((card) => {

@@ -314,12 +314,13 @@
             <h2 data-i18n="nav_bookings">My Bookings</h2>
             <p class="muted" id="my-bookings-subtitle">All QR passes, payment receipts, cancellation refunds, and post-match ratings.</p>
           </div>
-          <button class="btn btn-dark" id="btn-go-discover" data-i18n="book_another">+ Book Another Turf</button>
+          <button class="btn btn-primary" id="btn-go-discover" data-i18n="book_another">+ Book Another Turf</button>
         </div>
         <div id="passes-list" class="passes-grid"></div>
         <div id="passes-empty" class="empty-state hidden">
           <h3 data-i18n="passes_empty_title">No bookings yet</h3>
           <p data-i18n="passes_empty_sub">Find a turf slot or event to book and generate your QR pass.</p>
+          <button type="button" class="btn btn-primary" onclick="switchView('discover')">Explore Turfs &amp; Events</button>
         </div>
       </div>
     </section>
@@ -977,8 +978,8 @@
         <div class="site-footer-actions">
           <button type="button" class="btn btn-outline" onclick="openListTurfModal()" data-i18n="footer_list_turf">+ List Your Turf</button>
           <button type="button" class="btn btn-outline" onclick="openHostEventModal()" data-i18n="footer_host_event">+ Host an Event</button>
-          <button type="button" class="btn btn-dark" onclick="openPartnerLoginModal('owner')" data-i18n="footer_owner_login">Turf Owner Login →</button>
-          <button type="button" class="btn btn-dark" onclick="openPartnerLoginModal('organizer')" data-i18n="footer_org_login">Organizer Login →</button>
+          <button type="button" class="btn btn-outline" onclick="openPartnerLoginModal('owner')" data-i18n="footer_owner_login">Turf Owner Login →</button>
+          <button type="button" class="btn btn-outline" onclick="openPartnerLoginModal('organizer')" data-i18n="footer_org_login">Organizer Login →</button>
         </div>
       </div>
     </footer>
