@@ -4522,6 +4522,19 @@ function computeAthleteStats() {
   let hasMarathon = false;
   let hasReview = false;
   let squadMax = 0;
+  let monthlyLoad = 0;
+  let monthlyMinutes = 0;
+
+  const SPORT_INTENSITY = {
+    Football: 1.35,
+    "Events / Runs": 1.50,
+    Running: 1.50,
+    Badminton: 1.30,
+    Squash: 1.35,
+    Padel: 1.20,
+    Pickleball: 1.15,
+    "Box Cricket": 1.05,
+  };
 
   active.forEach((b) => {
     const v = state.venues.find((x) => x.id === b.venue_id);
@@ -4530,31 +4543,45 @@ function computeAthleteStats() {
     distinctSports.add(sp);
     const startMin = parseHmToMin(String(b.slot_time || "00:00").split("-")[0]);
     const pCount = Number(b.players_count || 0);
+    const durMins = Number(b.duration_mins || 60);
     if (pCount > squadMax) squadMax = pCount;
-    if (b.kind === "venue" && startMin >= 360 && startMin < 600) hasEarlyBird = true;
-    if (b.kind === "venue" && startMin >= 1140) hasNightOwl = true;
+    const isEarly = b.kind === "venue" && startMin >= 360 && startMin < 600;
+    const isNight = b.kind === "venue" && startMin >= 1140;
+    if (isEarly) hasEarlyBird = true;
+    if (isNight) hasNightOwl = true;
     if (pCount >= 8) hasSquad = true;
     if (b.kind === "event") hasMarathon = true;
     if (b.user_rating) hasReview = true;
+
+    if (String(b.booking_date || "").startsWith(thisMonthPrefix)) {
+      monthlyMinutes += durMins;
+      const factor = SPORT_INTENSITY[sp] || 1.2;
+      const timeGrit = (isEarly || isNight) ? 1.08 : 1.0;
+      monthlyLoad += (durMins / 60) * factor * timeGrit;
+    }
   });
 
   const badges = [
-    { id: "early", ico: "🌅", name: "Early Bird", hint: "6–10 AM session", earned: hasEarlyBird, prog: hasEarlyBird ? "1/1" : "0/1", c1: "#ffd60a", c2: "#ff9f0a", glyph: "sun" },
-    { id: "night", ico: "🌙", name: "Floodlight Regular", hint: "7 PM+ night slot", earned: hasNightOwl, prog: hasNightOwl ? "1/1" : "0/1", c1: "#64d2ff", c2: "#0a84ff", glyph: "moon" },
-    { id: "squad", ico: "🤝", name: "Squad Captain", hint: "8+ player booking", earned: hasSquad, prog: `${Math.min(8, squadMax)}/8`, c1: "#30d158", c2: "#0b8043", glyph: "users" },
-    { id: "run", ico: "🏃", name: "Event Finisher", hint: "Marathon or cup", earned: hasMarathon, prog: hasMarathon ? "1/1" : "0/1", c1: "#ff6b35", c2: "#ff375f", glyph: "trophy" },
-    { id: "all", ico: "⚡", name: "All-Rounder", hint: "Play 2+ sports", earned: distinctSports.size >= 2, prog: `${Math.min(2, distinctSports.size)}/2`, c1: "#bf5af2", c2: "#5e5ce6", glyph: "bolt" },
-    { id: "review", ico: "★", name: "Verified Critic", hint: "Rate after play", earned: hasReview, prog: hasReview ? "1/1" : "0/1", c1: "#5ac8fa", c2: "#32ade6", glyph: "star" },
+    { id: "early", name: "Dawn Patrol", hint: "6–10 AM kickoff", earned: hasEarlyBird, prog: hasEarlyBird ? "1/1" : "0/1", c1: "#ffd60a", c2: "#ff8c00", shape: "octagon" },
+    { id: "night", name: "Under The Lights", hint: "7 PM+ night slot", earned: hasNightOwl, prog: hasNightOwl ? "1/1" : "0/1", c1: "#5ac8fa", c2: "#0a84ff", shape: "circle" },
+    { id: "squad", name: "Skipper XI", hint: "8+ player matchday", earned: hasSquad, prog: `${Math.min(8, squadMax)}/8`, c1: "#34d399", c2: "#059669", shape: "shield" },
+    { id: "run", name: "Podium Finish", hint: "Complete Cup or Run", earned: hasMarathon, prog: hasMarathon ? "1/1" : "0/1", c1: "#ff6b35", c2: "#e11d48", shape: "ribbon" },
+    { id: "all", name: "Dual Engine", hint: "Play 2+ sports", earned: distinctSports.size >= 2, prog: `${Math.min(2, distinctSports.size)}/2`, c1: "#c084fc", c2: "#6366f1", shape: "hex" },
+    { id: "review", name: "Club Insider", hint: "Rate venue after play", earned: hasReview, prog: hasReview ? "1/1" : "0/1", c1: "#2dd4bf", c2: "#0284c7", shape: "hex" },
   ];
 
   const totalHours = Math.round((totalMinutes / 60) * 10) / 10;
-  const strainScore = Math.min(21.0, Math.round((totalHours * 2.2 + thisMonthCount * 1.9 + (hasMarathon ? 2.4 : 0)) * 10) / 10);
+  const monthlyHours = Math.round((monthlyMinutes / 60) * 10) / 10;
+  const strainRaw = monthlyLoad > 0 ? 21.0 * (1 - Math.exp(-0.22 * monthlyLoad)) : 0;
+  const strainScore = Math.min(21.0, Math.round(strainRaw * 10) / 10);
 
   return {
     totalBookings: active.length,
     upcomingCount: active.filter((b) => b.status === "confirmed" || b.status === "pending_owner").length,
     thisMonthCount,
     totalHours,
+    monthlyHours,
+    monthlyLoad: Math.round(monthlyLoad * 100) / 100,
     sportCounts,
     distinctSportsCount: distinctSports.size,
     strainScore: strainScore.toFixed(1),
@@ -4563,31 +4590,120 @@ function computeAthleteStats() {
 }
 
 function renderMedalSvg(b) {
-  const gradRim = `medal-rim-${b.id}`;
-  const gradCore = `medal-core-${b.id}`;
-  const glyphMap = {
-    sun: `<circle cx="32" cy="32" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M32 19v4M32 41v4M19 32h4M41 32h4M22.8 22.8l2.8 2.8M38.4 38.4l2.8 2.8M41.2 22.8l-2.8 2.8M25.6 38.4l-2.8 2.8" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
-    moon: `<path d="M38.5 36.8A10.5 10.5 0 0 1 25.2 23.5a10.5 10.5 0 1 0 13.3 13.3Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="39" cy="24" r="1.5" fill="currentColor"/>`,
-    users: `<circle cx="27.5" cy="27" r="4" fill="none" stroke="currentColor" stroke-width="2.1"/><circle cx="37.5" cy="28.5" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M21 41c0-3.8 2.9-6.5 6.5-6.5s6.5 2.7 6.5 6.5M34.5 41c.4-2.9 2.3-5 4.8-5 2.3 0 4 1.8 4.4 5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
-    trophy: `<path d="M25 22h14v7.5a7 7 0 0 1-14 0V22Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><path d="M25 24h-3.5a2.5 2.5 0 0 0 0 5H25M39 24h3.5a2.5 2.5 0 0 1 0 5H39M32 36.5v4.5M27 41h10" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
-    bolt: `<path d="M34 19 23.5 33.5h7.5L29.5 45 41 29.5h-7.5L34 19Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>`,
-    star: `<path d="m32 20 3.4 6.9 7.6 1.1-5.5 5.4 1.3 7.6L32 37.4 25.2 41l1.3-7.6L21 28l7.6-1.1L32 20Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>`,
+  const rim = `mrim-${b.id}`;
+  const bg = `mbg-${b.id}`;
+  const hi = `mhi-${b.id}`;
+  const clip = `mclip-${b.id}`;
+
+  const shells = {
+    octagon: {
+      clipShape: `<polygon points="44,7 70,18 81,44 70,70 44,81 18,70 7,44 18,18"/>`,
+      outer: `<polygon points="44,5 71.5,16.5 83,44 71.5,71.5 44,83 16.5,71.5 5,44 16.5,16.5" fill="url(#${bg})" stroke="url(#${rim})" stroke-width="3.2" stroke-linejoin="round"/>
+              <polygon points="44,10 68,20 78,44 68,68 44,78 20,68 10,44 20,20" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.1"/>`,
+    },
+    circle: {
+      clipShape: `<circle cx="44" cy="44" r="35"/>`,
+      outer: `<circle cx="44" cy="44" r="38" fill="url(#${bg})" stroke="url(#${rim})" stroke-width="3.2"/>
+              <circle cx="44" cy="44" r="33.5" fill="none" stroke="rgba(255,255,255,0.26)" stroke-width="1.1" stroke-dasharray="3 2"/>`,
+    },
+    shield: {
+      clipShape: `<path d="M44 8 75 18v23c0 19-13.2 31.8-31 38C26.2 72.8 13 60 13 41V18L44 8Z"/>`,
+      outer: `<path d="M44 6 77 16.5v24.5c0 20.5-14 34-33 40.5C25 75 11 61.5 11 41V16.5L44 6Z" fill="url(#${bg})" stroke="url(#${rim})" stroke-width="3.2" stroke-linejoin="round"/>
+              <path d="M44 11 72 20v21c0 17-11.5 28.5-28 34-16.5-5.5-28-17-28-34V20L44 11Z" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="1.1"/>`,
+    },
+    ribbon: {
+      clipShape: `<circle cx="44" cy="49" r="29"/>`,
+      outer: `<path d="M27 8h13l4 18H31L27 8Z" fill="${b.c2}" opacity="0.9"/>
+              <path d="M61 8H48l-4 18h13L61 8Z" fill="${b.c1}" opacity="0.92"/>
+              <circle cx="44" cy="49" r="31.5" fill="url(#${bg})" stroke="url(#${rim})" stroke-width="3.2"/>
+              <circle cx="44" cy="49" r="27" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.1"/>`,
+    },
+    hex: {
+      clipShape: `<polygon points="44,8 75,26 75,62 44,80 13,62 13,26"/>`,
+      outer: `<polygon points="44,5.5 77,24.5 77,63.5 44,82.5 11,63.5 11,24.5" fill="url(#${bg})" stroke="url(#${rim})" stroke-width="3.2" stroke-linejoin="round"/>
+              <polygon points="44,11 72,27.5 72,60.5 44,77 16,60.5 16,27.5" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="1.1"/>`,
+    },
   };
+
+  const scenes = {
+    early: `
+      <rect x="6" y="6" width="76" height="44" fill="rgba(255,190,40,0.18)"/>
+      <path d="M44 16v7M26 24l5 5M62 24l-5 5M19 42h7M62 42h7" stroke="#ffd60a" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="44" cy="44" r="14" fill="url(#${hi})"/>
+      <path d="M6 48 Q44 41 82 48 L82 82 L6 82 Z" fill="#0d5e34"/>
+      <path d="M6 55 Q44 48 82 55" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/>
+      <path d="M22 65 L66 65 M44 48 L44 79" stroke="rgba(255,255,255,0.25)" stroke-width="1.4"/>
+      <circle cx="44" cy="60" r="6" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/>
+    `,
+    night: `
+      <rect x="6" y="6" width="76" height="76" fill="#0b1528"/>
+      <polygon points="22,22 48,66 10,66" fill="rgba(100,210,255,0.22)"/>
+      <polygon points="66,22 78,66 40,66" fill="rgba(100,210,255,0.22)"/>
+      <line x1="21" y1="22" x2="21" y2="54" stroke="#8ad8ff" stroke-width="2.3" stroke-linecap="round"/>
+      <rect x="15" y="19" width="12" height="5" rx="2" fill="#e0f4ff"/>
+      <line x1="67" y1="22" x2="67" y2="54" stroke="#8ad8ff" stroke-width="2.3" stroke-linecap="round"/>
+      <rect x="61" y="19" width="12" height="5" rx="2" fill="#e0f4ff"/>
+      <path d="M47.5 18.5a6.5 6.5 0 1 0 6 8.5 5 5 0 1 1-6-8.5Z" fill="#ffd60a"/>
+      <rect x="8" y="53" width="72" height="29" fill="#0e6e3e"/>
+      <path d="M12 58h64M26 53l-6 24M62 53l6 24" stroke="rgba(255,255,255,0.4)" stroke-width="1.4"/>
+    `,
+    squad: `
+      <path d="M10 34h68v46H10Z" fill="rgba(5,150,105,0.28)"/>
+      <path d="M14 27 L44 37 L74 27 L74 35 L44 45 L14 35 Z" fill="url(#${hi})"/>
+      <circle cx="44" cy="24" r="5" fill="#ffffff" opacity="0.92"/>
+      <circle cx="30" cy="49" r="3.5" fill="#a7f3d0"/>
+      <circle cx="44" cy="54" r="4.2" fill="#ffffff"/>
+      <circle cx="58" cy="49" r="3.5" fill="#a7f3d0"/>
+      <circle cx="36" cy="65" r="3" fill="#6ee7b7"/>
+      <circle cx="52" cy="65" r="3" fill="#6ee7b7"/>
+      <path d="M30 49 44 54 58 49 M36 65 44 54 52 65" fill="none" stroke="rgba(255,255,255,0.48)" stroke-width="1.6" stroke-linecap="round"/>
+    `,
+    run: `
+      <path d="M12 58 Q44 40 76 58" fill="none" stroke="rgba(255,214,10,0.45)" stroke-width="5"/>
+      <path d="M33 34h22v12a11 11 0 0 1-22 0V34Z" fill="url(#${hi})"/>
+      <path d="M33 37h-5.5a3.5 3.5 0 0 0 0 7H33M55 37h5.5a3.5 3.5 0 0 1 0 7H55" fill="none" stroke="#ffd60a" stroke-width="2.4" stroke-linecap="round"/>
+      <rect x="41.5" y="56" width="5" height="9" fill="#ffd60a"/>
+      <rect x="34" y="64" width="20" height="5" rx="2.5" fill="url(#${hi})"/>
+      <path d="M18 46 Q44 37 70 46" fill="none" stroke="#ffffff" stroke-width="2" stroke-dasharray="4 3" opacity="0.8"/>
+    `,
+    all: `
+      <circle cx="44" cy="44" r="24" fill="none" stroke="rgba(192,132,252,0.35)" stroke-width="2" stroke-dasharray="14 6"/>
+      <ellipse cx="44" cy="44" rx="26" ry="11" transform="rotate(-28 44 44)" fill="none" stroke="#a5b4fc" stroke-width="2"/>
+      <ellipse cx="44" cy="44" rx="26" ry="11" transform="rotate(28 44 44)" fill="none" stroke="#f0abfc" stroke-width="2"/>
+      <polygon points="48,19 31,46 43,46 39,69 57,41 45,41" fill="url(#${hi})" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/>
+    `,
+    review: `
+      <circle cx="44" cy="44" r="23" fill="none" stroke="rgba(45,212,191,0.38)" stroke-width="2.2"/>
+      <polygon points="44,18 51.5,33.2 68.3,35.6 56.1,47.5 59,64.2 44,56.3 29,64.2 31.9,47.5 19.7,35.6 36.5,33.2" fill="url(#${hi})" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="M37.5 44.5 42 49l9.5-10" fill="none" stroke="#042f2e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    `,
+  };
+
+  const sh = shells[b.shape] || shells.hex;
   return `
-    <svg class="medal-svg" viewBox="0 0 64 64" aria-hidden="true">
+    <svg class="medal-svg" viewBox="0 0 88 88" aria-hidden="true">
       <defs>
-        <linearGradient id="${gradRim}" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="${b.c1}" stop-opacity="${b.earned ? "1" : "0.45"}" />
-          <stop offset="100%" stop-color="${b.c2}" stop-opacity="${b.earned ? "1" : "0.35"}" />
+        <linearGradient id="${rim}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="${b.c1}"/>
+          <stop offset="50%" stop-color="#ffffff" stop-opacity="0.75"/>
+          <stop offset="100%" stop-color="${b.c2}"/>
         </linearGradient>
-        <linearGradient id="${gradCore}" x1="15%" y1="10%" x2="85%" y2="90%">
-          <stop offset="0%" stop-color="${b.earned ? b.c1 : "#3a3a40"}" stop-opacity="${b.earned ? "0.28" : "0.22"}" />
-          <stop offset="100%" stop-color="${b.earned ? b.c2 : "#1c1c20"}" stop-opacity="${b.earned ? "0.44" : "0.35"}" />
+        <linearGradient id="${bg}" x1="15%" y1="10%" x2="85%" y2="90%">
+          <stop offset="0%" stop-color="${b.c1}" stop-opacity="0.34"/>
+          <stop offset="100%" stop-color="#0d131a" stop-opacity="0.94"/>
         </linearGradient>
+        <linearGradient id="${hi}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#fff4b8"/>
+          <stop offset="45%" stop-color="${b.c1}"/>
+          <stop offset="100%" stop-color="${b.c2}"/>
+        </linearGradient>
+        <clipPath id="${clip}">${sh.clipShape}</clipPath>
       </defs>
-      <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="url(#${gradCore})" stroke="url(#${gradRim})" stroke-width="2.6" stroke-linejoin="round"/>
-      <polygon points="32,10 50.5,20.8 50.5,43.2 32,54 13.5,43.2 13.5,20.8" fill="none" stroke="rgba(255,255,255,${b.earned ? "0.28" : "0.10"})" stroke-width="1.1"/>
-      <g style="color:${b.earned ? b.c1 : "#8e8e93"}">${glyphMap[b.glyph] || glyphMap.star}</g>
+      ${sh.outer}
+      <g clip-path="url(#${clip})">
+        ${scenes[b.id] || scenes.review}
+        <path d="M8 24 Q44 6 80 24 L80 8 L8 8 Z" fill="rgba(255,255,255,0.16)"/>
+      </g>
     </svg>
   `;
 }
@@ -4826,9 +4942,10 @@ function renderProfileHub() {
               </div>
             </div>
             <div class="fitness-legend-col">
-              <div class="whoop-strain-pill">
+              <div class="whoop-strain-pill" role="button" tabindex="0" onclick="openStrainInfoModal()" title="How Match Strain is calculated">
                 <span class="ring-dot" style="margin-right:0;background:var(--accent)"></span>
                 <span>Match Strain ${stats.strainScore} · ${readinessLabel}</span>
+                <span class="strain-info-q">ⓘ</span>
               </div>
               <div class="ring-metric-line">
                 <span><span class="ring-dot" style="background:#ff375f"></span>Monthly Games</span>
@@ -4844,6 +4961,7 @@ function renderProfileHub() {
               </div>
             </div>
           </div>
+          <div class="strain-formula-note">Monthly Strain (0–21): sport-weighted hours &times; intensity on an exponential Borg curve (${stats.monthlyHours}h this month · ${stats.monthlyLoad} load). <button type="button" class="link-inline-btn" onclick="openStrainInfoModal()">See math →</button></div>
           <div class="profile-stats-strip" style="margin:12px 0 6px">
             <button type="button" class="profile-stat-tile" onclick="switchView('passes')">
               <span>Matches</span>
@@ -5035,6 +5153,22 @@ window.applyProfileFiltersToExplore = () => {
 
 window.openProfileSheet = () => {
   switchView("profile");
+};
+
+window.openStrainInfoModal = () => {
+  const stats = computeAthleteStats();
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">TELEMETRY MODEL</div>
+      <h2 style="margin:0 0 8px">How Match Strain Works</h2>
+      <p class="muted sm" style="margin:0 0 14px">Modeled on the 0.0–21.0 WHOOP Borg scale using your active bookings this calendar month so it scales realistically without saturating after a few games.</p>
+      <div class="split-box sm" style="display:flex;flex-direction:column;gap:8px">
+        <div><strong>1. Weighted Monthly Load (${stats.monthlyLoad}):</strong> Each booking this month adds <code>(hours &times; sport_intensity &times; time_grit)</code>.</div>
+        <div><strong>2. Sport Multipliers:</strong> Running/Events <strong>1.50&times;</strong> · Football/Squash <strong>1.35&times;</strong> · Badminton <strong>1.30&times;</strong> · Padel <strong>1.20&times;</strong> · Pickleball <strong>1.15&times;</strong> · Box Cricket <strong>1.05&times;</strong> (+8% grit for Dawn 6–10 AM or Floodlight 7 PM+ slots).</div>
+        <div><strong>3. Logarithmic Curve:</strong> <code>Strain = 21 &times; (1 &minus; e<sup>&minus;0.22 &times; load</sup>)</code> &rarr; currently <strong>${stats.strainScore} / 21.0</strong> from <strong>${stats.monthlyHours}h</strong> played this month.</div>
+      </div>
+    </div>
+  `);
 };
 
 const SHARE_ACCENT_PALETTES = {
@@ -5273,7 +5407,8 @@ function drawAthleteShareCanvas() {
     ctx.fillText(b.earned ? "★" : b.prog, hx, hy + 6);
     ctx.fillStyle = b.earned ? "#ffffff" : "rgba(255,255,255,0.45)";
     ctx.font = "600 13px -apple-system, BlinkMacSystemFont, sans-serif";
-    ctx.fillText(b.name.split(" ")[0], hx, hy + 64);
+    const shortMap = { early: "Dawn", night: "Lights", squad: "Skipper", run: "Podium", all: "Dual", review: "Insider" };
+    ctx.fillText(shortMap[b.id] || b.name.split(" ")[0], hx, hy + 64);
   });
   ctx.textAlign = "left";
 

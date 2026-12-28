@@ -3235,6 +3235,26 @@ label.portal-filter-select select {
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
+  cursor: pointer;
+}
+.strain-info-q {
+  opacity: 0.72;
+  font-size: 11px;
+}
+.strain-formula-note {
+  font-size: 11px;
+  color: var(--label-2);
+  line-height: 1.45;
+  margin-bottom: 10px;
+}
+.link-inline-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 @media (max-width: 460px) {
   .fitness-rings-row {
@@ -3296,19 +3316,19 @@ label.portal-filter-select select {
   box-shadow: 0 6px 18px rgba(0, 122, 61, 0.14);
 }
 .medal-svg-wrap {
-  width: 58px;
-  height: 58px;
+  width: 76px;
+  height: 76px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .medal-svg-wrap svg {
-  width: 58px;
-  height: 58px;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.22));
+  width: 76px;
+  height: 76px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.28));
 }
 .award-medal-card.is-locked .medal-svg-wrap svg {
-  filter: grayscale(1) opacity(0.58);
+  filter: saturate(0.45) brightness(0.86);
 }
 .award-medal-card strong {
   display: block;
