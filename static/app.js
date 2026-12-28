@@ -699,10 +699,19 @@ window.updateStripChevronState = (stripEl) => {
   if (!wrap || !stripEl) return;
   const leftBtn = wrap.querySelector('[data-strip-scroll="-1"]');
   const rightBtn = wrap.querySelector('[data-strip-scroll="1"]');
+  const alreadyShowingArrows = wrap.classList.contains("is-scrollable");
+  const isScrollable = alreadyShowingArrows
+    ? stripEl.scrollWidth > stripEl.clientWidth + 78
+    : stripEl.scrollWidth > stripEl.clientWidth + 2;
+  wrap.classList.toggle("is-scrollable", isScrollable);
+  stripEl.closest(".schedule-block, #modal-step-2-date")?.classList.toggle("is-scrollable", isScrollable);
+  if (!isScrollable) {
+    stripEl.scrollLeft = 0;
+    return;
+  }
   const maxScroll = Math.max(0, stripEl.scrollWidth - stripEl.clientWidth - 2);
   if (leftBtn) leftBtn.disabled = stripEl.scrollLeft <= 2;
   if (rightBtn) rightBtn.disabled = stripEl.scrollLeft >= maxScroll;
-  wrap.classList.toggle("is-scrollable", maxScroll > 4);
 };
 
 window.scrollDateStrip = (btn, dir) => {
@@ -6317,6 +6326,9 @@ function initEventListeners() {
   renderAuthChip();
   state.filterDate = todayIso(0);
   renderDiscoverDateStrip();
+  window.addEventListener("resize", () => {
+    document.querySelectorAll(".date-cards-strip, .date-strip").forEach((s) => updateStripChevronState(s));
+  });
   applyTheme(getPreferredTheme(), false);
 
   if (window.matchMedia) {
