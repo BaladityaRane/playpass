@@ -3056,6 +3056,246 @@ label.portal-filter-select select {
   background: linear-gradient(135deg, #111827 0%, #374151 55%, #1f2937 100%);
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.36);
 }
+/* Collectible Card Skins layered over Accent */
+.athlete-pass-card[data-skin="carbon"] {
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.03) 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.25) 0 2px, transparent 2px 6px),
+    linear-gradient(145deg, #0b0e14 0%, #1c222e 55%, #0e131b 100%);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.athlete-pass-card[data-skin="holo"] {
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.22) 0%, rgba(56, 189, 248, 0.16) 28%, rgba(236, 72, 153, 0.2) 56%, rgba(16, 185, 129, 0.18) 82%, transparent 100%),
+    linear-gradient(135deg, #1e1b4b 0%, #312e81 48%, #0f766e 100%);
+  box-shadow: 0 18px 46px rgba(99, 102, 241, 0.38);
+}
+.athlete-pass-card[data-skin="gold"] {
+  background: linear-gradient(135deg, #78350f 0%, #b45309 34%, #d97706 62%, #451a03 100%);
+  border-color: rgba(253, 224, 71, 0.55);
+  box-shadow: 0 18px 44px rgba(217, 119, 6, 0.34);
+}
+.athlete-pass-card[data-skin="turf"] {
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px) 0 0 / 34px 34px,
+    linear-gradient(135deg, #052e16 0%, #047857 52%, #065f46 100%);
+}
+.athlete-pass-card[data-skin="crimson"] {
+  background: linear-gradient(135deg, #450a0a 0%, #991b1b 45%, #c2410c 100%);
+  box-shadow: 0 18px 42px rgba(220, 38, 38, 0.32);
+}
+.athlete-pass-card > * {
+  position: relative;
+  z-index: 1;
+}
+.athlete-card-badges-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.athlete-archetype-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.16);
+  border: 0.5px solid rgba(255, 255, 255, 0.25);
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.athlete-streak-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 214, 10, 0.22);
+  border: 0.5px solid rgba(255, 214, 10, 0.45);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fef08a;
+}
+.athlete-tier-bar {
+  background: rgba(0, 0, 0, 0.24);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+.athlete-tier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.athlete-tier-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.athlete-tier-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, #34d399, #fde047);
+  transition: width var(--dur-base) var(--ease-out);
+}
+.skin-chips-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.skin-chip-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--fill-2);
+  color: var(--label);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.skin-chip-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+/* ---------- Leaderboard & Competitive Rank Panel ---------- */
+.rivalry-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border: 0.5px solid var(--accent);
+  margin-bottom: 12px;
+}
+.rivalry-callout strong {
+  display: block;
+  font-size: var(--text-subhead);
+  color: var(--accent-text);
+}
+.rivalry-callout span {
+  display: block;
+  font-size: 12px;
+  color: var(--label-2);
+}
+.lb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--fill-2);
+  border: 0.5px solid var(--border);
+}
+.lb-row.is-me {
+  background: linear-gradient(90deg, var(--accent-soft) 0%, transparent 100%), var(--bg-cell);
+  border-color: var(--accent);
+}
+.lb-rank {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--fill-1);
+  color: var(--label);
+  flex-shrink: 0;
+}
+.lb-row:nth-child(1) .lb-rank { background: #facc15; color: #422006; }
+.lb-row:nth-child(2) .lb-rank { background: #cbd5e1; color: #0f172a; }
+.lb-row:nth-child(3) .lb-rank { background: #d97706; color: #ffffff; }
+.lb-meta {
+  flex: 1;
+  min-width: 0;
+}
+.lb-meta strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-subhead);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lb-meta span {
+  display: block;
+  font-size: 11px;
+  color: var(--label-2);
+}
+.lb-score-col {
+  text-align: right;
+  flex-shrink: 0;
+}
+.lb-score-col strong {
+  display: block;
+  font-size: var(--text-subhead);
+  color: var(--accent-text);
+}
+.lb-score-col span {
+  display: block;
+  font-size: 11px;
+  color: var(--label-2);
+}
+
+/* ---------- Linked WhatsApp Groups ---------- */
+.wa-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 0.5px solid var(--border);
+  background: var(--fill-2);
+}
+.wa-group-info {
+  flex: 1;
+  min-width: 170px;
+}
+.wa-group-info strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-subhead);
+}
+.wa-group-info span {
+  display: block;
+  font-size: 12px;
+  color: var(--label-2);
+}
+.wa-group-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 .athlete-pass-top {
   display: flex;
   align-items: center;

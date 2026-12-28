@@ -542,6 +542,11 @@ function defaultPlayerProfile() {
     primary_sport: "Football",
     favorite_sports: ["Football"],
     skill_level: "Intermediate",
+    handle: "",
+    primary_sport: "Football",
+    favorite_sports: ["Football"],
+    skill_level: "Intermediate",
+    archetype: "Playmaker",
     jersey_number: "",
     position: "",
     bio: "",
@@ -549,10 +554,13 @@ function defaultPlayerProfile() {
     preferred_time: "evening",
     monthly_goal: 4,
     avatar_color: "emerald",
+    card_skin: "classic",
+    featured_badge: "",
     tshirt_size: "M",
     blood_group: "O+",
     emergency_contact: "",
     favorite_venue_ids: [],
+    wa_groups: [],
     squad: [],
     editing: false,
   };
@@ -571,6 +579,7 @@ function getPlayerProfile() {
     Object.assign(base, state.user.profile);
   }
   base.favorite_venue_ids = Array.isArray(base.favorite_venue_ids) ? base.favorite_venue_ids : [];
+  base.wa_groups = Array.isArray(base.wa_groups) ? base.wa_groups : [];
   base.squad = Array.isArray(base.squad) ? base.squad : [];
   base.favorite_sports = Array.isArray(base.favorite_sports) && base.favorite_sports.length ? base.favorite_sports : [base.primary_sport || "Football"];
   return base;
@@ -1905,7 +1914,10 @@ function switchView(viewName, options = {}) {
   });
 
   if (viewName === "passes") renderPasses();
-  if (viewName === "profile") renderProfileHub();
+  if (viewName === "profile") {
+    renderProfileHub();
+    loadLeaderboardData(state.leaderboardSport || "All");
+  }
   if (viewName === "owner" && canAccessOwner()) loadOwnerOverview();
   if (viewName === "organizer" && canAccessOrganizer()) loadOrganizerOverview();
   if (viewName === "admin" && canAccessAdmin()) loadAdminOverview();
@@ -4250,13 +4262,15 @@ window.openSplitModal = async (bookingId) => {
 
   const waSplitMsg = `💸 Turf Split for ${b.venue_name} (${formatHumanDate(b.booking_date)} ${b.slot_time})\nTotal Slot: ₹${b.slot_amount}\nPer Player (${b.players_count || 10}): ₹${defaultShare}\nPlease pay your share & I'll mark you Paid in PlayPass (${b.booking_code})!`;
 
-  const profSquad = getPlayerProfile().squad || [];
-  const quickSquadHtml = profSquad.length
-    ? `<div style="margin-bottom:10px">
-         <div class="muted sm" style="margin-bottom:6px">Tap teammate from Saved Squad to add ₹${defaultShare}:</div>
-         <div class="code-chip">${profSquad.map((sq, idx) => `<button type="button" class="code-chip" onclick="quickAddSquadSplit(${bookingId}, ${idx})">+ ${esc(sq.name)}</button>`).join("")}</div>
+  const waGroups = getPlayerProfile().wa_groups || [];
+  const quickGroupBlastHtml = waGroups.length
+    ? `<div style="margin-bottom:12px">
+         <div class="muted sm" style="margin-bottom:6px">Blast this ₹${defaultShare} split straight to your Linked WhatsApp Group:</div>
+         <div class="code-chip">${waGroups
+           .map((g, idx) => `<button type="button" class="code-chip" onclick="blastSplitToGroup(${bookingId}, ${idx})">💬 Send to ${esc(g.name)}</button>`)
+           .join("")}</div>
        </div>`
-    : "";
+    : `<div class="muted sm" style="margin-bottom:10px">Tip: Link your WhatsApp turf groups in <strong>Profile</strong> to send 1-tap match &amp; split messages.</div>`;
 
   showModal(`
     <div class="modal-content" style="padding-top:26px">
@@ -4264,40 +4278,34 @@ window.openSplitModal = async (bookingId) => {
       <h2 style="margin:0 0 6px">${esc(b.venue_name)} · ₹${b.slot_amount}</h2>
       <p class="muted sm" style="margin:0 0 12px">${esc(formatHumanDate(b.booking_date))} · ${esc(b.slot_time)} · Collected so far: <strong>₹${paidSum} / ₹${b.slot_amount}</strong></p>
 
+      ${quickGroupBlastHtml}
       <div class="stack-list" style="margin-bottom:14px">${listHtml}</div>
 
       <div class="split-box" style="margin-bottom:12px">
-        <strong>+ Add Squad Player</strong>
-        ${quickSquadHtml}
-        <div class="form-row">
+        <strong>+ Track Individual Payment</strong>
+        <div class="form-row" style="margin-top:8px">
           <label>Name <input type="text" id="split-name" placeholder="Rohan" /></label>
           <label>Phone (optional) <input type="tel" id="split-phone" placeholder="98260XXXXX" /></label>
         </div>
         <div class="form-row">
           <label>Share Amount (₹) <input type="number" id="split-amt" value="${defaultShare}" min="10" /></label>
-          <div style="display:flex;align-items:flex-end"><button type="button" class="btn btn-primary" style="width:100%" onclick="addSplitPlayer(${bookingId})">Add to Split List</button></div>
+          <div style="display:flex;align-items:flex-end"><button type="button" class="btn btn-primary" style="width:100%" onclick="addSplitPlayer(${bookingId})">Add to Tracker</button></div>
         </div>
       </div>
 
-      <a class="btn btn-dark" href="https://wa.me/?text=${encodeURIComponent(waSplitMsg)}" target="_blank" rel="noopener">💬 Send Payment Request on WhatsApp</a>
+      <a class="btn btn-dark" href="https://wa.me/?text=${encodeURIComponent(waSplitMsg)}" target="_blank" rel="noopener">💬 Share Split on WhatsApp</a>
     </div>
   `);
 };
 
-window.quickAddSquadSplit = async (bookingId, idx) => {
+window.blastSplitToGroup = (bookingId, groupIdx) => {
   const b = state.bookings.find((x) => x.id === bookingId);
-  const mem = (getPlayerProfile().squad || [])[idx];
-  if (!b || !mem) return;
-  const share_amount = Math.round(b.slot_amount / Math.max(1, b.players_count || 10));
-  try {
-    await api(`/api/bookings/${bookingId}/splits`, {
-      method: "POST",
-      body: JSON.stringify({ action: "add", player_name: mem.name, phone: mem.phone || "", share_amount }),
-    });
-    await window.openSplitModal(bookingId);
-  } catch (err) {
-    showToast(err.message);
-  }
+  const g = (getPlayerProfile().wa_groups || [])[groupIdx];
+  if (!b || !g) return;
+  const count = Math.max(2, Number(g.players_count || b.players_count || 10));
+  const share = Math.round(b.slot_amount / count);
+  const msg = `🏟️ *${g.name} — Match & Split Confirmed!*\n📍 ${b.venue_name}\n📅 ${formatHumanDate(b.booking_date)} · ⏰ ${b.slot_time}\n💸 Total: ₹${b.slot_amount} → *₹${share}/player* (${count} players)\n🎟️ Pass Code: ${b.booking_code}\n\nDrop "IN" + UPI once sent!`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
 };
 
 window.addSplitPlayer = async (bookingId) => {
@@ -4575,6 +4583,45 @@ function computeAthleteStats() {
   const strainRaw = monthlyLoad > 0 ? 21.0 * (1 - Math.exp(-0.22 * monthlyLoad)) : 0;
   const strainScore = Math.min(21.0, Math.round(strainRaw * 10) / 10);
 
+  // Weekly play streak (Monday-Sunday buckets)
+  const getWeekStartIso = (isoStr) => {
+    const d = new Date(`${String(isoStr).slice(0, 10)}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return "";
+    const diffToMon = (d.getDay() + 6) % 7;
+    d.setDate(d.getDate() - diffToMon);
+    return d.toISOString().slice(0, 10);
+  };
+  const activeWeeks = new Set(active.map((b) => getWeekStartIso(b.booking_date)).filter(Boolean));
+  const curWeekDate = new Date(`${todayIso(0)}T00:00:00`);
+  curWeekDate.setDate(curWeekDate.getDate() - ((curWeekDate.getDay() + 6) % 7));
+  const thisWeekIso = curWeekDate.toISOString().slice(0, 10);
+  const streakAliveThisWeek = activeWeeks.has(thisWeekIso);
+  let streakWeeks = 0;
+  const probeDate = new Date(curWeekDate);
+  if (!streakAliveThisWeek) probeDate.setDate(probeDate.getDate() - 7);
+  while (activeWeeks.has(probeDate.toISOString().slice(0, 10)) && streakWeeks < 52) {
+    streakWeeks += 1;
+    probeDate.setDate(probeDate.getDate() - 7);
+  }
+
+  const earnedBadgesCount = badges.filter((b) => b.earned).length;
+  const xp = active.length * 100 + Math.round(totalHours * 60) + earnedBadgesCount * 150;
+  const tiers = [
+    { name: "Rookie", min: 0, next: "Regular", nextAt: 300 },
+    { name: "Regular", min: 300, next: "Contender", nextAt: 800 },
+    { name: "Contender", min: 800, next: "City Legend", nextAt: 1600 },
+    { name: "City Legend", min: 1600, next: "Indore Elite", nextAt: 2800 },
+    { name: "Indore Elite", min: 2800, next: null, nextAt: 2800 },
+  ];
+  let tierInfo = tiers[0];
+  for (const tObj of tiers) {
+    if (xp >= tObj.min) tierInfo = tObj;
+  }
+  const tierPct = tierInfo.next
+    ? Math.min(100, Math.max(4, Math.round(((xp - tierInfo.min) / (tierInfo.nextAt - tierInfo.min)) * 100)))
+    : 100;
+  const xpToNext = tierInfo.next ? Math.max(0, tierInfo.nextAt - xp) : 0;
+
   return {
     totalBookings: active.length,
     upcomingCount: active.filter((b) => b.status === "confirmed" || b.status === "pending_owner").length,
@@ -4585,9 +4632,38 @@ function computeAthleteStats() {
     sportCounts,
     distinctSportsCount: distinctSports.size,
     strainScore: strainScore.toFixed(1),
+    streakWeeks,
+    streakAliveThisWeek,
+    xp,
+    tierInfo: { ...tierInfo, tierPct, xpToNext },
     badges,
   };
 }
+
+async function loadLeaderboardData(sport = "All") {
+  state.leaderboardSport = sport || "All";
+  try {
+    const qs = state.leaderboardSport && state.leaderboardSport !== "All"
+      ? `?sport=${encodeURIComponent(state.leaderboardSport)}`
+      : "";
+    const data = await api(`/api/leaderboard${qs}`);
+    state.leaderboard = data;
+    if (state.view === "profile") renderProfileHub();
+  } catch (e) {}
+}
+
+window.setLeaderboardFilter = (sport) => {
+  loadLeaderboardData(sport || "All");
+};
+
+window.challengeIndoreRivals = () => {
+  const stats = computeAthleteStats();
+  const prof = getPlayerProfile();
+  const lb = state.leaderboard || {};
+  const rankStr = lb.you ? `Ranked #${lb.you.rank} in Indore` : `${stats.tierInfo.name} Tier`;
+  const msg = `🔥 *PlayPass Indore Challenge* 🔥\n${state.user?.name || "I"} just hit *${rankStr}* (${stats.xp} XP · ${stats.strainScore} Match Strain · ${prof.archetype || "Playmaker"}).\n\nThink you can top my score this month? Book a ${prof.primary_sport || "Turf"} slot & catch me on the leaderboard: ${window.location.origin}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+};
 
 function renderMedalSvg(b) {
   const rim = `mrim-${b.id}`;
@@ -4755,29 +4831,44 @@ function renderProfileHub() {
         .join("")
     : `<div class="muted sm">Tap the <strong>♡</strong> heart on any turf or court in Explore to pin your home venues here for 1-tap rebooking.</div>`;
 
-  const squadHtml = prof.squad.length
-    ? `<div class="code-chip">${prof.squad
+  const waGroupsHtml = prof.wa_groups.length
+    ? prof.wa_groups
         .map(
-          (mem, idx) => `
-          <span class="mini-chip" style="gap:6px;padding:6px 10px">
-            <strong>${esc(mem.name)}</strong>${mem.phone ? ` · ${esc(mem.phone)}` : ""}
-            <button type="button" style="border:0;background:none;color:var(--red-text);font-weight:700;cursor:pointer;padding:0 2px" aria-label="Remove ${esc(mem.name)}" onclick="removeSquadMember(${idx})">×</button>
-          </span>`
+          (grp, idx) => `
+          <div class="wa-group-row">
+            <div class="wa-group-info">
+              <strong>💬 ${esc(grp.name)} <span class="mini-chip">${SPORT_ICONS[grp.sport] || "⚡"} ${esc(grp.sport || "Football")}</span></strong>
+              <span>Default split: ${Number(grp.players_count || 10)} players${grp.invite_url ? " · WhatsApp Link Connected" : ""}</span>
+            </div>
+            <div class="wa-group-actions">
+              <button type="button" class="btn btn-primary btn-sm" onclick="blastMatchPollToGroup(${idx})">📣 Call Game</button>
+              ${grp.invite_url ? `<a class="btn btn-outline btn-sm" href="${esc(grp.invite_url)}" target="_blank" rel="noopener">Open Chat</a>` : ""}
+              <button type="button" class="btn btn-outline btn-sm" aria-label="Remove ${esc(grp.name)}" onclick="removeWaGroup(${idx})">✕</button>
+            </div>
+          </div>`
         )
-        .join("")}</div>`
-    : `<div class="muted sm">Save regular teammates so Cost Splitting &amp; Squad rosters fill in 1 tap.</div>`;
+        .join("")
+    : `<div class="muted sm">Link your actual WhatsApp turf/padel groups (e.g. <em>"Sunday 8AM Turf Boys"</em>) to send 1-tap availability polls &amp; ₹ cost splits right after booking.</div>`;
 
   const editFormHtml = _profileEditing
     ? `
       <form id="profile-custom-form" class="profile-panel-card" onsubmit="submitProfileCustomization(event)">
         <div class="profile-panel-head">
-          <h3>Customize Athlete Pass &amp; Autofill</h3>
+          <h3>Customize Athlete Card &amp; Identity</h3>
           <button type="button" class="btn btn-outline btn-sm" onclick="toggleProfileEdit(false)">Cancel</button>
         </div>
         <div class="stack-form">
           <div class="form-row">
             <label>Display Name <input type="text" id="prof-edit-name" value="${esc(state.user?.name || "")}" placeholder="Your athlete name" maxlength="80" /></label>
+            <label>@Handle <input type="text" id="prof-edit-handle" value="${esc(prof.handle || "")}" placeholder="aarav_10" maxlength="22" /></label>
+          </div>
+          <div class="form-row">
             <label>Jersey # (0–99) <input type="text" id="prof-edit-jersey" value="${esc(prof.jersey_number || "")}" placeholder="10" maxlength="2" /></label>
+            <label>Playstyle Archetype
+              <select id="prof-edit-archetype">
+                ${["Playmaker", "Clutch Striker", "Brick Wall", "All-Rounder", "Pace Setter", "Night Grinder", "Box Dominator", "Net Boss"].map((a) => `<option value="${a}" ${prof.archetype === a ? "selected" : ""}>${a}</option>`).join("")}
+              </select>
+            </label>
           </div>
           <div class="form-row">
             <label>Primary Sport
@@ -4792,7 +4883,7 @@ function renderProfileHub() {
             </label>
           </div>
           <div class="form-row">
-            <label>Position / Style <input type="text" id="prof-edit-pos" value="${esc(prof.position || "")}" placeholder="Striker, All-Rounder, 10K Pacer..." maxlength="40" /></label>
+            <label>Position / Role <input type="text" id="prof-edit-pos" value="${esc(prof.position || "")}" placeholder="Striker, All-Rounder, 10K Pacer..." maxlength="40" /></label>
             <label>Home Indore Area
               <select id="prof-edit-area">
                 ${Object.entries(AREA_COORDS_LABELS).map(([coord, lbl]) => `<option value="${coord}" ${prof.home_area === coord ? "selected" : ""}>${esc(lbl)}</option>`).join("")}
@@ -4800,6 +4891,43 @@ function renderProfileHub() {
             </label>
           </div>
           <label>Short Athlete Bio <input type="text" id="prof-edit-bio" value="${esc(prof.bio || "")}" placeholder="Always up for 8 PM floodlight 6v6..." maxlength="140" /></label>
+          <div>
+            <span class="cluster-label">Collectible Card Finish</span>
+            <div class="skin-chips-row">
+              ${[
+                ["classic", "✨ Classic"],
+                ["carbon", "🖤 Carbon"],
+                ["holo", "🌈 Holo Foil"],
+                ["gold", "🏆 Gold"],
+                ["turf", "🏟️ Night Pitch"],
+                ["crimson", "🔥 Volt Red"],
+              ]
+                .map(([skKey, skLbl]) => `<button type="button" class="skin-chip-btn ${(prof.card_skin || "classic") === skKey ? "active" : ""}" onclick="selectProfileSkin('${skKey}')">${skLbl}</button>`)
+                .join("")}
+            </div>
+          </div>
+          <div class="form-row">
+            <div>
+              <span class="cluster-label">Spotlight Accent</span>
+              <div class="color-swatches-row" style="margin-top:6px">
+                ${[
+                  ["emerald", "#047857"],
+                  ["blue", "#0369a1"],
+                  ["coral", "#b91c1c"],
+                  ["indigo", "#4338ca"],
+                  ["graphite", "#374151"],
+                ]
+                  .map(([key, hex]) => `<button type="button" class="swatch-btn ${prof.avatar_color === key ? "active" : ""}" style="background:${hex}" aria-label="Card color ${key}" onclick="selectProfileColor('${key}')"></button>`)
+                  .join("")}
+              </div>
+            </div>
+            <label>Pinned Trophy Badge
+              <select id="prof-edit-badge">
+                <option value="">Auto Showcase</option>
+                ${stats.badges.map((bd) => `<option value="${bd.id}" ${prof.featured_badge === bd.id ? "selected" : ""}>${esc(bd.name)}${bd.earned ? " ✓" : " (Chasing)"}</option>`).join("")}
+              </select>
+            </label>
+          </div>
           <div class="form-row">
             <label>T-Shirt Size (Events)
               <select id="prof-edit-tshirt">
@@ -4813,21 +4941,7 @@ function renderProfileHub() {
             </label>
           </div>
           <label>Emergency Contact (Auto-fill for Marathons) <input type="tel" id="prof-edit-emerg" value="${esc(prof.emergency_contact || "")}" placeholder="10-digit family mobile" maxlength="10" /></label>
-          <div>
-            <span class="cluster-label">Pass Card Theme</span>
-            <div class="color-swatches-row" style="margin-top:6px">
-              ${[
-                ["emerald", "#047857"],
-                ["blue", "#0369a1"],
-                ["coral", "#b91c1c"],
-                ["indigo", "#4338ca"],
-                ["graphite", "#374151"],
-              ]
-                .map(([key, hex]) => `<button type="button" class="swatch-btn ${prof.avatar_color === key ? "active" : ""}" style="background:${hex}" aria-label="Card color ${key}" onclick="selectProfileColor('${key}')"></button>`)
-                .join("")}
-            </div>
-          </div>
-          <button type="submit" class="btn btn-primary">Save Athlete Profile</button>
+          <button type="submit" class="btn btn-primary">Save Athlete Card</button>
         </div>
       </form>`
     : "";
@@ -4861,12 +4975,55 @@ function renderProfileHub() {
         </button>
       </div>`;
 
+  const lbData = state.leaderboard || { leaders: [], you: null, total_players: 0 };
+  const lbSport = state.leaderboardSport || "All";
+  const nextRival = lbData.you && lbData.leaders?.length
+    ? lbData.leaders.find((r) => r.rank === lbData.you.rank - 1)
+    : null;
+  const rivalryBannerHtml = lbData.you
+    ? `<div class="rivalry-callout">
+         <div>
+           <strong>Indore Rank #${lbData.you.rank} of ${lbData.total_players} · ${stats.tierInfo.name} (${stats.xp} XP)</strong>
+           <span>${nextRival ? `${Math.max(10, nextRival.xp - lbData.you.xp)} XP behind #${nextRival.rank} ${esc(nextRival.name)} — 1 match pushes you up!` : "You're holding Top Rank on this board! Share your card to defend the spot."}</span>
+         </div>
+         <button type="button" class="btn btn-primary btn-sm" onclick="challengeIndoreRivals()">⚡ Challenge Friends</button>
+       </div>`
+    : `<div class="rivalry-callout">
+         <div>
+           <strong>Climb Indore's Athlete Standings</strong>
+           <span>Play a match or marathon to claim your Indore Rank &amp; unlock ${stats.tierInfo.next || "Indore Elite"} Tier.</span>
+         </div>
+         <button type="button" class="btn btn-primary btn-sm" onclick="applyProfileFiltersToExplore()">Book Match →</button>
+       </div>`;
+
+  const lbRowsHtml = (lbData.leaders || []).length
+    ? (lbData.leaders || []).slice(0, 6)
+        .map(
+          (e) => `
+          <div class="lb-row ${e.is_me ? "is-me" : ""}">
+            <span class="lb-rank">${e.rank <= 3 ? ["🥇", "🥈", "🥉"][e.rank - 1] : `#${e.rank}`}</span>
+            <div class="lb-meta">
+              <strong>${esc(e.name)}${e.jersey_number ? ` <span class="mini-chip">#${esc(e.jersey_number)}</span>` : ""}${e.is_me ? ` <span class="mini-chip">You</span>` : ""}</strong>
+              <span>${SPORT_ICONS[e.primary_sport] || "⚡"} ${esc(e.primary_sport)} · ${esc(e.archetype)} · ${esc(e.tier)}</span>
+            </div>
+            <div class="lb-score-col">
+              <strong>${e.xp} XP</strong>
+              <span>${e.strain} Strain · ${e.matches}G</span>
+            </div>
+          </div>`
+        )
+        .join("")
+    : `<div class="muted sm">Loading Indore athlete standings...</div>`;
+
+  const pinnedBadgeObj = stats.badges.find((b) => b.id === prof.featured_badge) || stats.badges.find((b) => b.earned) || null;
+  const closestGoalBadge = stats.badges.find((b) => !b.earned);
+
   root.innerHTML = `
     <div class="section-header">
       <div>
         <div class="section-kicker">PLAYPASS ATHLETE HUB</div>
         <h2>${state.user ? esc(displayName) : "Your Athlete Pass"}</h2>
-        <p class="muted">Personalize your sports identity, saved turfs, squad mates, and instant checkout defaults.</p>
+        <p class="muted">Custom card flair, Indore standings, streaks, trophy case &amp; WhatsApp game groups.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn btn-outline" onclick="applyProfileFiltersToExplore()">Explore For Me →</button>
@@ -4876,23 +5033,34 @@ function renderProfileHub() {
 
     <div class="profile-hub-grid">
       <div class="profile-hub-col">
-        <div class="athlete-pass-card" data-accent="${esc(prof.avatar_color || "emerald")}">
+        <div class="athlete-pass-card" data-accent="${esc(prof.avatar_color || "emerald")}" data-skin="${esc(prof.card_skin || "classic")}">
           <div class="athlete-pass-top">
             <span class="athlete-jersey-chip">${sportEmoji} ${esc(prof.primary_sport)} · ${esc(prof.skill_level)}</span>
             <span class="athlete-jersey-chip">${prof.jersey_number ? `#${esc(prof.jersey_number)}` : esc(roleLabel)}</span>
           </div>
           <div class="athlete-main-row">
             <div class="athlete-avatar-lg" aria-hidden="true">${esc(initials)}</div>
-            <div style="min-width:0">
+            <div style="min-width:0;flex:1">
               <div class="athlete-name">${esc(displayName)}</div>
-              <div class="athlete-meta-line">${esc(prof.position || prof.primary_sport + " Player")} · ${esc(homeAreaName)}</div>
-              <div class="athlete-meta-line">${state.user ? `+91 ${esc(state.user.phone)}` : "Guest mode · Syncs when signed in"}</div>
+              <div class="athlete-meta-line">${prof.handle ? `@${esc(prof.handle.replace(/^@+/, ""))} · ` : ""}${esc(prof.position || prof.primary_sport + " Player")} · ${esc(homeAreaName)}</div>
             </div>
           </div>
+          <div class="athlete-card-badges-row">
+            <span class="athlete-archetype-pill">⚡ ${esc(prof.archetype || "Playmaker")}</span>
+            <span class="athlete-streak-chip">🔥 ${stats.streakWeeks > 0 ? `${stats.streakWeeks}W Streak${stats.streakAliveThisWeek ? "" : " · Play Sun!"}` : "Start Week 1 Streak"}</span>
+            ${pinnedBadgeObj ? `<span class="athlete-archetype-pill">🏅 ${esc(pinnedBadgeObj.name)}</span>` : ""}
+          </div>
           ${prof.bio ? `<div class="athlete-bio-line">“${esc(prof.bio)}”</div>` : ""}
+          <div class="athlete-tier-bar">
+            <div class="athlete-tier-head">
+              <span>${esc(stats.tierInfo.name)} Tier · ${stats.xp} XP</span>
+              <span>${stats.tierInfo.next ? `${stats.tierInfo.xpToNext} XP to ${stats.tierInfo.next}` : "Max Tier Reached"}</span>
+            </div>
+            <div class="athlete-tier-track"><div class="athlete-tier-fill" style="width:${stats.tierInfo.tierPct}%"></div></div>
+          </div>
           <div class="athlete-card-actions">
             <button type="button" class="athlete-glass-btn is-solid" onclick="openShareProfileCard()">📤 Share Card</button>
-            <button type="button" class="athlete-glass-btn" onclick="toggleProfileEdit(true)">✎ Customize</button>
+            <button type="button" class="athlete-glass-btn" onclick="toggleProfileEdit(true)">✎ Customize Skin</button>
             <button type="button" class="athlete-glass-btn" onclick="switchView('passes')">QR (${stats.totalBookings})</button>
           </div>
         </div>
@@ -5014,23 +5182,50 @@ function renderProfileHub() {
 
         <div class="profile-panel-card">
           <div class="profile-panel-head">
-            <h3>Saved Turfs &amp; Quick Rebook</h3>
-            <button type="button" class="btn btn-outline btn-sm" onclick="switchView('discover')">+ Browse Venues</button>
+            <div>
+              <div class="section-kicker" style="margin-bottom:2px">COMPETE IN INDORE</div>
+              <h3>City Leaderboard</h3>
+            </div>
+            <div class="apple-seg-inline" role="group" aria-label="Leaderboard sport filter">
+              <button type="button" class="${lbSport === "All" ? "active" : ""}" onclick="setLeaderboardFilter('All')">All Indore</button>
+              <button type="button" class="${lbSport !== "All" ? "active" : ""}" onclick="setLeaderboardFilter('${esc(prof.primary_sport)}')">${esc(prof.primary_sport)}</button>
+            </div>
           </div>
-          <div class="fav-turfs-list">${favVenuesHtml}</div>
+          ${rivalryBannerHtml}
+          <div class="lb-list">${lbRowsHtml}</div>
+          ${closestGoalBadge ? `<div class="muted sm" style="margin-top:10px">🎯 Next unlock: <strong>${esc(closestGoalBadge.name)}</strong> (${esc(closestGoalBadge.hint)}) · +150 XP bonus</div>` : ""}
         </div>
 
         <div class="profile-panel-card">
           <div class="profile-panel-head">
-            <h3>Saved Squad (${prof.squad.length}/12)</h3>
-            <span class="muted sm">1-tap cost splits &amp; team rosters</span>
+            <div>
+              <div class="section-kicker" style="margin-bottom:2px">REAL GROUP CHATS</div>
+              <h3>Linked WhatsApp Groups (${prof.wa_groups.length}/8)</h3>
+            </div>
+            <span class="muted sm">1-tap game callouts &amp; cost splits</span>
           </div>
-          <div class="fav-turfs-list" style="margin-bottom:12px">${squadHtml}</div>
-          <form class="inline-form" onsubmit="addSquadTeammate(event)" style="margin-top:0">
-            <input type="text" id="prof-squad-name" placeholder="Teammate name" maxlength="60" required />
-            <input type="tel" id="prof-squad-phone" placeholder="Mobile (optional)" maxlength="10" />
-            <button type="submit" class="btn btn-primary btn-sm">+ Add Teammate</button>
+          <div class="fav-turfs-list" style="margin-bottom:12px">${waGroupsHtml}</div>
+          <form class="stack-form" onsubmit="addWaGroup(event)" style="gap:8px;margin-top:0">
+            <div class="form-row">
+              <input type="text" id="prof-wag-name" placeholder="Group name (e.g. Sunday 8AM Turf)" maxlength="50" required />
+              <input type="url" id="prof-wag-link" placeholder="chat.whatsapp.com/... (optional)" maxlength="120" />
+            </div>
+            <div class="form-row">
+              <select id="prof-wag-sport">
+                ${["Football", "Cricket", "Pickleball", "Padel", "Running"].map((s) => `<option value="${s}" ${prof.primary_sport === s ? "selected" : ""}>${SPORT_ICONS[s] || ""} ${s}</option>`).join("")}
+              </select>
+              <input type="number" id="prof-wag-players" value="10" min="2" max="22" placeholder="Players" />
+              <button type="submit" class="btn btn-primary btn-sm">+ Link Group</button>
+            </div>
           </form>
+        </div>
+
+        <div class="profile-panel-card">
+          <div class="profile-panel-head">
+            <h3>Saved Turfs &amp; Quick Rebook</h3>
+            <button type="button" class="btn btn-outline btn-sm" onclick="switchView('discover')">+ Browse Venues</button>
+          </div>
+          <div class="fav-turfs-list">${favVenuesHtml}</div>
         </div>
 
         <div>
@@ -5098,6 +5293,10 @@ window.selectProfileColor = (colorKey) => {
   savePlayerProfile({ avatar_color: colorKey }, { toastMsg: "" });
 };
 
+window.selectProfileSkin = (skinKey) => {
+  savePlayerProfile({ card_skin: skinKey }, { toastMsg: "" });
+};
+
 window.stepMonthlyGoal = (delta) => {
   const cur = Number(getPlayerProfile().monthly_goal || 4);
   const next = Math.max(1, Math.min(30, cur + delta));
@@ -5108,34 +5307,54 @@ window.submitProfileCustomization = async (e) => {
   e.preventDefault();
   const patch = {
     display_name: document.getElementById("prof-edit-name")?.value.trim() || undefined,
+    handle: document.getElementById("prof-edit-handle")?.value.trim().replace(/^@+/, "") || "",
     jersey_number: document.getElementById("prof-edit-jersey")?.value.trim() || "",
+    archetype: document.getElementById("prof-edit-archetype")?.value || "Playmaker",
     primary_sport: document.getElementById("prof-edit-sport")?.value || "Football",
     skill_level: document.getElementById("prof-edit-skill")?.value || "Intermediate",
     position: document.getElementById("prof-edit-pos")?.value.trim() || "",
     home_area: document.getElementById("prof-edit-area")?.value || "22.7244,75.8839",
     bio: document.getElementById("prof-edit-bio")?.value.trim() || "",
+    featured_badge: document.getElementById("prof-edit-badge")?.value || "",
     tshirt_size: document.getElementById("prof-edit-tshirt")?.value || "M",
     blood_group: document.getElementById("prof-edit-blood")?.value || "O+",
     emergency_contact: document.getElementById("prof-edit-emerg")?.value.trim() || "",
   };
   _profileEditing = false;
-  await savePlayerProfile(patch, { toastMsg: "Athlete profile updated!" });
+  await savePlayerProfile(patch, { toastMsg: "Athlete Card & profile updated!" });
+  loadLeaderboardData(state.leaderboardSport || "All");
 };
 
-window.addSquadTeammate = async (e) => {
+window.addWaGroup = async (e) => {
   e.preventDefault();
-  const name = document.getElementById("prof-squad-name")?.value.trim();
-  const phone = document.getElementById("prof-squad-phone")?.value.trim() || "";
+  const name = document.getElementById("prof-wag-name")?.value.trim();
   if (!name) return;
+  const rawUrl = (document.getElementById("prof-wag-link")?.value || "").trim();
+  const cleanUrl = /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{8,48}$/.test(rawUrl) ? rawUrl : "";
+  if (rawUrl && !cleanUrl) {
+    showToast("Paste a valid https://chat.whatsapp.com/... invite link or leave link blank.");
+    return;
+  }
+  const sport = document.getElementById("prof-wag-sport")?.value || getPlayerProfile().primary_sport || "Football";
+  const players_count = Math.max(2, Math.min(22, Number(document.getElementById("prof-wag-players")?.value || 10)));
   const prof = getPlayerProfile();
-  const nextSquad = [...prof.squad, { name, phone: phone.replace(/\D/g, "").slice(-10) }].slice(0, 12);
-  await savePlayerProfile({ squad: nextSquad }, { toastMsg: `Added ${name} to Saved Squad!` });
+  const nextGroups = [...prof.wa_groups, { name, invite_url: cleanUrl, sport, players_count }].slice(0, 8);
+  await savePlayerProfile({ wa_groups: nextGroups }, { toastMsg: `Linked "${name}" WhatsApp group!` });
 };
 
-window.removeSquadMember = async (idx) => {
+window.removeWaGroup = async (idx) => {
   const prof = getPlayerProfile();
-  const nextSquad = prof.squad.filter((_, i) => i !== idx);
-  await savePlayerProfile({ squad: nextSquad }, { toastMsg: "Teammate removed." });
+  const nextGroups = prof.wa_groups.filter((_, i) => i !== idx);
+  await savePlayerProfile({ wa_groups: nextGroups }, { toastMsg: "WhatsApp group unlinked." });
+};
+
+window.blastMatchPollToGroup = (idx) => {
+  const prof = getPlayerProfile();
+  const grp = (prof.wa_groups || [])[idx];
+  if (!grp) return;
+  const area = AREA_COORDS_LABELS[prof.home_area] || "Indore";
+  const msg = `🔥 *${grp.name} — Who's IN for ${grp.sport}?*\n📍 Area: ${area}\n👥 Target Squad: ${grp.players_count} players\n📲 Book & check live open slots on PlayPass:\n${window.location.origin}\n\nReply IN with your preferred time!`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
 };
 
 window.applyProfileFiltersToExplore = () => {
@@ -5246,22 +5465,30 @@ function drawAthleteShareCanvas() {
   ctx.stroke();
 
   // Header badge & PlayPass mark
-  ctx.fillStyle = pal.primary;
-  drawRoundedRect(ctx, 88, 92, 224, 38, 19);
+  const skinColors = {
+    gold: "#eab308",
+    holo: "#a855f7",
+    carbon: "#64748b",
+    turf: "#10b981",
+    crimson: "#ef4444",
+  };
+  const badgeCol = skinColors[prof.card_skin] || pal.primary;
+  ctx.fillStyle = badgeCol;
+  drawRoundedRect(ctx, 88, 92, 260, 38, 19);
   ctx.fill();
-  ctx.fillStyle = "#04120a";
-  ctx.font = "800 17px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText("PLAYPASS ATHLETE", 112, 117);
+  ctx.fillStyle = (prof.card_skin === "gold" || (!prof.card_skin || prof.card_skin === "classic") && (prof.avatar_color || "emerald") === "emerald") ? "#04120a" : "#ffffff";
+  ctx.font = "800 16px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(`PLAYPASS · ${String(stats.tierInfo.name).toUpperCase()}`, 108, 117);
 
   ctx.fillStyle = "rgba(255,255,255,0.68)";
   ctx.font = "700 18px -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.textAlign = "right";
-  ctx.fillText(`INDORE · ${areaLabel.toUpperCase()}`, W - 88, 117);
+  ctx.fillText(`${stats.xp} XP · ${areaLabel.toUpperCase()}`, W - 88, 117);
   ctx.textAlign = "left";
 
   // Initials Avatar + Identity
   const avGrad = ctx.createLinearGradient(88, 168, 200, 280);
-  avGrad.addColorStop(0, pal.primary);
+  avGrad.addColorStop(0, badgeCol);
   avGrad.addColorStop(1, pal.secondary);
   drawRoundedRect(ctx, 88, 168, 112, 112, 32);
   ctx.fillStyle = avGrad;
@@ -5277,9 +5504,9 @@ function drawAthleteShareCanvas() {
   ctx.font = "800 42px -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.fillText(name.slice(0, 20), 224, 212);
 
-  ctx.fillStyle = "rgba(255,255,255,0.72)";
-  ctx.font = "600 22px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText(`${handle} · ${prof.primary_sport || "Football"} · ${prof.skill_level || "Regular"}`, 224, 248);
+  ctx.fillStyle = "rgba(255,255,255,0.78)";
+  ctx.font = "600 21px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(`${handle} · ${prof.archetype || "Playmaker"} · ${prof.primary_sport || "Football"}`, 224, 248);
 
   if (prof.bio) {
     ctx.fillStyle = "rgba(255,255,255,0.58)";

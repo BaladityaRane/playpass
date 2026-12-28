@@ -444,9 +444,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
 
     def _parse_profile_json(self, raw_json) -> dict:
         defaults = {
+            "handle": "",
             "primary_sport": "Football",
             "favorite_sports": ["Football"],
             "skill_level": "Intermediate",
+            "archetype": "Playmaker",
             "jersey_number": "",
             "position": "",
             "bio": "",
@@ -454,10 +456,13 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             "preferred_time": "evening",
             "monthly_goal": 4,
             "avatar_color": "emerald",
+            "card_skin": "classic",
+            "featured_badge": "",
             "tshirt_size": "M",
             "blood_group": "O+",
             "emergency_contact": "",
             "favorite_venue_ids": [],
+            "wa_groups": [],
             "squad": [],
         }
         try:
@@ -474,9 +479,24 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         allowed_skills = ("Casual", "Intermediate", "Competitive")
         allowed_times = ("All", "morning", "evening", "tonight")
         allowed_colors = ("emerald", "blue", "coral", "indigo", "graphite")
+        allowed_skins = ("classic", "carbon", "holo", "gold", "turf", "crimson")
+        allowed_archetypes = (
+            "Playmaker",
+            "Clutch Striker",
+            "Brick Wall",
+            "All-Rounder",
+            "Pace Setter",
+            "Night Grinder",
+            "Box Dominator",
+            "Net Boss",
+        )
+        allowed_badges = ("", "early", "night", "squad", "run", "all", "review")
         allowed_sizes = ("XS", "S", "M", "L", "XL", "XXL")
         allowed_blood = ("O+", "A+", "B+", "AB+", "O-", "A-", "B-", "AB-")
 
+        if "handle" in data:
+            h_clean = re.sub(r"[^a-zA-Z0-9_.]", "", str(data.get("handle") or "").lstrip("@"))[:22]
+            base["handle"] = h_clean
         if "primary_sport" in data and data["primary_sport"] in allowed_sports:
             base["primary_sport"] = data["primary_sport"]
         if isinstance(data.get("favorite_sports"), list):
@@ -484,6 +504,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             base["favorite_sports"] = list(dict.fromkeys(clean_sp))[:5] or [base["primary_sport"]]
         if "skill_level" in data and data["skill_level"] in allowed_skills:
             base["skill_level"] = data["skill_level"]
+        if "archetype" in data and data["archetype"] in allowed_archetypes:
+            base["archetype"] = data["archetype"]
         if "jersey_number" in data:
             jn = re.sub(r"\D", "", str(data.get("jersey_number") or ""))[:2]
             base["jersey_number"] = jn
@@ -504,6 +526,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 pass
         if "avatar_color" in data and data["avatar_color"] in allowed_colors:
             base["avatar_color"] = data["avatar_color"]
+        if "card_skin" in data and data["card_skin"] in allowed_skins:
+            base["card_skin"] = data["card_skin"]
+        if "featured_badge" in data and str(data.get("featured_badge") or "") in allowed_badges:
+            base["featured_badge"] = str(data.get("featured_badge") or "")
         if "tshirt_size" in data and data["tshirt_size"] in allowed_sizes:
             base["tshirt_size"] = data["tshirt_size"]
         if "blood_group" in data and data["blood_group"] in allowed_blood:
@@ -520,6 +546,28 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 except (TypeError, ValueError):
                     continue
             base["favorite_venue_ids"] = fids
+        if isinstance(data.get("wa_groups"), list):
+            groups = []
+            for grp in data["wa_groups"][:8]:
+                if not isinstance(grp, dict):
+                    continue
+                gname = sanitize_text(grp.get("name") or "", max_len=50)
+                if not gname:
+                    continue
+                raw_link = str(grp.get("invite_url") or "").strip()
+                clean_link = raw_link if re.fullmatch(r"https://chat\.whatsapp\.com/[A-Za-z0-9_-]{8,48}", raw_link) else ""
+                gsport = grp.get("sport") if grp.get("sport") in allowed_sports else base["primary_sport"]
+                try:
+                    gplayers = max(2, min(22, int(grp.get("players_count") or 10)))
+                except (TypeError, ValueError):
+                    gplayers = 10
+                groups.append({
+                    "name": gname,
+                    "invite_url": clean_link,
+                    "sport": gsport,
+                    "players_count": gplayers,
+                })
+            base["wa_groups"] = groups
         if isinstance(data.get("squad"), list):
             sq = []
             for mem in data["squad"][:12]:
@@ -700,6 +748,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "Sign in to load your cloud player profile.")
                     return
                 self._send_json(HTTPStatus.OK, {"user": user, "profile": user["profile"]})
+                return
+            if path == "/api/leaderboard":
+                self._get_leaderboard(conn, query)
                 return
             if path == "/api/venues":
                 self._get_venues(conn, query)
@@ -924,6 +975,210 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         conn.commit()
         updated = self._extract_session_user(conn)
         self._send_json(HTTPStatus.OK, {"user": updated, "profile": clean_profile})
+
+    def _get_leaderboard(self, conn, query: dict) -> None:
+        import math
+
+        sport_filter = sanitize_text((query.get("sport") or [""])[0], max_len=24)
+        current_user = self._extract_session_user(conn)
+        cur_uid = current_user["id"] if current_user else None
+        cur_phone = re.sub(r"\D", "", str(current_user.get("phone") or ""))[-10:] if current_user else ""
+
+        users_by_id = {}
+        users_by_phone = {}
+        for ur in conn.execute("SELECT id, name, phone, role, profile_json FROM users").fetchall():
+            prof = self._parse_profile_json(ur["profile_json"])
+            ph = re.sub(r"\D", "", str(ur["phone"] or ""))[-10:]
+            rec = {
+                "uid": ur["id"],
+                "phone": ph,
+                "raw_name": ur["name"] or "PlayPass Athlete",
+                "profile": prof,
+            }
+            users_by_id[ur["id"]] = rec
+            if ph:
+                users_by_phone[ph] = rec
+
+        month_prefix = now_ist().date().isoformat()[:7]
+        sport_intensity = {
+            "Football": 1.35,
+            "Events / Runs": 1.50,
+            "Running": 1.50,
+            "Badminton": 1.30,
+            "Squash": 1.35,
+            "Padel": 1.20,
+            "Pickleball": 1.15,
+            "Box Cricket": 1.05,
+        }
+
+        buckets = {}
+
+        def get_bucket(bkey: str, default_name: str, prof: dict, is_me: bool):
+            if bkey not in buckets:
+                buckets[bkey] = {
+                    "raw_name": default_name,
+                    "profile": prof,
+                    "is_me": is_me,
+                    "matches": 0,
+                    "minutes": 0,
+                    "monthly_load": 0.0,
+                    "sports": set(),
+                    "early": False,
+                    "night": False,
+                    "squad": False,
+                    "event": False,
+                    "review": False,
+                }
+            elif is_me:
+                buckets[bkey]["is_me"] = True
+            return buckets[bkey]
+
+        # Include registered users so signed-in profiles show up even at 0 matches
+        for uid, urec in users_by_id.items():
+            is_me = bool((cur_uid and uid == cur_uid) or (cur_phone and urec["phone"] == cur_phone))
+            bkey = f"ph:{urec['phone']}" if urec["phone"] else f"uid:{uid}"
+            get_bucket(bkey, urec["raw_name"], urec["profile"], is_me)
+
+        rows = conn.execute(
+            """
+            SELECT b.user_id, b.customer_name, b.customer_phone, b.kind, b.booking_date,
+                   b.slot_time, b.duration_mins, b.players_count,
+                   COALESCE(v.sport, 'Football') AS venue_sport,
+                   CASE WHEN r.id IS NOT NULL THEN 1 ELSE 0 END AS has_review
+            FROM bookings b
+            LEFT JOIN venues v ON v.id = b.venue_id
+            LEFT JOIN reviews r ON r.booking_id = b.id
+            WHERE b.status != 'cancelled'
+              AND COALESCE(b.booking_source, 'online') != 'walkin'
+              AND COALESCE(b.customer_name, '') NOT LIKE 'Walk-In%'
+            """
+        ).fetchall()
+
+        for row in rows:
+            ph = re.sub(r"\D", "", str(row["customer_phone"] or ""))[-10:]
+            uid = row["user_id"]
+            urec = users_by_id.get(uid) or (users_by_phone.get(ph) if ph else None)
+            is_me = bool((cur_uid and uid == cur_uid) or (cur_phone and ph == cur_phone))
+            if urec:
+                bkey = f"ph:{urec['phone']}" if urec["phone"] else f"uid:{urec['uid']}"
+                prof = urec["profile"]
+                dname = urec["raw_name"]
+            elif ph:
+                bkey = f"ph:{ph}"
+                prof = self._parse_profile_json("{}")
+                dname = row["customer_name"] or "Indore Athlete"
+            else:
+                cname = sanitize_text(row["customer_name"] or "Indore Athlete", max_len=40)
+                bkey = f"nm:{cname.lower()}"
+                prof = self._parse_profile_json("{}")
+                dname = cname
+
+            bk = get_bucket(bkey, dname, prof, is_me)
+            bk["matches"] += 1
+            dur = int(row["duration_mins"] or 60)
+            bk["minutes"] += dur
+            sp = "Events / Runs" if row["kind"] == "event" else (row["venue_sport"] or "Football")
+            bk["sports"].add(sp)
+            if row["kind"] == "event":
+                bk["event"] = True
+            if int(row["players_count"] or 0) >= 8:
+                bk["squad"] = True
+            if row["has_review"]:
+                bk["review"] = True
+            start_str = str(row["slot_time"] or "00:00").split("-")[0].strip()
+            smin = 0
+            if ":" in start_str:
+                try:
+                    hh, mm = start_str.split(":")[:2]
+                    smin = int(hh) * 60 + int(mm[:2])
+                except ValueError:
+                    smin = 0
+            is_early = row["kind"] == "venue" and 360 <= smin < 600
+            is_night = row["kind"] == "venue" and smin >= 1140
+            if is_early:
+                bk["early"] = True
+            if is_night:
+                bk["night"] = True
+            if str(row["booking_date"] or "").startswith(month_prefix):
+                factor = sport_intensity.get(sp, 1.2)
+                bk["monthly_load"] += (dur / 60.0) * factor * (1.08 if (is_early or is_night) else 1.0)
+
+        def mask_public_name(raw_name: str, is_self: bool) -> str:
+            clean = sanitize_text(raw_name or "Athlete", max_len=40)
+            if is_self:
+                return clean
+            parts = [re.sub(r"[^A-Za-z0-9]", "", p) for p in clean.split()]
+            parts = [p for p in parts if p]
+            if len(parts) >= 2:
+                return f"{parts[0]} {parts[1][0].upper()}."
+            return parts[0] if parts else "Athlete"
+
+        def tier_for_xp(xp_val: int) -> str:
+            if xp_val >= 2800:
+                return "Indore Elite"
+            if xp_val >= 1600:
+                return "City Legend"
+            if xp_val >= 800:
+                return "Contender"
+            if xp_val >= 300:
+                return "Regular"
+            return "Rookie"
+
+        entries = []
+        for bk in buckets.values():
+            if bk["matches"] == 0 and not bk["is_me"]:
+                continue
+            prof = bk["profile"]
+            p_sport = prof.get("primary_sport") or (next(iter(bk["sports"]), "Football"))
+            if sport_filter and sport_filter != "All":
+                if p_sport != sport_filter and sport_filter not in bk["sports"]:
+                    if not bk["is_me"]:
+                        continue
+            hours = round(bk["minutes"] / 60.0, 1)
+            badges_cnt = sum([
+                1 if bk["early"] else 0,
+                1 if bk["night"] else 0,
+                1 if bk["squad"] else 0,
+                1 if bk["event"] else 0,
+                1 if len(bk["sports"]) >= 2 else 0,
+                1 if bk["review"] else 0,
+            ])
+            xp = bk["matches"] * 100 + int(round(hours * 60)) + badges_cnt * 150
+            strain = round(21.0 * (1.0 - math.exp(-0.22 * bk["monthly_load"])), 1) if bk["monthly_load"] > 0 else 0.0
+            entries.append({
+                "name": mask_public_name(bk["raw_name"], bk["is_me"]),
+                "handle": prof.get("handle") or "",
+                "jersey_number": prof.get("jersey_number") or "",
+                "primary_sport": p_sport,
+                "archetype": prof.get("archetype") or "Playmaker",
+                "card_skin": prof.get("card_skin") or "classic",
+                "avatar_color": prof.get("avatar_color") or "emerald",
+                "featured_badge": prof.get("featured_badge") or "",
+                "matches": bk["matches"],
+                "hours": hours,
+                "strain": min(21.0, strain),
+                "xp": xp,
+                "tier": tier_for_xp(xp),
+                "badges_count": badges_cnt,
+                "is_me": bk["is_me"],
+            })
+
+        entries.sort(key=lambda e: (e["xp"], e["strain"], e["matches"], 1 if e["is_me"] else 0), reverse=True)
+        you = None
+        for idx, e in enumerate(entries, start=1):
+            e["rank"] = idx
+            if e["is_me"]:
+                you = e
+
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "leaders": entries[:15],
+                "total_players": len(entries),
+                "you": you,
+                "sport": sport_filter or "All",
+            },
+        )
 
     def _auth_send_otp(self, conn, data: dict) -> None:
         ip = self._client_ip()
