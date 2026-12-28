@@ -2482,16 +2482,40 @@ function renderEventCard(e) {
 
 /* MODAL */
 let _lastModalTrigger = null;
+let _lastTapTarget = null;
 function showModal(html, { preserveScroll = false } = {}) {
   const backdrop = document.getElementById("modal-backdrop");
   const sheet = document.getElementById("modal-sheet");
   const wasHidden = backdrop && backdrop.classList.contains("hidden");
   if (wasHidden) {
-    _lastModalTrigger = document.activeElement;
+    _lastModalTrigger = _lastTapTarget || document.activeElement;
+    if (sheet) {
+      sheet.dataset.modalFresh = "1";
+      clearTimeout(sheet._freshTimer);
+      sheet._freshTimer = setTimeout(() => {
+        delete sheet.dataset.modalFresh;
+      }, 320);
+    }
   }
   const savedScrollTop = !wasHidden && preserveScroll && sheet ? sheet.scrollTop : 0;
   document.getElementById("modal-body").innerHTML = html;
   backdrop.classList.remove("hidden");
+  if (wasHidden && sheet && window.innerWidth > 600) {
+    const trig = _lastModalTrigger && _lastModalTrigger.isConnected ? _lastModalTrigger : null;
+    if (trig && typeof trig.getBoundingClientRect === "function") {
+      const tr = trig.getBoundingClientRect();
+      const sr = sheet.getBoundingClientRect();
+      if (sr.width > 0 && sr.height > 0 && tr.width > 0) {
+        const ox = Math.min(88, Math.max(12, ((tr.left + tr.width / 2 - sr.left) / sr.width) * 100));
+        const oy = Math.min(88, Math.max(12, ((tr.top + tr.height / 2 - sr.top) / sr.height) * 100));
+        sheet.style.transformOrigin = `${ox.toFixed(1)}% ${oy.toFixed(1)}%`;
+      } else {
+        sheet.style.transformOrigin = "50% 50%";
+      }
+    } else {
+      sheet.style.transformOrigin = "50% 50%";
+    }
+  }
   if (!wasHidden && preserveScroll && sheet) {
     sheet.scrollTop = savedScrollTop;
   }
@@ -2536,11 +2560,17 @@ function positionCalendarPopover(pop, triggerEl) {
   if (left + popWidth > window.innerWidth - 12) left = window.innerWidth - popWidth - 12;
 
   let top = rect.bottom + 8;
+  let placedAbove = false;
   if (top + popHeight > window.innerHeight - 12 && rect.top - popHeight - 8 > 12) {
     top = rect.top - popHeight - 8;
+    placedAbove = true;
   } else if (top + popHeight > window.innerHeight - 12) {
     top = Math.max(12, window.innerHeight - popHeight - 12);
   }
+  const trigCx = (rect.left + rect.right) / 2;
+  const originX = Math.max(16, Math.min(popWidth - 16, Math.round(trigCx - left)));
+  const originY = placedAbove ? "100%" : "0%";
+  pop.style.transformOrigin = `${originX}px ${originY}`;
   pop.style.left = `${Math.round(left)}px`;
   pop.style.top = `${Math.round(top)}px`;
 }
@@ -6212,6 +6242,14 @@ function applyTheme(theme) {
 
 /* LISTENERS */
 function initEventListeners() {
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      const target = e.target instanceof Element ? e.target.closest("button, a, .card, [role='button'], [onclick]") : null;
+      if (target) _lastTapTarget = target;
+    },
+    { capture: true, passive: true }
+  );
   renderAuthChip();
   state.filterDate = todayIso(0);
   renderDiscoverDateStrip();

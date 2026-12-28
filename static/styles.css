@@ -9,6 +9,8 @@
   --font-campaign: "Barlow Condensed", "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   --bg: #08090c;
   --surface: #111318;
@@ -93,6 +95,8 @@
   --font-campaign: "Barlow Condensed", "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   --bg: #ffffff;
   --surface: #ffffff;
@@ -900,7 +904,7 @@ textarea:focus-visible,
   max-width: 100%;
   text-align: center;
   white-space: normal;
-  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.15s ease;
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), transform 0.24s var(--ease-spring);
 }
 
 .btn:disabled {
@@ -911,7 +915,9 @@ textarea:focus-visible,
 }
 
 .btn:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.96);
+  transition-duration: 0.09s;
+  transition-timing-function: var(--ease-out);
 }
 
 .btn-sm {
@@ -1636,7 +1642,7 @@ textarea:focus-visible,
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.26s var(--ease-out);
 }
 
 .card:hover .card-media img {
@@ -4869,7 +4875,29 @@ html[data-theme="dark"] {
 @keyframes pp-modal-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
+    transform: scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pp-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pp-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -4877,38 +4905,27 @@ html[data-theme="dark"] {
   }
 }
 
-@keyframes pp-sheet-up {
-  from {
-    opacity: 0;
-    transform: translateY(28px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes pp-toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 14px);
+    transform: translate(-50%, 12px) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translate(-50%, 0) scale(1);
   }
 }
 
 .view.active {
-  animation: pp-view-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pp-view-in 0.22s var(--ease-out) both;
 }
 
 .spotlight-card {
-  animation: pp-fade-soft 0.22s ease both;
+  animation: pp-fade-soft 0.22s var(--ease-out) both;
 }
 
 .spotlight-card > img {
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.26s var(--ease-out);
 }
 
 .spotlight-card:hover > img {
@@ -4916,7 +4933,7 @@ html[data-theme="dark"] {
 }
 
 .cards-grid {
-  transition: opacity 0.14s ease;
+  transition: opacity 0.18s var(--ease-out);
 }
 
 .cards-grid.is-loading {
@@ -4925,47 +4942,119 @@ html[data-theme="dark"] {
 }
 
 .cards-grid .card,
-.passes-grid .pass-card {
-  animation: pp-card-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+.passes-grid .pass-card,
+.kpi-grid .kpi-card {
+  animation: pp-card-in 0.23s var(--ease-out) both;
 }
 
 .cards-grid .card:nth-child(1),
-.passes-grid .pass-card:nth-child(1) { animation-delay: 0ms; }
+.passes-grid .pass-card:nth-child(1),
+.kpi-grid .kpi-card:nth-child(1),
+.arrivals-list > :nth-child(1),
+#owner-manage-bookings-list > :nth-child(1) { animation-delay: 0ms; }
 .cards-grid .card:nth-child(2),
-.passes-grid .pass-card:nth-child(2) { animation-delay: 25ms; }
+.passes-grid .pass-card:nth-child(2),
+.kpi-grid .kpi-card:nth-child(2),
+.arrivals-list > :nth-child(2),
+#owner-manage-bookings-list > :nth-child(2) { animation-delay: 22ms; }
 .cards-grid .card:nth-child(3),
-.passes-grid .pass-card:nth-child(3) { animation-delay: 50ms; }
+.passes-grid .pass-card:nth-child(3),
+.kpi-grid .kpi-card:nth-child(3),
+.arrivals-list > :nth-child(3),
+#owner-manage-bookings-list > :nth-child(3) { animation-delay: 44ms; }
 .cards-grid .card:nth-child(4),
-.passes-grid .pass-card:nth-child(4) { animation-delay: 75ms; }
+.passes-grid .pass-card:nth-child(4),
+.kpi-grid .kpi-card:nth-child(4),
+.arrivals-list > :nth-child(4),
+#owner-manage-bookings-list > :nth-child(4) { animation-delay: 66ms; }
 .cards-grid .card:nth-child(5),
-.passes-grid .pass-card:nth-child(5) { animation-delay: 100ms; }
+.passes-grid .pass-card:nth-child(5),
+.kpi-grid .kpi-card:nth-child(5),
+.arrivals-list > :nth-child(5),
+#owner-manage-bookings-list > :nth-child(5) { animation-delay: 88ms; }
 .cards-grid .card:nth-child(6),
-.passes-grid .pass-card:nth-child(6) { animation-delay: 125ms; }
+.passes-grid .pass-card:nth-child(6),
+.kpi-grid .kpi-card:nth-child(6),
+.arrivals-list > :nth-child(6),
+#owner-manage-bookings-list > :nth-child(6) { animation-delay: 110ms; }
+.cards-grid .card:nth-child(7),
+.passes-grid .pass-card:nth-child(7),
+.arrivals-list > :nth-child(7),
+#owner-manage-bookings-list > :nth-child(7) { animation-delay: 132ms; }
+.cards-grid .card:nth-child(8),
+.passes-grid .pass-card:nth-child(8),
+.arrivals-list > :nth-child(8),
+#owner-manage-bookings-list > :nth-child(8) { animation-delay: 154ms; }
+.cards-grid .card:nth-child(n+9),
+.passes-grid .pass-card:nth-child(n+9),
+.arrivals-list > :nth-child(n+9),
+#owner-manage-bookings-list > :nth-child(n+9) { animation-delay: 176ms; }
+
+.arrivals-list > *,
+#owner-manage-bookings-list > * {
+  animation: pp-card-in 0.22s var(--ease-out) both;
+}
+
+.modal-sheet[data-modal-fresh="1"] .bstep,
+.modal-sheet[data-modal-fresh="1"] .court-opt,
+.modal-sheet[data-modal-fresh="1"] .slots-grid .slot-btn {
+  animation: pp-card-in 0.21s var(--ease-out) both;
+}
+
+.modal-sheet[data-modal-fresh="1"] .bstep:nth-child(1),
+.modal-sheet[data-modal-fresh="1"] .court-opt:nth-child(1),
+.modal-sheet[data-modal-fresh="1"] .slots-grid .slot-btn:nth-child(1) { animation-delay: 0ms; }
+.modal-sheet[data-modal-fresh="1"] .bstep:nth-child(2),
+.modal-sheet[data-modal-fresh="1"] .court-opt:nth-child(2),
+.modal-sheet[data-modal-fresh="1"] .slots-grid .slot-btn:nth-child(2) { animation-delay: 16ms; }
+.modal-sheet[data-modal-fresh="1"] .bstep:nth-child(3),
+.modal-sheet[data-modal-fresh="1"] .court-opt:nth-child(3),
+.modal-sheet[data-modal-fresh="1"] .slots-grid .slot-btn:nth-child(3) { animation-delay: 32ms; }
+.modal-sheet[data-modal-fresh="1"] .bstep:nth-child(4),
+.modal-sheet[data-modal-fresh="1"] .court-opt:nth-child(4),
+.modal-sheet[data-modal-fresh="1"] .slots-grid .slot-btn:nth-child(4) { animation-delay: 48ms; }
+.modal-sheet[data-modal-fresh="1"] .bstep:nth-child(5),
+.modal-sheet[data-modal-fresh="1"] .slots-grid .slot-btn:nth-child(5) { animation-delay: 64ms; }
+.modal-sheet[data-modal-fresh="1"] .bstep:nth-child(6),
+.modal-sheet[data-modal-fresh="1"] .slots-grid .slot-btn:nth-child(6) { animation-delay: 80ms; }
+.modal-sheet[data-modal-fresh="1"] .bstep:nth-child(7),
+.modal-sheet[data-modal-fresh="1"] .slots-grid .slot-btn:nth-child(7) { animation-delay: 96ms; }
+.modal-sheet[data-modal-fresh="1"] .slots-grid .slot-btn:nth-child(8) { animation-delay: 112ms; }
+.modal-sheet[data-modal-fresh="1"] .slots-grid .slot-btn:nth-child(9) { animation-delay: 128ms; }
+.modal-sheet[data-modal-fresh="1"] .slots-grid .slot-btn:nth-child(n+10) { animation-delay: 144ms; }
 
 .modal-backdrop:not(.hidden) {
-  animation: pp-fade-soft 0.16s ease both;
+  animation: pp-fade-soft 0.2s var(--ease-out) both;
 }
 
 .modal-backdrop:not(.hidden) .modal-sheet {
-  animation: pp-modal-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pp-modal-in 0.24s var(--ease-out) both;
 }
 
 .calendar-popover:not(.hidden) {
-  animation: pp-card-in 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pp-menu-in 0.21s var(--ease-out) both;
 }
 
-.desktop-or-sheet.sheet-open {
-  animation: pp-sheet-up 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+.desktop-or-sheet.sheet-open,
+#advanced-filters-sheet.mobile-open,
+#sort-pills.mobile-open {
+  transform-origin: top right;
+  animation: pp-menu-in 0.22s var(--ease-out) both;
 }
 
 .toast:not(.hidden) {
-  animation: pp-toast-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pp-toast-in 0.22s var(--ease-out) both;
 }
 
 .progress-fill {
-  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 0.28s var(--ease-out);
 }
 
+.icon-btn,
+.auth-chip,
+.nav-btn,
+.subtab,
+.hero-qchip,
 .fchip,
 .pill,
 .cat-pill,
@@ -4975,6 +5064,19 @@ html[data-theme="dark"] {
 .date-pill,
 .custom-date-btn,
 .slot-btn,
+.dur-card,
+.court-opt,
+.bstep,
+.modal-tab-btn,
+.modal-close,
+.gallery-arrow,
+.portal-nav-btn,
+.date-nav-btn,
+.strip-chevron-btn,
+.cal-day,
+.cal-nav-btn,
+.verified-pill-btn,
+.verified-info-btn,
 .pay-tab,
 .court-card,
 .spot-switch-btn,
@@ -4982,13 +5084,18 @@ html[data-theme="dark"] {
 .m-nav-btn,
 .view-seg-btn {
   transition:
-    background-color 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-    color 0.16s ease,
-    box-shadow 0.16s ease,
-    transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+    background-color 0.2s var(--ease-out),
+    border-color 0.2s var(--ease-out),
+    color 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out),
+    transform 0.24s var(--ease-spring);
 }
 
+.icon-btn:active,
+.auth-chip:active,
+.nav-btn:active,
+.subtab:active,
+.hero-qchip:active,
 .fchip:active,
 .pill:active,
 .cat-pill:active,
@@ -4998,16 +5105,34 @@ html[data-theme="dark"] {
 .date-pill:active,
 .custom-date-btn:active,
 .slot-btn.available:active,
+.dur-card:active:not(:disabled),
+.court-opt:active,
+.bstep:active:not(:disabled),
+.modal-tab-btn:active,
+.modal-close:active,
+.gallery-arrow:active,
+.portal-nav-btn:active,
+.date-nav-btn:active,
+.strip-chevron-btn:active,
+.cal-day:active:not(:disabled),
+.cal-nav-btn:active,
+.verified-pill-btn:active,
+.verified-info-btn:active,
 .pay-tab:active,
 .court-card:active,
+.spot-switch-btn:active,
 .map-rail-chip:active,
-.m-nav-btn:active {
+.m-nav-btn:active,
+.view-seg-btn:active {
   transform: scale(0.96);
+  transition-duration: 0.09s;
+  transition-timing-function: var(--ease-out);
 }
 
 @media (max-width: 600px) {
   .modal-backdrop:not(.hidden) .modal-sheet {
-    animation: pp-sheet-up 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transform-origin: 50% 100% !important;
+    animation: pp-sheet-up 0.24s var(--ease-out) both;
   }
 }
 
@@ -5484,9 +5609,10 @@ html[data-theme="dark"] {
   z-index: 60;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(-4px);
+  transform-origin: 14px top;
+  transform: translateY(-4px) scale(0.92);
   pointer-events: none;
-  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
+  transition: opacity 0.2s var(--ease-out), transform 0.22s var(--ease-out), visibility 0.2s var(--ease-out);
 }
 
 .verified-badge-wrap:hover .pp-tooltip,
@@ -5494,7 +5620,7 @@ html[data-theme="dark"] {
 .verified-badge-wrap.is-open .pp-tooltip {
   opacity: 1;
   visibility: visible;
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
   pointer-events: auto;
 }
 
@@ -5512,6 +5638,7 @@ html[data-theme="dark"] {
     left: auto;
     right: -40px;
     width: min(260px, 74vw);
+    transform-origin: calc(100% - 54px) top;
   }
 }
 
@@ -6440,7 +6567,13 @@ html[data-theme="dark"] .main-nav .nav-btn.active .badge-pill {
   padding: 10px 20px;
   font-weight: 750;
   letter-spacing: -0.01em;
-  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease, opacity 0.14s ease;
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), transform 0.24s var(--ease-spring), opacity 0.2s var(--ease-out);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: 0.09s;
+  transition-timing-function: var(--ease-out);
 }
 
 .btn:hover:not(:disabled) {
