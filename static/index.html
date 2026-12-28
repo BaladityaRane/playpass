@@ -3,19 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#090B0F" />
+  <meta name="theme-color" content="#000000" />
   <title>PlayPass — Indore, Bhopal &amp; Dewas Sports Turfs &amp; Events</title>
   <script>
     (function () {
       try {
-        var t = localStorage.getItem("playpass_theme") || "dark";
+        var saved = localStorage.getItem("playpass_theme");
+        var sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var t = (saved === "light" || saved === "dark") ? saved : (sysDark ? "dark" : "light");
         document.documentElement.setAttribute("data-theme", t);
       } catch (e) {}
     })();
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -29,7 +28,7 @@
         <img src="/static/icon.svg" alt="PlayPass" class="brand-logo" />
         <div>
           <span class="brand-name">PlayPass</span>
-          <span class="brand-tag" data-i18n="brand_tag">TURFS · COURTS · EVENTS</span>
+          <span class="brand-tag" data-i18n="brand_tag">Turfs · Courts · Events</span>
         </div>
       </div>
 
@@ -96,7 +95,7 @@
           <div class="hero-copy">
             <div class="live-pill">
               <span class="pulse-dot"></span>
-              <span data-i18n="hero_pill">LIVE IN INDORE · INSTANT QR BOOKING</span>
+              <span data-i18n="hero_pill">Live in Indore · Instant QR Booking</span>
             </div>
             <h1>
               <span data-i18n="hero_title_1">Book your</span>
@@ -349,6 +348,7 @@
               <p class="muted sm">Manage turfs, bookings, walk-ins, QR check-ins, pricing, availability, maintenance, and settlements.</p>
             </div>
             <div class="portal-topbar-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-owner-sidebar" onclick="togglePortalSidebar(this)" aria-expanded="true">Sidebar</button>
               <label class="portal-filter-select">
                 <span>Active Venue</span>
                 <select id="owner-venue-filter"></select>
@@ -677,6 +677,7 @@
               <p class="muted sm">Publish multi-category runs or cups, manage registrations, verify Bib/QR check-ins, track payments, and monitor analytics.</p>
             </div>
             <div class="portal-topbar-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-org-sidebar" onclick="togglePortalSidebar(this)" aria-expanded="true">Sidebar</button>
               <select id="org-event-select" aria-label="Select Event"></select>
               <a id="btn-export-csv" class="btn btn-dark" href="#" download>⬇ Export CSV</a>
               <button type="button" class="btn btn-outline" onclick="switchView('discover')">← Customer Site</button>
@@ -1009,6 +1010,7 @@
   <!-- MODAL -->
   <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="PlayPass dialog">
     <div class="modal-sheet" id="modal-sheet">
+      <div class="sheet-grabber" aria-hidden="true"></div>
       <button class="modal-close" id="modal-close" aria-label="Close modal">&times;</button>
       <div id="modal-body"></div>
     </div>

@@ -1648,7 +1648,7 @@ function renderHeroSpotlight() {
             <h3>${esc(t(titleKey))}</h3>
             <div class="spotlight-meta">${esc(t(areaKey))}</div>
             <div class="spotlight-actions">
-              <div><span style="color:#e2e8f0;font-size:0.8rem;font-weight:650">${esc(t("soon_spot_sub"))}</span></div>
+              <div><span class="spotlight-sub" style="font-weight:600">${esc(t("soon_spot_sub"))}</span></div>
               <button type="button" class="btn btn-primary" onclick="event.stopPropagation();openListTurfModal()">+ ${esc(t("own_turf_cta"))}</button>
             </div>
           </div>
@@ -1686,7 +1686,7 @@ function renderHeroSpotlight() {
             <h3>${esc(ev.title)}</h3>
             <div class="spotlight-meta">${esc(ev.venue_name)} · ${esc(formatHumanDate(ev.event_date))} · ${soldOut ? esc(t("sold_out")) : `${ev.tickets_left} ${esc(t("spots_left"))}`}</div>
             <div class="spotlight-actions">
-              <div><strong>₹${esc(ev.price)}</strong> <span style="color:#cbd5e1;font-size:0.78rem">${esc(t("entry_pass_unit"))}</span></div>
+              <div><strong>₹${esc(ev.price)}</strong> <span class="spotlight-sub">${esc(t("entry_pass_unit"))}</span></div>
               <button type="button" class="btn btn-coral" onclick="event.stopPropagation();openEventModal(${ev.id})">${esc(soldOut ? t("sold_out") : t("view_enter_cta"))}</button>
             </div>
           </div>
@@ -1726,7 +1726,7 @@ function renderHeroSpotlight() {
           <h3>${esc(v.name)}</h3>
           <div class="spotlight-meta">★ ${esc(v.rating)} · ${esc(v.sport)} · ${esc(v.area)} · ${esc(v.available_slots_count)} ${esc(t("slots_open_word"))}</div>
           <div class="spotlight-actions">
-            <div><strong>₹${esc(v.price_per_hour)}</strong> <span style="color:#cbd5e1;font-size:0.78rem">${esc(t("off_peak_word"))} · ₹${esc(v.peak_price_per_hour)} ${esc(t("peak_word"))}</span></div>
+            <div><strong>₹${esc(v.price_per_hour)}</strong> <span class="spotlight-sub">${esc(t("off_peak_word"))} · ₹${esc(v.peak_price_per_hour)} ${esc(t("peak_word"))}</span></div>
             <button type="button" class="btn btn-primary" onclick="event.stopPropagation();openVenueModal(${v.id})">${esc(t("view_book_cta"))}</button>
           </div>
         </div>
@@ -3689,7 +3689,7 @@ async function refreshVenueModalSlots(skipFetch = false) {
           <div class="modal-sport-emblem" aria-hidden="true">${sportEmoji}</div>
           <div>
             <h2 style="margin:0">${esc(v.name)}</h2>
-            <div style="font-size:0.84rem;color:#cbd5e1">${esc(v.area)}, ${esc(v.city)} · Open ${esc(v.open_hours)}</div>
+            <div class="modal-sub-light">${esc(v.area)}, ${esc(v.city)} · Open ${esc(v.open_hours)}</div>
           </div>
         </div>
       </div>
@@ -4353,38 +4353,54 @@ window.openProfileSheet = () => {
   const isDark = document.documentElement.getAttribute("data-theme") === "dark";
   const curTheme = isDark ? t("theme_dark") : t("theme_light");
   const hasPortal = canAccessOwner() || canAccessOrganizer() || canAccessAdmin();
-  const partnerBlock = hasPortal
+  const displayName = state.user ? state.user.name : t("guest_player");
+  const initials = String(displayName || "P").trim().slice(0, 1).toUpperCase();
+  const partnerRows = hasPortal
     ? `
-        <hr style="border:0;border-top:1px solid var(--border);margin:6px 0" />
-        <div class="muted sm">${esc(t("partner_portals"))}</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${canAccessOwner() ? `<button type="button" class="btn btn-dark" onclick="closeModal(); switchView('owner')">${esc(t("owner_dash_btn"))}</button>` : ""}
-          ${canAccessOrganizer() ? `<button type="button" class="btn btn-dark" onclick="closeModal(); switchView('organizer')">${esc(t("nav_organizer"))}</button>` : ""}
-          ${canAccessAdmin() ? `<button type="button" class="btn btn-outline" onclick="closeModal(); switchView('admin')">${esc(t("admin_console_btn"))}</button>` : ""}
-        </div>`
+      <div class="section-label">${esc(t("partner_portals"))}</div>
+      <div class="apple-list-group">
+        ${canAccessOwner() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('owner')"><span>${esc(t("owner_dash_btn"))}</span><span class="row-val">›</span></button>` : ""}
+        ${canAccessOrganizer() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('organizer')"><span>${esc(t("nav_organizer"))}</span><span class="row-val">›</span></button>` : ""}
+        ${canAccessAdmin() ? `<button type="button" class="apple-list-row" onclick="closeModal(); switchView('admin')"><span>${esc(t("admin_console_btn"))}</span><span class="row-val">›</span></button>` : ""}
+      </div>`
     : `
-        <hr style="border:0;border-top:1px solid var(--border);margin:6px 0" />
-        <div class="muted sm">${esc(t("for_owners_orgs"))}</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn btn-outline" onclick="closeModal(); openListTurfModal()">${esc(t("footer_list_turf"))}</button>
-          <button type="button" class="btn btn-outline" onclick="closeModal(); openHostEventModal()">${esc(t("footer_host_event"))}</button>
-          <button type="button" class="btn btn-dark" onclick="closeModal(); openPartnerLoginModal('owner')">${esc(t("footer_owner_login"))}</button>
-          <button type="button" class="btn btn-dark" onclick="closeModal(); openPartnerLoginModal('organizer')">${esc(t("footer_org_login"))}</button>
-        </div>`;
+      <div class="section-label">${esc(t("for_owners_orgs"))}</div>
+      <div class="apple-list-group">
+        <button type="button" class="apple-list-row" onclick="closeModal(); openListTurfModal()"><span>${esc(t("footer_list_turf"))}</span><span class="row-val">›</span></button>
+        <button type="button" class="apple-list-row" onclick="closeModal(); openHostEventModal()"><span>${esc(t("footer_host_event"))}</span><span class="row-val">›</span></button>
+        <button type="button" class="apple-list-row" onclick="closeModal(); openPartnerLoginModal('owner')"><span>${esc(t("footer_owner_login"))}</span><span class="row-val">›</span></button>
+        <button type="button" class="apple-list-row" onclick="closeModal(); openPartnerLoginModal('organizer')"><span>${esc(t("footer_org_login"))}</span><span class="row-val">›</span></button>
+      </div>`;
 
   showModal(`
-    <div class="modal-content" style="padding-top:26px">
-      <div class="section-kicker">${esc(t("profile_kicker"))}</div>
-      <h2 style="margin:0 0 8px">${state.user ? esc(state.user.name) : esc(t("guest_player"))}</h2>
-      <p class="muted sm" style="margin:0 0 14px">${state.user ? `${esc(t("mobile_word"))}: ${esc(state.user.phone)} · ${esc(t("role_word"))}: ${esc((state.user.role || "player").toUpperCase())}` : esc(t("guest_sub"))}</p>
-      <div class="split-box">
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn btn-primary" onclick="closeModal(); openAuthModal()">${esc(state.user ? t("sign_out_switch") : t("sign_in"))}</button>
-          <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-theme').click()">${esc(t("theme_word"))}: ${esc(curTheme)}</button>
-          <button type="button" class="btn btn-outline" onclick="document.getElementById('btn-lang').click(); closeModal(); openProfileSheet();">${esc(t("language_word"))}: ${state.lang === "hi" ? "हिंदी" : "English"}</button>
+    <div class="modal-content" style="padding-top:24px">
+      <div class="profile-sheet-head">
+        <div class="profile-avatar-badge" aria-hidden="true">${esc(initials)}</div>
+        <div>
+          <div class="section-kicker">${esc(t("profile_kicker"))}</div>
+          <h2 style="margin:0 0 2px">${esc(displayName)}</h2>
+          <div class="muted sm">${state.user ? `${esc(t("mobile_word"))}: ${esc(state.user.phone)} · ${esc((state.user.role || "player").toUpperCase())}` : esc(t("guest_sub"))}</div>
         </div>
-        ${partnerBlock}
       </div>
+
+      <div class="apple-list-group">
+        <button type="button" class="apple-list-row" onclick="closeModal(); switchView('passes')">
+          <span>${esc(t("nav_bookings"))}</span>
+          <span class="row-val">${getVisibleMyBookings().length} ›</span>
+        </button>
+        <button type="button" class="apple-list-row" onclick="document.getElementById('btn-theme').click(); openProfileSheet();">
+          <span>${esc(t("theme_word"))}</span>
+          <span class="row-val">${esc(curTheme)} ›</span>
+        </button>
+        <button type="button" class="apple-list-row" onclick="document.getElementById('btn-lang').click(); closeModal(); openProfileSheet();">
+          <span>${esc(t("language_word"))}</span>
+          <span class="row-val">${state.lang === "hi" ? "हिंदी" : "English"} ›</span>
+        </button>
+      </div>
+
+      ${partnerRows}
+
+      <button type="button" class="btn btn-primary" style="width:100%" onclick="closeModal(); openAuthModal()">${esc(state.user ? t("sign_out_switch") : t("sign_in"))}</button>
     </div>
   `);
 };
@@ -4851,8 +4867,8 @@ function renderEventModal() {
 
     <div class="checkout-summary">
       <div>
-        <span class="sm" style="color:#cbd5e1">${esc(activeCat ? activeCat.name : e.title)} · ID ${esc(nextBibEstimate)}</span>
-        <div style="font-size:1.35rem;font-weight:800">${isEvPayAtVenue ? `Pay ₹${unitPrice} at Desk` : `Pay Now ₹${totalPayNow}`}</div>
+        <span class="sm muted">${esc(activeCat ? activeCat.name : e.title)} · ID ${esc(nextBibEstimate)}</span>
+        <div style="font-size:1.35rem;font-weight:700">${isEvPayAtVenue ? `Pay ₹${unitPrice} at Desk` : `Pay Now ₹${totalPayNow}`}</div>
       </div>
       <button type="button" class="btn btn-coral" ${spotsLeft <= 0 ? "disabled" : ""} onclick="submitEventBooking(${e.id}, ${totalPayNow})">${spotsLeft <= 0 ? "Sold Out" : isEvPayAtVenue ? "Lock Spot (₹0 Now) →" : `Confirm Entry (₹${totalPayNow}) →`}</button>
     </div>
@@ -4939,7 +4955,7 @@ function renderEventModal() {
           <div class="modal-sport-emblem">${SPORT_ICONS[e.sport] || "🏆"}</div>
           <div>
             <h2>${esc(e.title)}</h2>
-            <div style="font-size:0.84rem;color:#cbd5e1">📍 ${esc(e.venue_name)}, ${esc(e.city)} · ${esc(formatHumanDate(e.event_date))}</div>
+            <div class="modal-sub-light">📍 ${esc(e.venue_name)}, ${esc(e.city)} · ${esc(formatHumanDate(e.event_date))}</div>
           </div>
         </div>
       </div>
@@ -5076,7 +5092,7 @@ function renderPasses() {
             <div>
               <div class="pass-code">${esc(b.booking_code)} · ${esc(b.booking_source.toUpperCase())}</div>
               <div style="font-weight:700;margin-top:3px">${esc(title)}</div>
-              <div style="font-size:0.76rem;color:#cbd5e1">${esc(b.payment_method)} · Ref: ${esc(b.payment_ref)}</div>
+              <div class="pass-pay-ref">${esc(b.payment_method)} · Ref: ${esc(b.payment_ref)}</div>
             </div>
             <span class="pass-status status-${esc(b.status)}">${esc(statusText)}</span>
           </div>
@@ -6221,13 +6237,31 @@ window.adminResolve = async (bookingId, defaultRefund) => {
   await loadAllData();
 };
 
-/* THEME */
-function applyTheme(theme) {
+/* THEME & PORTAL SIDEBAR */
+window.togglePortalSidebar = (btn) => {
+  const shell = btn?.closest(".portal-shell");
+  const layout = shell?.querySelector(".portal-layout");
+  if (!layout) return;
+  const collapsed = layout.classList.toggle("sidebar-collapsed");
+  btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+};
+
+function getPreferredTheme() {
+  try {
+    const saved = localStorage.getItem("playpass_theme");
+    if (saved === "light" || saved === "dark") return saved;
+  } catch (e) {}
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function applyTheme(theme, persistManual = false) {
   const mode = theme === "light" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", mode);
-  try {
-    localStorage.setItem("playpass_theme", mode);
-  } catch (e) {}
+  if (persistManual) {
+    try {
+      localStorage.setItem("playpass_theme", mode);
+    } catch (e) {}
+  }
   const btn = document.getElementById("btn-theme");
   if (btn) {
     btn.innerHTML =
@@ -6237,7 +6271,7 @@ function applyTheme(theme) {
     btn.title = mode === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme";
   }
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", mode === "dark" ? "#090b0f" : "#ffffff");
+  if (meta) meta.setAttribute("content", mode === "dark" ? "#000000" : "#ffffff");
 }
 
 /* LISTENERS */
@@ -6253,12 +6287,21 @@ function initEventListeners() {
   renderAuthChip();
   state.filterDate = todayIso(0);
   renderDiscoverDateStrip();
-  applyTheme(document.documentElement.getAttribute("data-theme") || localStorage.getItem("playpass_theme") || "dark");
+  applyTheme(getPreferredTheme(), false);
+
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (ev) => {
+      try {
+        if (localStorage.getItem("playpass_theme")) return;
+      } catch (e) {}
+      applyTheme(ev.matches ? "dark" : "light", false);
+    });
+  }
 
   document.getElementById("btn-theme")?.addEventListener("click", () => {
     const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
     const next = cur === "dark" ? "light" : "dark";
-    applyTheme(next);
+    applyTheme(next, true);
     showToast(next === "dark" ? t("theme_switched_dark") : t("theme_switched_light"));
   });
 
