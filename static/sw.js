@@ -1,4 +1,4 @@
-const CACHE_NAME = "playpass-shell-v62";
+const CACHE_NAME = "playpass-shell-v63";
 const SHELL_ASSETS = [
   "/",
   "/static/styles.css",

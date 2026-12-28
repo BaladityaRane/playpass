@@ -6,6 +6,8 @@ import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
+from integrations import hash_secret
+
 DB_PATH = Path(os.environ.get("PLAYPASS_DB_PATH") or (Path(__file__).parent / "playpass.db"))
 
 TIME_SLOTS = [
@@ -75,6 +77,7 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS otp_codes (
                 phone TEXT PRIMARY KEY,
                 code TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             );
 
@@ -271,6 +274,9 @@ def init_db() -> None:
         u_cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "role" not in u_cols:
             conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'player'")
+        otp_cols = {row["name"] for row in conn.execute("PRAGMA table_info(otp_codes)").fetchall()}
+        if "attempts" not in otp_cols:
+            conn.execute("ALTER TABLE otp_codes ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
         b_cols_after = {row["name"] for row in conn.execute("PRAGMA table_info(bookings)").fetchall()}
         if "gateway_order_id" not in b_cols_after:
             conn.execute("ALTER TABLE bookings ADD COLUMN gateway_order_id TEXT DEFAULT ''")
@@ -303,7 +309,13 @@ def init_db() -> None:
         missing_pins = conn.execute("SELECT id FROM venues WHERE COALESCE(owner_pin, '') = ''").fetchall()
         for row in missing_pins:
             pin = f"{100000 + ((row['id'] * 7919 + 42131) % 899999)}"
-            conn.execute("UPDATE venues SET owner_pin = ? WHERE id = ?", (pin, row["id"]))
+            conn.execute("UPDATE venues SET owner_pin = ? WHERE id = ?", (hash_secret(pin), row["id"]))
+
+        # Upgrade any existing plaintext owner PINs to PBKDF2-HMAC-SHA256 hashes
+        for vrow in conn.execute("SELECT id, owner_pin FROM venues WHERE owner_pin != ''").fetchall():
+            vp = str(vrow["owner_pin"] or "")
+            if not vp.startswith("pbkdf2_sha256$"):
+                conn.execute("UPDATE venues SET owner_pin = ? WHERE id = ?", (hash_secret(vp), vrow["id"]))
 
         for erow in conn.execute("SELECT id, details, organizer_phone, organizer_pin, organizer_upi_id FROM events").fetchall():
             try:
@@ -313,9 +325,10 @@ def init_db() -> None:
             oph = str(erow["organizer_phone"] or det.get("organizer_phone") or "9826088400").strip()
             oupi = str(erow["organizer_upi_id"] or det.get("organizer_upi_id") or (f"{oph}@upi" if oph else "")).strip()
             opin = str(erow["organizer_pin"] or "").strip() or f"{100000 + ((erow['id'] * 6553 + 27109) % 899999)}"
+            hashed_opin = opin if opin.startswith("pbkdf2_sha256$") else hash_secret(opin)
             conn.execute(
                 "UPDATE events SET organizer_phone = ?, organizer_upi_id = ?, organizer_pin = ? WHERE id = ?",
-                (oph, oupi, opin, erow["id"]),
+                (oph, oupi, hashed_opin, erow["id"]),
             )
         # Ensure primary Admin account is Baladitya (8103603036)
         conn.execute(

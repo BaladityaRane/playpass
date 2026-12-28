@@ -1262,7 +1262,7 @@ window.openAuthModal = (portalMode = "player") => {
       <div id="otp-step-2" class="split-box hidden">
         <div id="otp-demo-banner" class="policy-box" style="margin:0 0 10px"></div>
         <div class="form-row">
-          <label><span id="auth-code-label">Enter 4-Digit Code</span> <input type="text" id="auth-otp" placeholder="1234" maxlength="32" /></label>
+          <label><span id="auth-code-label">Enter 6-Digit Code</span> <input type="text" id="auth-otp" placeholder="123456" maxlength="64" /></label>
           <label>Your Name <input type="text" id="auth-name" placeholder="Full name" /></label>
         </div>
         <button type="button" class="btn btn-primary" style="margin-top:12px" onclick="verifyOtp('${portalMode}')">Verify &amp; Enter</button>
@@ -1365,12 +1365,12 @@ window.sendOtp = async (portalMode = "player") => {
       }
     } else {
       document.getElementById("otp-demo-banner").textContent = res.live_sms
-        ? `SMS OTP sent to +91 ${res.phone} (${res.delivery_note}). Enter the 4-digit code.`
-        : `Quick Verify active for +91 ${res.phone} — code ${res.demo_otp} pre-filled (Zero-SMS Pilot).`;
-      if (codeLabel) codeLabel.textContent = "Enter 4-Digit Code";
+        ? `SMS OTP sent to +91 ${res.phone} (${res.delivery_note}). Enter the 6-digit code.`
+        : `Quick Verify active for +91 ${res.phone} — code ${res.demo_otp || ""} pre-filled (Zero-SMS Pilot).`;
+      if (codeLabel) codeLabel.textContent = "Enter 6-Digit Code";
       if (codeInput) {
         codeInput.type = "text";
-        codeInput.placeholder = "1234";
+        codeInput.placeholder = "123456";
         codeInput.value = res.demo_otp || "";
       }
     }
@@ -6145,7 +6145,7 @@ async function loadAdminOverview() {
     <div class="kpi-card"><span>Online / Walk-In</span><strong>${a.online_bookings} / ${a.walkin_bookings}</strong></div>
     <div class="kpi-card"><span>Gross Commission (10%)</span><strong>₹${a.platform_commission.toLocaleString("en-IN")}</strong></div>
     <div class="kpi-card"><span>Est. Razorpay MDR (${Number(a.gateway_fee_pct || 2.36)}%)</span><strong>- ₹${(a.est_gateway_fee || 0).toLocaleString("en-IN")}</strong></div>
-    <div class="kpi-card"><span>Your Net Profit</span><strong style="color:var(--success)">₹${(a.net_platform_profit || 0).toLocaleString("en-IN")}</strong></div>
+    <div class="kpi-card"><span>Your Net Profit</span><strong style="color:var(--accent-text)">₹${(a.net_platform_profit || 0).toLocaleString("en-IN")}</strong></div>
     <div class="kpi-card"><span>Pending Owner Payouts</span><strong>₹${a.pending_payouts.toLocaleString("en-IN")}</strong></div>
     <div class="kpi-card"><span>Pending Approvals / Disputes</span><strong>${a.pending_approvals} / ${a.open_disputes}</strong></div>
   `;
@@ -6156,9 +6156,10 @@ async function loadAdminOverview() {
       <div class="stack-row">
         <div>
           <strong>${esc(v.name)}</strong> (${esc(v.city)} · ${esc(v.sport)})
-          <div class="muted sm">Owner: ${esc(v.owner_name)} (${esc(v.owner_phone)}) · PIN: <code>${esc(v.owner_pin || "N/A")}</code> · UPI: <code>${esc(v.owner_upi_id || "—")}</code> · <span class="pass-status status-${esc(v.approval_status)}">${esc(v.approval_status)}</span></div>
+          <div class="muted sm">Owner: ${esc(v.owner_name)} (${esc(v.owner_phone)}) · PIN: <code>${v.pin_configured ? "PBKDF2 Hashed" : "Unset"}</code> · UPI: <code>${esc(v.owner_upi_id || "—")}</code> · <span class="pass-status status-${esc(v.approval_status)}">${esc(v.approval_status)}</span></div>
         </div>
-        <div style="display:flex;gap:6px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn btn-outline btn-sm" onclick="adminResetVenuePin(${v.id}, '${esc(v.name)}')">Rotate PIN</button>
           ${v.approval_status !== "approved" ? `<button class="btn btn-primary" onclick="adminApproveVenue(${v.id}, 'approved')">Approve</button>` : ""}
           ${v.approval_status !== "rejected" ? `<button class="btn btn-danger-outline" onclick="adminApproveVenue(${v.id}, 'rejected')">Pause</button>` : ""}
         </div>
@@ -6175,9 +6176,10 @@ async function loadAdminOverview() {
           <div class="stack-row">
             <div>
               <strong>${esc(ev.title)}</strong> (${esc(ev.city)} · ${esc(ev.sport)})
-              <div class="muted sm">Organizer: ${esc(ev.organizer_phone || "—")} · PIN: <code>${esc(ev.organizer_pin || "N/A")}</code> · UPI: <code>${esc(ev.organizer_upi_id || "—")}</code> · <span class="pass-status status-${esc(ev.approval_status || "approved")}">${esc(ev.approval_status || "approved")}</span></div>
+              <div class="muted sm">Organizer: ${esc(ev.organizer_phone || "—")} · PIN: <code>${ev.pin_configured ? "PBKDF2 Hashed" : "Unset"}</code> · UPI: <code>${esc(ev.organizer_upi_id || "—")}</code> · <span class="pass-status status-${esc(ev.approval_status || "approved")}">${esc(ev.approval_status || "approved")}</span></div>
             </div>
-            <div style="display:flex;gap:6px">
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn btn-outline btn-sm" onclick="adminResetEventPin(${ev.id}, '${esc(ev.title)}')">Rotate PIN</button>
               ${ev.approval_status !== "approved" ? `<button class="btn btn-primary" onclick="adminApproveEvent(${ev.id}, 'approved')">Approve</button>` : ""}
               ${ev.approval_status !== "rejected" ? `<button class="btn btn-danger-outline" onclick="adminApproveEvent(${ev.id}, 'rejected')">Pause</button>` : ""}
             </div>
@@ -6222,6 +6224,34 @@ window.adminApproveVenue = async (venueId, status) => {
 window.adminApproveEvent = async (eventId, status) => {
   await api(`/api/admin/events/${eventId}/approval`, { method: "POST", body: JSON.stringify({ status }) });
   showToast(`Event marked as ${status}.`);
+  await loadAllData();
+};
+
+window.adminResetVenuePin = async (venueId, venueName) => {
+  const res = await api(`/api/admin/venues/${venueId}/reset-pin`, { method: "POST", body: "{}" });
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">ONE-TIME ROTATED OWNER PIN</div>
+      <h2 style="margin:0 0 8px">${esc(venueName)}</h2>
+      <p class="muted sm">Share this new 6-digit PIN securely with owner (+91 ${esc(res.owner_phone)}). Only its salted PBKDF2 hash is stored on the server.</p>
+      <div class="policy-box" style="text-align:center;font-size:1.45rem;font-weight:700;letter-spacing:0.14em">${esc(res.new_pin)}</div>
+      <button type="button" class="btn btn-primary" style="width:100%" onclick="closeModal()">Done</button>
+    </div>
+  `);
+  await loadAllData();
+};
+
+window.adminResetEventPin = async (eventId, eventTitle) => {
+  const res = await api(`/api/admin/events/${eventId}/reset-pin`, { method: "POST", body: "{}" });
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">ONE-TIME ROTATED ORGANIZER PIN</div>
+      <h2 style="margin:0 0 8px">${esc(eventTitle)}</h2>
+      <p class="muted sm">Share this new 6-digit PIN securely with organizer (+91 ${esc(res.organizer_phone)}). Only its salted PBKDF2 hash is stored on the server.</p>
+      <div class="policy-box" style="text-align:center;font-size:1.45rem;font-weight:700;letter-spacing:0.14em">${esc(res.new_pin)}</div>
+      <button type="button" class="btn btn-primary" style="width:100%" onclick="closeModal()">Done</button>
+    </div>
+  `);
   await loadAllData();
 };
 

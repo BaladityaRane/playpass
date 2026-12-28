@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 import threading
 import time
 import urllib.error
@@ -47,6 +48,45 @@ def _secret_key() -> bytes:
     if env_secret:
         return env_secret.encode("utf-8")
     return _EPHEMERAL_FALLBACK_SECRET
+
+
+_PBKDF2_PREFIX = "pbkdf2_sha256"
+_PBKDF2_ITERS = 210_000
+
+
+def hash_secret(raw_secret: str, iterations: int = _PBKDF2_ITERS) -> str:
+    """Hash a password, PIN, or OTP using PBKDF2-HMAC-SHA256 with a random 16-byte salt."""
+    val = str(raw_secret or "")
+    salt = os.urandom(16)
+    dk = hashlib.pbkdf2_hmac("sha256", val.encode("utf-8"), salt, iterations)
+    return f"{_PBKDF2_PREFIX}${iterations}${salt.hex()}${dk.hex()}"
+
+
+def verify_secret(raw_secret: str, stored_value: str) -> bool:
+    """Constant-time verification against a PBKDF2 hash (or legacy env plaintext)."""
+    candidate = str(raw_secret or "")
+    stored = str(stored_value or "")
+    if not candidate or not stored:
+        return False
+    if stored.startswith(f"{_PBKDF2_PREFIX}$"):
+        try:
+            _, iters_s, salt_hex, hash_hex = stored.split("$", 3)
+            iters = max(100_000, int(iters_s))
+            salt = bytes.fromhex(salt_hex)
+            expected = bytes.fromhex(hash_hex)
+            actual = hashlib.pbkdf2_hmac("sha256", candidate.encode("utf-8"), salt, iters)
+            return hmac.compare_digest(actual, expected)
+        except Exception:
+            return False
+    return hmac.compare_digest(candidate, stored)
+
+
+def csprng_digits(length: int = 6) -> str:
+    """Generate cryptographically random numeric OTP/PIN strings using secrets."""
+    n = max(4, min(12, int(length)))
+    low = 10 ** (n - 1)
+    span = 9 * low
+    return str(low + secrets.randbelow(span))
 
 
 def razorpay_enabled() -> bool:

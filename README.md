@@ -31,8 +31,8 @@ Copy the `https://....lhr.life` link printed in Terminal and open it on your pho
 
 ## Role Logins (Separated Player, Owner & Admin)
 - **Players:** Browse freely as guests, or sign in with Phone + Quick Verify.
-- **Turf Owners:** Tap **Turf Owner Login →** in the footer, enter their registered `owner_phone` + their **6-digit Owner PIN** (visible only inside the Admin Console under Venues).
-- **Admin (`8103603036` — Baladitya):** Sign in with `8103603036` + your `ADMIN_PASSCODE` (`Baladitya@2026` locally by default; override via `.env` or host env var before going public).
+- **Turf Owners:** Tap **Turf Owner Login →** in the footer or Profile, enter their registered `owner_phone` + their **6-digit Owner PIN** (stored as salted PBKDF2-HMAC-SHA256 hashes; Admin can rotate PINs anytime inside `/admin`).
+- **Admin (`8103603036` — Baladitya):** Sign in with `8103603036` + your `ADMIN_PASSCODE` configured in `.env` or your Render environment variables.
 
 ## Going Live in Production (`.env`)
 
@@ -43,7 +43,7 @@ cp .env.example .env
 ```
 
 - **Payments (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`)**: Opens official Razorpay UPI/Card Checkout (`POST /api/payments/create-order`) and verifies HMAC-SHA256 signatures (`POST /api/payments/verify`, `POST /api/webhooks/razorpay`).
-- **SMS OTP (`FAST2SMS_API_KEY` or `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM`)**: Dispatches live 4-digit verification OTPs without exposing demo OTP codes.
+- **SMS OTP (`FAST2SMS_API_KEY` or `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM`)**: Dispatches live 6-digit verification OTPs (PBKDF2-hashed with 5-attempt lockout).
 - **WhatsApp Confirmations (`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`)**: Dispatches booking & QR pass alerts via Meta WhatsApp Cloud API.
 - **Deploy anywhere**: Includes `Procfile`, `Dockerfile`, `PORT`, `PLAYPASS_DB_PATH`, and `PLAYPASS_SESSION_SECRET`.
 

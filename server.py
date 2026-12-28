@@ -23,11 +23,13 @@ from integrations import (
     create_guest_pass_token,
     create_razorpay_order,
     create_session_token,
+    csprng_digits,
     fetch_razorpay_payment,
     get_convenience_fee,
     get_gateway_fee_pct,
     get_payment_mode,
     get_public_config,
+    hash_secret,
     https_configured,
     razorpay_enabled,
     razorpay_is_live_mode,
@@ -38,6 +40,7 @@ from integrations import (
     verify_google_id_token,
     verify_guest_pass_token,
     verify_razorpay_signature,
+    verify_secret,
     verify_session_token,
     verify_webhook_signature,
 )
@@ -211,13 +214,49 @@ def expand_booked_slots(rows) -> dict:
 
 
 def generate_code(conn, prefix: str = "PP") -> str:
-    """Generate a unique human-readable code such as PP-482910 or WK-104211."""
+    """Generate a unique cryptographically random booking code such as PP-482910 or WK-104211."""
     for _ in range(25):
-        code = f"{prefix}-{random.randint(100000, 999999)}"
+        code = f"{prefix}-{csprng_digits(6)}"
         exists = conn.execute("SELECT 1 FROM bookings WHERE booking_code = ?", (code,)).fetchone()
         if not exists:
             return code
-    return f"{prefix}-{int(datetime.now().timestamp()) % 1000000:06d}"
+    return f"{prefix}-{csprng_digits(6)}"
+
+
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_UPI_RE = re.compile(r"^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9]{2,32}$")
+_EMAIL_RE = re.compile(r"^[^@\s<>\"']+@[^@\s<>\"']+\.[^@\s<>\"']+$")
+
+
+def sanitize_text(val, max_len: int = 120, multiline: bool = False) -> str:
+    """Strip control characters, normalize whitespace, and enforce strict max length."""
+    text = str(val or "").replace("\x00", "")
+    text = _CTRL_RE.sub("", text)
+    if not multiline:
+        text = re.sub(r"[\r\n\t]+", " ", text)
+    return text.strip()[:max_len]
+
+
+def sanitize_email(val) -> str:
+    """Return trimmed email within bounds if syntactically valid, else empty string."""
+    em = sanitize_text(val, max_len=120).lower()
+    return em if _EMAIL_RE.fullmatch(em) else ""
+
+
+def sanitize_upi(val, fallback: str = "") -> str:
+    """Validate safe UPI VPA characters to prevent payment-link scheme injection."""
+    vpa = sanitize_text(val, max_len=80)
+    return vpa if _UPI_RE.fullmatch(vpa) else fallback
+
+
+def csv_safe_cell(val):
+    """Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on CSV export."""
+    if val is None or isinstance(val, (int, float)):
+        return val
+    s = str(val).replace("\x00", "")
+    if s and s.lstrip()[0:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{s}"
+    return s
 
 
 def compute_range_price(
@@ -287,6 +326,20 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("Permissions-Policy", "camera=(self), geolocation=(self), microphone=()")
+        self.send_header("X-Permitted-Cross-Domain-Policies", "none")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://unpkg.com; "
+            "style-src 'self' 'unsafe-inline' https://unpkg.com; "
+            "img-src 'self' data: blob: https://*.tile.openstreetmap.org; "
+            "font-src 'self' data:; "
+            "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://oauth2.googleapis.com; "
+            "frame-src https://api.razorpay.com https://checkout.razorpay.com; "
+            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        )
         if self._is_https_request():
             self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 
@@ -424,11 +477,34 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self._last_raw_body = raw
         return json.loads(raw.decode("utf-8"))
 
+    def _is_same_origin_post(self) -> bool:
+        """Verify browser Origin/Referer host matches Host header when cookie session is attached."""
+        has_cookie = "pp_session=" in (self.headers.get("Cookie") or "")
+        has_bearer = bool((self.headers.get("X-Session-Token") or "").strip())
+        if not has_cookie or has_bearer:
+            return True
+        host_hdr = (self.headers.get("Host") or "").split(",")[0].strip().lower()
+        origin = (self.headers.get("Origin") or self.headers.get("Referer") or "").strip()
+        if not origin:
+            return True
+        try:
+            origin_host = urlparse(origin).netloc.lower()
+            return bool(origin_host and origin_host == host_hdr)
+        except Exception:
+            return False
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
         query = parse_qs(parsed.query)
         if path.startswith("/api/"):
+            if not check_rate_limit("api_get", self._client_ip(), 180, 60):
+                self._send_json(
+                    HTTPStatus.TOO_MANY_REQUESTS,
+                    {"error": "Too many requests. Please slow down briefly."},
+                    extra_headers=[("Retry-After", "60")],
+                )
+                return
             self._handle_api_get(path, query)
             return
         self._serve_static(path)
@@ -438,6 +514,16 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         path = parsed.path
         if not path.startswith("/api/"):
             self._send_error_json(HTTPStatus.NOT_FOUND, "Endpoint not found")
+            return
+        if not check_rate_limit("api_post", self._client_ip(), 90, 60):
+            self._send_json(
+                HTTPStatus.TOO_MANY_REQUESTS,
+                {"error": "Too many write requests. Please wait a minute."},
+                extra_headers=[("Retry-After", "60")],
+            )
+            return
+        if path != "/api/webhooks/razorpay" and not self._is_same_origin_post():
+            self._send_error_json(HTTPStatus.FORBIDDEN, "Cross-origin state-changing request rejected.")
             return
         try:
             data = self._read_json_body()
@@ -451,11 +537,21 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self._handle_api_post(path, data)
 
     def _serve_static(self, path: str) -> None:
-        rel = "index.html" if path in ("/", "") else path.lstrip("/")
+        clean_path = str(path or "").replace("\\", "/")
+        if ".." in clean_path or any(seg.startswith(".") for seg in clean_path.split("/") if seg):
+            self.send_error(HTTPStatus.FORBIDDEN, "Forbidden")
+            return
+        rel = "index.html" if clean_path in ("/", "") else clean_path.lstrip("/")
         if rel.startswith("static/"):
             rel = rel[len("static/") :]
+        static_root = STATIC_DIR.resolve()
         target = (STATIC_DIR / rel).resolve()
-        if not str(target).startswith(str(STATIC_DIR.resolve())) or not target.is_file():
+        try:
+            target.relative_to(static_root)
+        except ValueError:
+            self.send_error(HTTPStatus.FORBIDDEN, "Forbidden")
+            return
+        if not target.is_file():
             if "." not in Path(rel).name:
                 target = STATIC_DIR / "index.html"
             else:
@@ -644,6 +740,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 self._admin_set_venue_approval(conn, int(m_approve.group(1)), data)
                 return
 
+            m_venue_pin = re.fullmatch(r"/api/admin/venues/(\d+)/reset-pin", path)
+            if m_venue_pin:
+                self._admin_reset_venue_pin(conn, int(m_venue_pin.group(1)))
+                return
+
             m_settle = re.fullmatch(r"/api/admin/bookings/(\d+)/settle", path)
             if m_settle:
                 self._admin_settle_booking(conn, int(m_settle.group(1)))
@@ -661,6 +762,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             m_ev_approve = re.fullmatch(r"/api/admin/events/(\d+)/approval", path)
             if m_ev_approve:
                 self._admin_set_event_approval(conn, int(m_ev_approve.group(1)), data)
+                return
+
+            m_ev_pin = re.fullmatch(r"/api/admin/events/(\d+)/reset-pin", path)
+            if m_ev_pin:
+                self._admin_reset_event_pin(conn, int(m_ev_pin.group(1)))
                 return
 
             if path == "/api/organizer/checkin":
@@ -720,11 +826,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             )
             return
 
-        code = f"{random.randint(1000, 9999)}"
+        code = csprng_digits(6)
         now_iso = now_ist().isoformat(timespec="seconds")
         conn.execute(
-            "INSERT OR REPLACE INTO otp_codes (phone, code, created_at) VALUES (?, ?, ?)",
-            (phone, code, now_iso),
+            "INSERT OR REPLACE INTO otp_codes (phone, code, attempts, created_at) VALUES (?, ?, 0, ?)",
+            (phone, hash_secret(code), now_iso),
         )
         conn.commit()
         delivered_live, sms_note = send_sms_otp(phone, code)
@@ -753,8 +859,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
     def _auth_verify_otp(self, conn, data: dict) -> None:
         ip = self._client_ip()
         phone = re.sub(r"\D", "", str(data.get("phone") or ""))[-10:]
-        code = str(data.get("passcode") or data.get("code") or "").strip()
-        name = str(data.get("name") or "").strip()
+        code = str(data.get("passcode") or data.get("code") or "").strip()[:128]
+        name = sanitize_text(data.get("name") or "", max_len=80)
         if len(phone) != 10:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Enter a valid 10-digit mobile number.")
             return
@@ -764,36 +870,40 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         role = self._resolve_user_role(conn, phone)
 
         if role == "admin":
-            env_admin = os.environ.get("ADMIN_PASSCODE", "").strip()
-            if razorpay_is_live_mode() and not env_admin:
-                self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, "ADMIN_PASSCODE must be configured on the server in Live mode.")
+            env_admin = os.environ.get("ADMIN_PASSCODE_HASH", "").strip() or os.environ.get("ADMIN_PASSCODE", "").strip()
+            if not env_admin:
+                self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, "ADMIN_PASSCODE must be configured on the server.")
                 return
-            expected_admin = env_admin or "Baladitya@2026"
-            if not code or not hmac.compare_digest(code, expected_admin):
+            if not verify_secret(code, env_admin):
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid Admin Passcode.")
                 return
         elif role == "owner":
             owner_rows = conn.execute("SELECT owner_pin FROM venues WHERE owner_phone = ? AND approval_status = 'approved'", (phone,)).fetchall()
             valid_pins = [str(r["owner_pin"] or "").strip() for r in owner_rows if str(r["owner_pin"] or "").strip()]
-            env_owner_pin = os.environ.get("OWNER_PASSCODE", "").strip()
+            env_owner_pin = os.environ.get("OWNER_PASSCODE_HASH", "").strip() or os.environ.get("OWNER_PASSCODE", "").strip()
             if env_owner_pin:
                 valid_pins.append(env_owner_pin)
-            if not code or not any(hmac.compare_digest(code, p) for p in valid_pins):
+            if not code or not any(verify_secret(code, p) for p in valid_pins):
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid Turf Owner PIN. Contact PlayPass Admin for your 6-digit PIN.")
                 return
         elif role == "organizer":
             org_rows = conn.execute("SELECT organizer_pin FROM events WHERE organizer_phone = ? AND COALESCE(approval_status, 'approved') = 'approved'", (phone,)).fetchall()
             valid_pins = [str(r["organizer_pin"] or "").strip() for r in org_rows if str(r["organizer_pin"] or "").strip()]
-            env_org_pin = os.environ.get("ORGANIZER_PASSCODE", "").strip()
+            env_org_pin = os.environ.get("ORGANIZER_PASSCODE_HASH", "").strip() or os.environ.get("ORGANIZER_PASSCODE", "").strip()
             if env_org_pin:
                 valid_pins.append(env_org_pin)
-            if not code or not any(hmac.compare_digest(code, p) for p in valid_pins):
+            if not code or not any(verify_secret(code, p) for p in valid_pins):
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid Event Organizer PIN. Contact PlayPass Admin for your 6-digit PIN.")
                 return
         else:
-            row = conn.execute("SELECT code, created_at FROM otp_codes WHERE phone = ?", (phone,)).fetchone()
+            row = conn.execute("SELECT code, attempts, created_at FROM otp_codes WHERE phone = ?", (phone,)).fetchone()
             if not row:
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Verification code missing or expired. Request a new OTP.")
+                return
+            if int(row["attempts"] or 0) >= 5:
+                conn.execute("DELETE FROM otp_codes WHERE phone = ?", (phone,))
+                conn.commit()
+                self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many wrong OTP attempts. Request a new OTP.")
                 return
             try:
                 created_dt = datetime.fromisoformat(row["created_at"])
@@ -804,7 +914,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     return
             except Exception:
                 pass
-            if not code or not hmac.compare_digest(str(row["code"]), code):
+            if not verify_secret(code, str(row["code"] or "")):
+                conn.execute("UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ?", (phone,))
+                conn.commit()
                 self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid verification code.")
                 return
 
@@ -830,6 +942,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self._issue_session_response(user)
 
     def _auth_google(self, conn, data: dict) -> None:
+        if not check_rate_limit("auth_google", self._client_ip(), 15, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many sign-in attempts. Please wait a few minutes.")
+            return
         id_token = str(data.get("id_token") or data.get("credential") or "").strip()
         if not os.environ.get("GOOGLE_CLIENT_ID", "").strip():
             self._send_error_json(
@@ -1454,7 +1569,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             "Approval Status", "Payment Status",
         ])
         for r in regs:
-            writer.writerow(list(r))
+            writer.writerow([csv_safe_cell(x) for x in list(r)])
         body = buf.getvalue().encode("utf-8")
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/csv; charset=utf-8")
@@ -1563,11 +1678,14 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, {"splits": rows})
 
     def _upsert_booking_split(self, conn, booking_id: int, data: dict) -> None:
+        if not check_rate_limit("booking_split", self._client_ip(), 30, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many split updates. Please wait briefly.")
+            return
         b = conn.execute("SELECT id, user_id, customer_phone, booking_code FROM bookings WHERE id = ?", (booking_id,)).fetchone()
         if not b or not self._user_can_access_booking(conn, b):
             self._send_error_json(HTTPStatus.FORBIDDEN, "Not authorized to modify this booking's splits.")
             return
-        action = str(data.get("action") or "add")
+        action = sanitize_text(data.get("action") or "add", max_len=20)
         if action == "toggle":
             split_id = int(data.get("split_id") or 0)
             row = conn.execute(
@@ -1582,9 +1700,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._get_booking_splits(conn, booking_id)
             return
 
-        player_name = str(data.get("player_name") or "").strip()[:80]
-        phone = str(data.get("phone") or "").strip()[:20]
-        share_amount = max(1, int(data.get("share_amount") or 100))
+        player_name = sanitize_text(data.get("player_name") or "", max_len=80)
+        phone = sanitize_text(data.get("phone") or "", max_len=20)
+        share_amount = max(1, min(100000, int(data.get("share_amount") or 100)))
         if not player_name:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Player name is required.")
             return
@@ -1689,12 +1807,12 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if not check_rate_limit("create_booking", self._client_ip(), 25, 600):
             self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many booking requests. Please wait a moment.")
             return
-        kind = data.get("kind", "venue")
-        customer_name = (data.get("customer_name") or "").strip()[:80]
+        kind = sanitize_text(data.get("kind") or "venue", max_len=20)
+        customer_name = sanitize_text(data.get("customer_name") or "", max_len=80)
         customer_phone = re.sub(r"\D", "", str(data.get("customer_phone") or ""))[-10:]
         session_user = self._extract_session_user(conn)
         user_id = int(session_user["id"]) if session_user else None
-        payment_method = (data.get("payment_method") or "UPI (GPay)").strip()
+        payment_method = sanitize_text(data.get("payment_method") or "UPI (GPay)", max_len=60)
         if not customer_name:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Please enter player name for the booking pass.")
             return
@@ -1884,7 +2002,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     return
 
                 waiver_accepted = bool(data.get("waiver_accepted"))
-                waiver_signature = (data.get("waiver_signature") or customer_name).strip()
+                waiver_signature = sanitize_text(data.get("waiver_signature") or customer_name, max_len=80)
                 if not waiver_accepted or not waiver_signature:
                     conn.execute("ROLLBACK")
                     self._send_error_json(HTTPStatus.BAD_REQUEST, "Health declaration & liability waiver acceptance is required.")
@@ -1928,12 +2046,12 @@ class PlayPassHandler(BaseHTTPRequestHandler):
 
                 conn.execute("UPDATE events SET tickets_sold = tickets_sold + ? WHERE id = ?", (tickets, event_id))
 
-                entry_type = (data.get("entry_type") or "Solo").strip()
-                skill_level = (data.get("skill_level") or "Open").strip()
-                team_name = (data.get("team_name") or "").strip()
+                entry_type = sanitize_text(data.get("entry_type") or "Solo", max_len=30)
+                skill_level = sanitize_text(data.get("skill_level") or "Open", max_len=30)
+                team_name = sanitize_text(data.get("team_name") or "", max_len=80)
                 roster_count = max(1, min(14, int(data.get("roster_count") or tickets)))
-                roster_members = (data.get("roster_members") or "").strip()[:400]
-                split_mode = (data.get("split_mode") or "captain_pays").strip()
+                roster_members = sanitize_text(data.get("roster_members") or "", max_len=400, multiline=True)
+                split_mode = sanitize_text(data.get("split_mode") or "captain_pays", max_len=30)
 
                 slot_amount = max(0, unit_price) * tickets
                 due_at_venue = 0
@@ -1992,9 +2110,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                     """,
                     (
                         b_id, event_id, cat_row["id"] if cat_row else None, code, cat_name,
-                        customer_name, int(data.get("age") or 24), (data.get("gender") or "Prefer not to say").strip(),
-                        customer_phone, (data.get("email") or "").strip(), (data.get("emergency_contact") or "").strip(),
-                        (data.get("blood_group") or "O+").strip(), (data.get("tshirt_size") or "M").strip(),
+                        customer_name, max(5, min(110, int(data.get("age") or 24))), sanitize_text(data.get("gender") or "Prefer not to say", max_len=30),
+                        customer_phone, sanitize_email(data.get("email") or ""), sanitize_text(data.get("emergency_contact") or "", max_len=80),
+                        sanitize_text(data.get("blood_group") or "O+", max_len=10), sanitize_text(data.get("tshirt_size") or "M", max_len=10),
                         entry_type, skill_level, team_name, roster_count, roster_members, split_mode,
                         bib_number, waiver_signature, now_iso, approval_status, ev_pay_status, now_iso,
                     ),
@@ -2043,6 +2161,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not complete booking. Please retry.")
 
     def _cancel_booking(self, conn, booking_id: int) -> None:
+        if not check_rate_limit("cancel_booking", self._client_ip(), 20, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many cancellation attempts. Please wait a minute.")
+            return
         conn.execute("BEGIN IMMEDIATE")
         try:
             b = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
@@ -2168,8 +2289,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not cancel booking right now.")
 
     def _submit_review(self, conn, booking_id: int, data: dict) -> None:
+        if not check_rate_limit("submit_review", self._client_ip(), 20, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many review submissions. Please wait a moment.")
+            return
         rating = max(1, min(5, int(data.get("rating") or 5)))
-        comment = (data.get("comment") or "").strip()[:500]
+        comment = sanitize_text(data.get("comment") or "", max_len=500, multiline=True)
         if not comment:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Please write a short review comment.")
             return
@@ -2213,7 +2337,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not save review.")
 
     def _flag_dispute(self, conn, booking_id: int, data: dict) -> None:
-        note = (data.get("note") or "Slot / turf quality issue reported").strip()[:500]
+        if not check_rate_limit("flag_dispute", self._client_ip(), 15, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many dispute submissions. Please wait briefly.")
+            return
+        note = sanitize_text(data.get("note") or "Slot / turf quality issue reported", max_len=500, multiline=True)
         b = conn.execute("SELECT * FROM bookings WHERE id = ?", (booking_id,)).fetchone()
         if not b:
             self._send_error_json(HTTPStatus.NOT_FOUND, "Booking not found.")
@@ -2372,23 +2499,25 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if not check_rate_limit("submit_venue", self._client_ip(), 5, 3600):
             self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many venue submissions. Please wait before submitting again.")
             return
-        name = (data.get("name") or "").strip()[:100]
-        city = (data.get("city") or "Indore").strip()[:40]
-        area = (data.get("area") or "").strip()[:80]
-        sport = (data.get("sport") or "Football").strip()[:40]
+        name = sanitize_text(data.get("name") or "", max_len=100)
+        city = sanitize_text(data.get("city") or "Indore", max_len=40) or "Indore"
+        area = sanitize_text(data.get("area") or "", max_len=80)
+        sport = sanitize_text(data.get("sport") or "Football", max_len=40) or "Football"
         price = max(100, min(50000, int(data.get("price_per_hour") or 1000)))
         peak_price = max(price, min(50000, int(data.get("peak_price_per_hour") or int(price * 1.25))))
-        court_name = (data.get("court_name") or "Pitch A (5v5)").strip()[:60]
-        surface = (data.get("surface") or "Artificial Turf (Soft)").strip()[:80]
+        court_name = sanitize_text(data.get("court_name") or "Pitch A (5v5)", max_len=60) or "Pitch A (5v5)"
+        surface = sanitize_text(data.get("surface") or "Artificial Turf (Soft)", max_len=80) or "Artificial Turf (Soft)"
         max_players = max(2, min(50, int(data.get("max_players") or 10)))
-        turf_size = (data.get("turf_size") or "105 × 65 ft · 5v5").strip()
-        lighting_spec = (data.get("lighting_spec") or "Bright Night Floodlights").strip()
-        owner_name = (data.get("owner_name") or "Partner Owner").strip()
+        turf_size = sanitize_text(data.get("turf_size") or "105 × 65 ft · 5v5", max_len=60)
+        lighting_spec = sanitize_text(data.get("lighting_spec") or "Bright Night Floodlights", max_len=80)
+        owner_name = sanitize_text(data.get("owner_name") or "Partner Owner", max_len=80)
         owner_phone = re.sub(r"\D", "", str(data.get("owner_phone") or "9826000000"))[-10:] or "9826000000"
-        owner_upi_id = (data.get("owner_upi_id") or f"{owner_phone}@upi").strip()
-        owner_pin = f"{random.randint(100000, 999999)}"
-        description = (data.get("description") or f"Verified {sport} turf in {area}, {city}.").strip()
-        amenities = data.get("amenities") or ["Floodlights", "Parking", "Equipment Included", "Drinking Water"]
+        owner_upi_id = sanitize_upi(data.get("owner_upi_id"), fallback=f"{owner_phone}@upi")
+        owner_pin_raw = csprng_digits(6)
+        owner_pin_hash = hash_secret(owner_pin_raw)
+        description = sanitize_text(data.get("description") or f"Verified {sport} turf in {area}, {city}.", max_len=500, multiline=True)
+        raw_am = data.get("amenities") if isinstance(data.get("amenities"), list) else ["Floodlights", "Parking", "Equipment Included", "Drinking Water"]
+        amenities = [sanitize_text(a, max_len=40) for a in raw_am[:12] if sanitize_text(a, max_len=40)]
 
         if not name or not area:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Turf name and locality are required.")
@@ -2396,11 +2525,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
 
         image_url = SPORT_IMAGES.get(sport, SPORT_IMAGES["Football"])
         specs_payload = {
-            "best_for": [data.get("best_for") or "Verified Turf", "Night Play"],
-            "nearby_landmarks": (data.get("nearby_landmarks") or f"Near {area} Main Square, {city}").strip(),
+            "best_for": [sanitize_text(data.get("best_for") or "Verified Turf", max_len=50), "Night Play"],
+            "nearby_landmarks": sanitize_text(data.get("nearby_landmarks") or f"Near {area} Main Square, {city}", max_len=120),
             "popular_slots": "19:00 - 21:00",
             "last_booked_text": "Newly listed",
-            "rain_policy": (data.get("rain_policy") or "100% free reschedule if rain interrupts play.").strip(),
+            "rain_policy": sanitize_text(data.get("rain_policy") or "100% free reschedule if rain interrupts play.", max_len=200),
             "sport_specs": {
                 "surface_type": surface,
                 "pitch_formats": turf_size,
@@ -2432,7 +2561,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
                 """,
                 (
                     name, city, area, sport, price, peak_price, json.dumps(amenities), image_url,
-                    description, turf_size, surface, lighting_spec, owner_name, owner_phone, owner_upi_id, owner_pin, json.dumps(specs_payload),
+                    description, turf_size, surface, lighting_spec, owner_name, owner_phone, owner_upi_id, owner_pin_hash, json.dumps(specs_payload),
                 ),
             )
             vid = cur.lastrowid
@@ -2460,8 +2589,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if not v:
             self._send_error_json(HTTPStatus.NOT_FOUND, "Venue not found.")
             return
-        sender = (data.get("sender_name") or "Player").strip()[:80]
-        question = (data.get("question") or "").strip()[:500]
+        sender = sanitize_text(data.get("sender_name") or "Player", max_len=80)
+        question = sanitize_text(data.get("question") or "", max_len=500, multiline=True)
         if not question:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Please enter your question for the turf owner.")
             return
@@ -2479,11 +2608,11 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if not check_rate_limit("support_ticket", self._client_ip(), 10, 600):
             self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many support requests submitted. Please wait a few minutes or call our helpline.")
             return
-        name = str(data.get("name") or "").strip()[:80]
-        contact = str(data.get("contact") or "").strip()[:120]
-        topic = str(data.get("topic") or "General").strip()[:80]
+        name = sanitize_text(data.get("name") or "", max_len=80)
+        contact = sanitize_text(data.get("contact") or "", max_len=120)
+        topic = sanitize_text(data.get("topic") or "General", max_len=80)
         booking_code = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("booking_code") or "").strip())[:32]
-        message = str(data.get("message") or "").strip()[:1000]
+        message = sanitize_text(data.get("message") or "", max_len=1000, multiline=True)
         if not name or not contact or not message:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Please enter your name, phone/email, and a short message.")
             return
@@ -2538,7 +2667,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         off_peak = min(50000, max(100, int(data["price_per_hour"])))
         peak = min(50000, max(off_peak, int(data["peak_price_per_hour"])))
         owner_phone = re.sub(r"\D", "", str(data.get("owner_phone") or ""))[-10:]
-        owner_upi_id = str(data.get("owner_upi_id") or "").strip()
+        owner_upi_id = sanitize_upi(data.get("owner_upi_id"))
         if owner_phone and owner_upi_id:
             conn.execute(
                 "UPDATE venues SET price_per_hour = ?, peak_price_per_hour = ?, owner_phone = ?, owner_upi_id = ? WHERE id = ?",
@@ -2577,9 +2706,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         court_id = int(data["court_id"])
         booking_date = str(data["booking_date"])
         slot_time = str(data["slot_time"])
-        customer_name = (data.get("customer_name") or "").strip()
+        customer_name = sanitize_text(data.get("customer_name") or "", max_len=80)
         customer_phone = re.sub(r"\D", "", str(data.get("customer_phone") or ""))[-10:]
-        payment_method = (data.get("payment_method") or "Cash at Venue").strip()
+        payment_method = sanitize_text(data.get("payment_method") or "Cash at Venue", max_len=50)
         duration_mins = normalize_duration_mins(data.get("duration_mins"), data.get("duration_hours"))
         repeat_weeks = max(1, min(4, int(data.get("repeat_weeks") or 1)))
 
@@ -2704,9 +2833,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         if not court_row or not self._owner_owns_venue(conn, user, court_row["venue_id"]):
             self._send_error_json(HTTPStatus.FORBIDDEN, "You can only block slots on your own venue.")
             return
-        booking_date = str(data["booking_date"])
-        slot_time = str(data["slot_time"])
-        reason = (data.get("reason") or "Maintenance").strip()
+        booking_date = sanitize_text(data["booking_date"], max_len=16)
+        slot_time = sanitize_text(data["slot_time"], max_len=30)
+        reason = sanitize_text(data.get("reason") or "Maintenance", max_len=100)
 
         existing = conn.execute(
             "SELECT id FROM blocked_slots WHERE court_id = ? AND booking_date = ? AND slot_time = ?",
@@ -2726,7 +2855,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         user = self._require_role(conn, ("owner", "admin"))
         if not user:
             return
-        raw_code = (data.get("booking_code") or "").strip().upper()
+        if not check_rate_limit("owner_checkin", f"{self._client_ip()}:{user['id']}", 35, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many check-in attempts. Please wait a minute.")
+            return
+        raw_code = sanitize_text(data.get("booking_code") or "", max_len=40).upper()
         match = re.search(r"\b([A-Z]{2}-\d{4,8})\b", raw_code)
         code = match.group(1) if match else raw_code
         if not code:
@@ -2843,6 +2975,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             "open_disputes": sum(1 for b in bookings if b["dispute_status"] == "open"),
             "pending_refunds": sum(b["refund_amount"] for b in bookings if b["refund_status"] == "initiated"),
         }
+        for vv in venues:
+            vv["pin_configured"] = bool(vv.pop("owner_pin", None))
+        for ev in events:
+            ev["pin_configured"] = bool(ev.pop("organizer_pin", None))
         self._send_json(HTTPStatus.OK, {"analytics": analytics, "venues": venues, "events": events, "bookings": bookings})
 
     def _admin_set_venue_approval(self, conn, venue_id: int, data: dict) -> None:
@@ -2948,23 +3084,45 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         conn.execute("UPDATE events SET approval_status = ? WHERE id = ?", (status, event_id))
         self._send_json(HTTPStatus.OK, {"event_id": event_id, "approval_status": status})
 
+    def _admin_reset_venue_pin(self, conn, venue_id: int) -> None:
+        if not self._require_role(conn, ("admin",)):
+            return
+        v = conn.execute("SELECT id, name, owner_phone FROM venues WHERE id = ?", (venue_id,)).fetchone()
+        if not v:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Venue not found.")
+            return
+        new_pin = csprng_digits(6)
+        conn.execute("UPDATE venues SET owner_pin = ? WHERE id = ?", (hash_secret(new_pin), venue_id))
+        self._send_json(HTTPStatus.OK, {"venue_id": venue_id, "new_pin": new_pin, "owner_phone": v["owner_phone"]})
+
+    def _admin_reset_event_pin(self, conn, event_id: int) -> None:
+        if not self._require_role(conn, ("admin",)):
+            return
+        ev = conn.execute("SELECT id, title, organizer_phone FROM events WHERE id = ?", (event_id,)).fetchone()
+        if not ev:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Event not found.")
+            return
+        new_pin = csprng_digits(6)
+        conn.execute("UPDATE events SET organizer_pin = ? WHERE id = ?", (hash_secret(new_pin), event_id))
+        self._send_json(HTTPStatus.OK, {"event_id": event_id, "new_pin": new_pin, "organizer_phone": ev["organizer_phone"]})
+
     def _add_event(self, conn, data: dict) -> None:
         user = self._extract_session_user(conn)
         is_verified_creator = bool(user and user.get("role") in ("admin", "organizer", "owner"))
         if not is_verified_creator and not check_rate_limit("submit_event", self._client_ip(), 5, 3600):
             self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many event submissions. Please wait before submitting again.")
             return
-        title = (data.get("title") or "").strip()[:120]
-        sport = (data.get("sport") or "Running").strip()[:40]
-        category = (data.get("category") or ("Marathon" if sport == "Running" else "Competition")).strip()[:40]
-        city = (data.get("city") or "Indore").strip()[:40]
-        venue_name = (data.get("venue_name") or "").strip()[:120]
-        event_date = (data.get("event_date") or now_ist().date().isoformat()).strip()
-        event_time = (data.get("event_time") or "06:30 AM - 09:00 AM").strip()
-        description = (data.get("description") or f"Live {sport} {category.lower()} in {city}.").strip()
-        organizer_name = (data.get("organizer_name") or (user["name"] if user else "Indore Event Partner")).strip()
+        title = sanitize_text(data.get("title") or "", max_len=120)
+        sport = sanitize_text(data.get("sport") or "Running", max_len=40) or "Running"
+        category = sanitize_text(data.get("category") or ("Marathon" if sport == "Running" else "Competition"), max_len=40)
+        city = sanitize_text(data.get("city") or "Indore", max_len=40) or "Indore"
+        venue_name = sanitize_text(data.get("venue_name") or "", max_len=120)
+        event_date = sanitize_text(data.get("event_date") or now_ist().date().isoformat(), max_len=20)
+        event_time = sanitize_text(data.get("event_time") or "06:30 AM - 09:00 AM", max_len=50)
+        description = sanitize_text(data.get("description") or f"Live {sport} {category.lower()} in {city}.", max_len=500, multiline=True)
+        organizer_name = sanitize_text(data.get("organizer_name") or (user["name"] if user else "Indore Event Partner"), max_len=80)
         organizer_phone = re.sub(r"\D", "", str(data.get("organizer_phone") or (user.get("phone") if user else "9826088400") or "9826088400"))[-10:]
-        organizer_upi = (data.get("organizer_upi_id") or (f"{organizer_phone}@upi" if organizer_phone else "")).strip()
+        organizer_upi = sanitize_upi(data.get("organizer_upi_id"), fallback=(f"{organizer_phone}@upi" if organizer_phone else ""))
         collect_runner_kit = bool(data.get("collect_runner_kit", category == "Marathon"))
 
         if not title or not venue_name:
@@ -2974,17 +3132,19 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         raw_cats = data.get("categories") if isinstance(data.get("categories"), list) else []
         parsed_cats = []
         for idx, c in enumerate(raw_cats[:6]):
-            c_name = str(c.get("name") or "").strip()
+            if not isinstance(c, dict):
+                continue
+            c_name = sanitize_text(c.get("name") or "", max_len=60)
             if not c_name:
                 continue
-            c_price = max(0, int(c.get("price") or 0))
-            c_cap = max(5, int(c.get("capacity") or 50))
+            c_price = max(0, min(50000, int(c.get("price") or 0)))
+            c_cap = max(5, min(20000, int(c.get("capacity") or 50)))
             parsed_cats.append((
                 c_name,
                 c_price,
                 c_cap,
-                str(c.get("age_rule") or "Open").strip(),
-                str(c.get("cutoff") or "Standard").strip(),
+                sanitize_text(c.get("age_rule") or "Open", max_len=40),
+                sanitize_text(c.get("cutoff") or "Standard", max_len=40),
                 (idx + 1) * 1000 + 1,
             ))
 
@@ -3003,7 +3163,8 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             (organizer_phone,),
         ).fetchone()
         is_new_org_phone = not bool(existing_org)
-        organizer_pin = existing_org["organizer_pin"] if existing_org else f"{random.randint(100000, 999999)}"
+        one_time_org_pin = csprng_digits(6) if is_new_org_phone else ""
+        organizer_pin_stored = existing_org["organizer_pin"] if existing_org else hash_secret(one_time_org_pin)
 
         image_url = (
             SPORT_IMAGES["Competition"]
@@ -3056,7 +3217,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             (
                 title, sport, category, city, venue_name, event_date, event_time,
                 price, total_tickets, highlights, description, image_url, details_json,
-                organizer_phone, organizer_pin, organizer_upi, approval_status,
+                organizer_phone, organizer_pin_stored, organizer_upi, approval_status,
             ),
         )
         eid = cur.lastrowid
@@ -3076,7 +3237,7 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             {
                 "event_id": eid,
                 "approval_status": approval_status,
-                "organizer_pin": organizer_pin if (approval_status == "pending" and is_new_org_phone) else "",
+                "organizer_pin": one_time_org_pin if (approval_status == "pending" and is_new_org_phone) else "",
             },
         )
 
@@ -3139,7 +3300,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         user = self._require_role(conn, ("organizer", "owner", "admin"))
         if not user:
             return
-        raw_val = (data.get("booking_code") or data.get("code") or "").strip().upper()
+        if not check_rate_limit("org_checkin", f"{self._client_ip()}:{user['id']}", 35, 600):
+            self._send_error_json(HTTPStatus.TOO_MANY_REQUESTS, "Too many check-in attempts. Please wait a minute.")
+            return
+        raw_val = sanitize_text(data.get("booking_code") or data.get("code") or "", max_len=40).upper()
         match = re.search(r"\b(EV-\d{4,8}|TEAM-\d{1,6}|\d{3,6})\b", raw_val)
         token = match.group(1) if match else raw_val
         event_id = int(data["event_id"]) if str(data.get("event_id") or "").isdigit() else None
@@ -3223,20 +3387,33 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             return
         details = json.loads(ev["details"] or "{}")
         if "fixtures" in data and isinstance(data["fixtures"], list):
-            details["fixtures"] = data["fixtures"]
+            clean_fixtures = []
+            for idx, f in enumerate(data["fixtures"][:30]):
+                if not isinstance(f, dict):
+                    continue
+                clean_fixtures.append({
+                    "id": idx + 1,
+                    "round": sanitize_text(f.get("round") or "Match", max_len=40),
+                    "match": sanitize_text(f.get("match") or "", max_len=100),
+                    "court": sanitize_text(f.get("court") or "Court 1", max_len=40),
+                    "time": sanitize_text(f.get("time") or "07:00 PM", max_len=40),
+                    "score": sanitize_text(f.get("score") or "Upcoming", max_len=40),
+                })
+            details["fixtures"] = clean_fixtures
         elif data.get("match"):
             fixtures = details.get("fixtures") or []
-            fixtures.append({
-                "id": len(fixtures) + 1,
-                "round": (data.get("round") or "Match").strip(),
-                "match": (data.get("match") or "").strip(),
-                "court": (data.get("court") or "Court 1").strip(),
-                "time": (data.get("time") or "07:00 PM").strip(),
-                "score": (data.get("score") or "Upcoming").strip(),
-            })
+            if len(fixtures) < 30:
+                fixtures.append({
+                    "id": len(fixtures) + 1,
+                    "round": sanitize_text(data.get("round") or "Match", max_len=40),
+                    "match": sanitize_text(data.get("match") or "", max_len=100),
+                    "court": sanitize_text(data.get("court") or "Court 1", max_len=40),
+                    "time": sanitize_text(data.get("time") or "07:00 PM", max_len=40),
+                    "score": sanitize_text(data.get("score") or "Upcoming", max_len=40),
+                })
             details["fixtures"] = fixtures
         if "published_results" in data:
-            details["published_results"] = str(data["published_results"]).strip()
+            details["published_results"] = sanitize_text(data["published_results"], max_len=400, multiline=True)
         conn.execute("UPDATE events SET details = ? WHERE id = ?", (json.dumps(details), event_id))
         self._send_json(HTTPStatus.OK, {"details": details})
 
