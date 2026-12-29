@@ -547,6 +547,10 @@ function defaultPlayerProfile() {
     favorite_sports: ["Football"],
     skill_level: "Intermediate",
     archetype: "Playmaker",
+    dominant_side: "Right",
+    club_tag: "",
+    home_venue_id: 0,
+    match_status: "Open to Play",
     jersey_number: "",
     position: "",
     bio: "",
@@ -4784,6 +4788,109 @@ function renderMedalSvg(b) {
   `;
 }
 
+function getPassSkinCatalog(stats, prof) {
+  const xp = stats?.xp || 0;
+  const matches = stats?.totalBookings || 0;
+  const current = prof?.card_skin || "classic";
+  return [
+    { key: "classic", name: "Classic Kit", desc: "Always unlocked", unlocked: true },
+    { key: "volt", name: "Volt Black", desc: "Starter Nike Edition", unlocked: true },
+    { key: "turf", name: "Night Pitch", desc: "Unlock: 1 Match", unlocked: matches >= 1 || current === "turf" },
+    { key: "crimson", name: "Matchday Red", desc: "Starter Edition", unlocked: true },
+    { key: "carbon", name: "Forged Carbon", desc: "Unlock: 300 XP", unlocked: xp >= 300 || current === "carbon" },
+    { key: "gold", name: "Champ Gold", desc: "Unlock: 800 XP", unlocked: xp >= 800 || current === "gold" },
+    { key: "holo", name: "Iridescent Holo", desc: "Unlock: 1,600 XP", unlocked: xp >= 1600 || current === "holo" },
+  ];
+}
+
+const SPORT_ROLES_MAP = {
+  Football: ["Striker", "Winger", "Playmaker CAM", "Box-to-Box", "Center Back", "Goalkeeper"],
+  Cricket: ["Opener", "Finisher", "All-Rounder", "Pace Bowler", "Spinner", "Wicketkeeper"],
+  Padel: ["Left Aggressor", "Right Wall", "Net Poacher", "Lob Specialist"],
+  Pickleball: ["Net Dinker", "Power Driver", "Mixed Doubles", "Singles Grinder"],
+  Running: ["5K Speedster", "10K Pacer", "Half Marathoner", "Track Intervals"],
+};
+
+function buildAthletePassCardHtml(prof, stats, { isStudio = false } = {}) {
+  const displayName = isStudio ? (prof.display_name || state.user?.name || t("guest_player")) : (state.user ? state.user.name : t("guest_player"));
+  const initials = String(displayName || "P").trim().slice(0, 1).toUpperCase();
+  const roleLabel = state.user ? (state.user.role || "player").toUpperCase() : "GUEST";
+  const homeAreaName = AREA_COORDS_LABELS[prof.home_area] || "Indore";
+  const sportEmoji = SPORT_ICONS[prof.primary_sport] || "⚡";
+  const homeVenueObj = prof.home_venue_id ? state.venues.find((v) => v.id === Number(prof.home_venue_id)) : null;
+  const pinnedBadgeObj = stats.badges.find((b) => b.id === prof.featured_badge) || stats.badges.find((b) => b.earned) || stats.badges[0];
+  const watermarkNum = prof.jersey_number ? prof.jersey_number : String(stats.totalBookings || 0).padStart(2, "0");
+  const sideLabel = prof.primary_sport === "Running"
+    ? (prof.dominant_side === "Trail" ? "Trail" : "Road")
+    : `${prof.dominant_side || "Right"}`;
+  const clubLine = [
+    prof.club_tag ? prof.club_tag : "",
+    homeVenueObj ? `🏟️ ${homeVenueObj.name}` : homeAreaName,
+  ].filter(Boolean).join(" · ");
+  const roleMeta = [
+    prof.handle ? `@${prof.handle.replace(/^@+/, "")}` : "",
+    prof.position || `${prof.primary_sport} Athlete`,
+    sideLabel !== "Road" && sideLabel !== "Trail" ? `${sideLabel}-Sided` : `${sideLabel}`,
+  ].filter(Boolean).join(" · ");
+
+  return `
+    <div class="athlete-pass-card" data-accent="${esc(prof.avatar_color || "emerald")}" data-skin="${esc(prof.card_skin || "classic")}">
+      <div class="pass-jersey-watermark" aria-hidden="true">${esc(watermarkNum)}</div>
+      <div>
+        <div class="athlete-pass-top">
+          <span class="athlete-jersey-chip">${sportEmoji} ${esc(prof.primary_sport)} · ${esc(prof.skill_level)}</span>
+          <span class="athlete-edition-code">${prof.jersey_number ? `KIT #${esc(prof.jersey_number)}` : esc(roleLabel)} · ${esc(prof.match_status || "PP-IND")}</span>
+        </div>
+        <div class="athlete-main-row">
+          <div class="athlete-avatar-lg" aria-hidden="true">${esc(initials)}</div>
+          <div style="min-width:0;flex:1">
+            <div class="athlete-name">${esc(displayName)}</div>
+            <div class="athlete-meta-line">${esc(roleMeta)}</div>
+            <div class="athlete-meta-line" style="opacity:0.78">${esc(clubLine)}</div>
+          </div>
+        </div>
+        ${prof.bio ? `<div class="athlete-bio-line">“${esc(prof.bio)}”</div>` : ""}
+      </div>
+
+      <div>
+        <div class="pass-spec-grid">
+          <div class="pass-spec-cell">
+            <span>ARCHETYPE</span>
+            <strong>${esc(prof.archetype || "Playmaker")}</strong>
+          </div>
+          <div class="pass-spec-cell">
+            <span>TIER</span>
+            <strong>${esc(stats.tierInfo.name)}</strong>
+          </div>
+          <div class="pass-spec-cell">
+            <span>STREAK</span>
+            <strong>${stats.streakWeeks > 0 ? `${stats.streakWeeks}W Active` : "Start W1"}</strong>
+          </div>
+          <div class="pass-spec-cell">
+            <span>SHOWCASE</span>
+            <strong>${pinnedBadgeObj ? esc(pinnedBadgeObj.name) : "Trophy"}</strong>
+          </div>
+        </div>
+
+        <div class="athlete-tier-bar">
+          <div class="athlete-tier-head">
+            <span>${stats.xp} XP EARNED</span>
+            <span>${stats.tierInfo.next ? `${stats.tierInfo.xpToNext} XP TO ${String(stats.tierInfo.next).toUpperCase()}` : "MAX INDORE ELITE"}</span>
+          </div>
+          <div class="athlete-tier-track"><div class="athlete-tier-fill" style="width:${stats.tierInfo.tierPct}%"></div></div>
+        </div>
+
+        ${isStudio ? "" : `
+        <div class="athlete-card-actions">
+          <button type="button" class="athlete-glass-btn is-solid" onclick="openShareProfileCard()">📤 Share Card</button>
+          <button type="button" class="athlete-glass-btn" onclick="openPassStudioModal()">✎ Customize Pass</button>
+          <button type="button" class="athlete-glass-btn" onclick="switchView('passes')">QR Passes (${stats.totalBookings})</button>
+        </div>`}
+      </div>
+    </div>
+  `;
+}
+
 function renderProfileHub() {
   const root = document.getElementById("profile-hub-root");
   if (!root) return;
@@ -4810,26 +4917,54 @@ function renderProfileHub() {
        <div class="muted sm">${mixEntries.map(([sp, cnt]) => `${esc(sp)}: ${cnt}`).join(" · ")}</div>`
     : `<div class="muted sm" style="margin-top:6px">Book your first turf or run to unlock your live sports breakdown.</div>`;
 
+  const favIdsSet = new Set(prof.favorite_venue_ids.map(Number));
   const favVenues = prof.favorite_venue_ids
     .map((vid) => state.venues.find((v) => v.id === vid))
     .filter(Boolean);
 
-  const favVenuesHtml = favVenues.length
-    ? favVenues
-        .map(
-          (v) => `
-          <div class="fav-turf-row">
-            <img src="${esc(v.image_url)}" alt="${esc(v.name)}" />
-            <div class="fav-turf-meta">
-              <strong>${esc(v.name)}</strong>
-              <span>${esc(v.sport)} · ${esc(v.area)} · ★ ${esc(v.rating)} · ${Number(v.available_slots_count || 0)} open</span>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="openVenueModal(${v.id})">Book</button>
-            <button type="button" class="btn btn-outline btn-sm" aria-label="Remove ${esc(v.name)} from favorites" onclick="toggleFavoriteVenue(${v.id})">✕</button>
-          </div>`
-        )
-        .join("")
-    : `<div class="muted sm">Tap the <strong>♡</strong> heart on any turf or court in Explore to pin your home venues here for 1-tap rebooking.</div>`;
+  const quickPinVenues = favVenues.length < 2
+    ? state.venues
+        .filter((v) => !favIdsSet.has(v.id))
+        .slice(0, 2 - favVenues.length)
+    : [];
+
+  const favVenuesHtml = `
+    ${favVenues.length
+      ? favVenues
+          .map(
+            (v) => `
+            <div class="fav-turf-row">
+              <img src="${esc(v.image_url)}" alt="${esc(v.name)}" />
+              <div class="fav-turf-meta">
+                <strong>${esc(v.name)}</strong>
+                <span>${esc(v.sport)} · ${esc(v.area)} · ★ ${esc(v.rating)} · ${Number(v.available_slots_count || 0)} open</span>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openVenueModal(${v.id})">Book</button>
+              <button type="button" class="btn btn-outline btn-sm" aria-label="Remove ${esc(v.name)} from favorites" onclick="toggleFavoriteVenue(${v.id})">✕</button>
+            </div>`
+          )
+          .join("")
+      : `<div class="muted sm">Tap <strong>♡ Pin</strong> on any venue below or in Explore to lock it in for 1-tap rebooking.</div>`
+    }
+    ${quickPinVenues.length
+      ? `<div class="quick-pin-subhead">RECOMMENDED NEAR ${esc(homeAreaName)}</div>
+         ${quickPinVenues
+           .map(
+             (v) => `
+             <div class="fav-turf-row">
+               <img src="${esc(v.image_url)}" alt="${esc(v.name)}" />
+               <div class="fav-turf-meta">
+                 <strong>${esc(v.name)}</strong>
+                 <span>${esc(v.sport)} · ${esc(v.area)} · ★ ${esc(v.rating)}</span>
+               </div>
+               <button type="button" class="btn btn-outline btn-sm" onclick="toggleFavoriteVenue(${v.id})">♡ Pin</button>
+               <button type="button" class="btn btn-primary btn-sm" onclick="openVenueModal(${v.id})">Book</button>
+             </div>`
+           )
+           .join("")}`
+      : ""
+    }
+  `;
 
   const waGroupsHtml = prof.wa_groups.length
     ? prof.wa_groups
@@ -4848,103 +4983,7 @@ function renderProfileHub() {
           </div>`
         )
         .join("")
-    : `<div class="muted sm">Link your actual WhatsApp turf/padel groups (e.g. <em>"Sunday 8AM Turf Boys"</em>) to send 1-tap availability polls &amp; ₹ cost splits right after booking.</div>`;
-
-  const editFormHtml = _profileEditing
-    ? `
-      <form id="profile-custom-form" class="profile-panel-card" onsubmit="submitProfileCustomization(event)">
-        <div class="profile-panel-head">
-          <h3>Customize Athlete Card &amp; Identity</h3>
-          <button type="button" class="btn btn-outline btn-sm" onclick="toggleProfileEdit(false)">Cancel</button>
-        </div>
-        <div class="stack-form">
-          <div class="form-row">
-            <label>Display Name <input type="text" id="prof-edit-name" value="${esc(state.user?.name || "")}" placeholder="Your athlete name" maxlength="80" /></label>
-            <label>@Handle <input type="text" id="prof-edit-handle" value="${esc(prof.handle || "")}" placeholder="aarav_10" maxlength="22" /></label>
-          </div>
-          <div class="form-row">
-            <label>Jersey # (0–99) <input type="text" id="prof-edit-jersey" value="${esc(prof.jersey_number || "")}" placeholder="10" maxlength="2" /></label>
-            <label>Playstyle Archetype
-              <select id="prof-edit-archetype">
-                ${["Playmaker", "Clutch Striker", "Brick Wall", "All-Rounder", "Pace Setter", "Night Grinder", "Box Dominator", "Net Boss"].map((a) => `<option value="${a}" ${prof.archetype === a ? "selected" : ""}>${a}</option>`).join("")}
-              </select>
-            </label>
-          </div>
-          <div class="form-row">
-            <label>Primary Sport
-              <select id="prof-edit-sport">
-                ${["Football", "Cricket", "Pickleball", "Padel", "Running"].map((s) => `<option value="${s}" ${prof.primary_sport === s ? "selected" : ""}>${SPORT_ICONS[s] || ""} ${s}</option>`).join("")}
-              </select>
-            </label>
-            <label>Skill Level
-              <select id="prof-edit-skill">
-                ${["Casual", "Intermediate", "Competitive"].map((sk) => `<option value="${sk}" ${prof.skill_level === sk ? "selected" : ""}>${sk}</option>`).join("")}
-              </select>
-            </label>
-          </div>
-          <div class="form-row">
-            <label>Position / Role <input type="text" id="prof-edit-pos" value="${esc(prof.position || "")}" placeholder="Striker, All-Rounder, 10K Pacer..." maxlength="40" /></label>
-            <label>Home Indore Area
-              <select id="prof-edit-area">
-                ${Object.entries(AREA_COORDS_LABELS).map(([coord, lbl]) => `<option value="${coord}" ${prof.home_area === coord ? "selected" : ""}>${esc(lbl)}</option>`).join("")}
-              </select>
-            </label>
-          </div>
-          <label>Short Athlete Bio <input type="text" id="prof-edit-bio" value="${esc(prof.bio || "")}" placeholder="Always up for 8 PM floodlight 6v6..." maxlength="140" /></label>
-          <div>
-            <span class="cluster-label">Collectible Card Finish</span>
-            <div class="skin-chips-row">
-              ${[
-                ["classic", "✨ Classic"],
-                ["carbon", "🖤 Carbon"],
-                ["holo", "🌈 Holo Foil"],
-                ["gold", "🏆 Gold"],
-                ["turf", "🏟️ Night Pitch"],
-                ["crimson", "🔥 Volt Red"],
-              ]
-                .map(([skKey, skLbl]) => `<button type="button" class="skin-chip-btn ${(prof.card_skin || "classic") === skKey ? "active" : ""}" onclick="selectProfileSkin('${skKey}')">${skLbl}</button>`)
-                .join("")}
-            </div>
-          </div>
-          <div class="form-row">
-            <div>
-              <span class="cluster-label">Spotlight Accent</span>
-              <div class="color-swatches-row" style="margin-top:6px">
-                ${[
-                  ["emerald", "#047857"],
-                  ["blue", "#0369a1"],
-                  ["coral", "#b91c1c"],
-                  ["indigo", "#4338ca"],
-                  ["graphite", "#374151"],
-                ]
-                  .map(([key, hex]) => `<button type="button" class="swatch-btn ${prof.avatar_color === key ? "active" : ""}" style="background:${hex}" aria-label="Card color ${key}" onclick="selectProfileColor('${key}')"></button>`)
-                  .join("")}
-              </div>
-            </div>
-            <label>Pinned Trophy Badge
-              <select id="prof-edit-badge">
-                <option value="">Auto Showcase</option>
-                ${stats.badges.map((bd) => `<option value="${bd.id}" ${prof.featured_badge === bd.id ? "selected" : ""}>${esc(bd.name)}${bd.earned ? " ✓" : " (Chasing)"}</option>`).join("")}
-              </select>
-            </label>
-          </div>
-          <div class="form-row">
-            <label>T-Shirt Size (Events)
-              <select id="prof-edit-tshirt">
-                ${["XS", "S", "M", "L", "XL", "XXL"].map((sz) => `<option value="${sz}" ${prof.tshirt_size === sz ? "selected" : ""}>${sz}</option>`).join("")}
-              </select>
-            </label>
-            <label>Blood Group
-              <select id="prof-edit-blood">
-                ${["O+", "A+", "B+", "AB+", "O-", "A-", "B-", "AB-"].map((bg) => `<option value="${bg}" ${prof.blood_group === bg ? "selected" : ""}>${bg}</option>`).join("")}
-              </select>
-            </label>
-          </div>
-          <label>Emergency Contact (Auto-fill for Marathons) <input type="tel" id="prof-edit-emerg" value="${esc(prof.emergency_contact || "")}" placeholder="10-digit family mobile" maxlength="10" /></label>
-          <button type="submit" class="btn btn-primary">Save Athlete Card</button>
-        </div>
-      </form>`
-    : "";
+    : `<div class="muted sm">Link your real WhatsApp turf or padel groups (e.g. <em>"Sunday 8AM Turf Boys"</em>) for 1-tap availability polls &amp; ₹ cost splits.</div>`;
 
   const partnerRows = hasPortal
     ? `
@@ -5075,58 +5114,7 @@ function renderProfileHub() {
     </div>
 
     <div class="profile-hero-bento">
-      <div class="athlete-pass-card" data-accent="${esc(prof.avatar_color || "emerald")}" data-skin="${esc(prof.card_skin || "classic")}">
-        <div class="pass-jersey-watermark" aria-hidden="true">${esc(watermarkNum)}</div>
-        <div>
-          <div class="athlete-pass-top">
-            <span class="athlete-jersey-chip">${sportEmoji} ${esc(prof.primary_sport)} · ${esc(prof.skill_level)}</span>
-            <span class="athlete-edition-code">${prof.jersey_number ? `KIT #${esc(prof.jersey_number)}` : esc(roleLabel)} · PP-IND</span>
-          </div>
-          <div class="athlete-main-row">
-            <div class="athlete-avatar-lg" aria-hidden="true">${esc(initials)}</div>
-            <div style="min-width:0;flex:1">
-              <div class="athlete-name">${esc(displayName)}</div>
-              <div class="athlete-meta-line">${prof.handle ? `@${esc(prof.handle.replace(/^@+/, ""))} · ` : ""}${esc(prof.position || `${prof.primary_sport} Athlete`)} · ${esc(homeAreaName)}</div>
-            </div>
-          </div>
-          ${prof.bio ? `<div class="athlete-bio-line">“${esc(prof.bio)}”</div>` : ""}
-        </div>
-
-        <div>
-          <div class="pass-spec-grid">
-            <div class="pass-spec-cell">
-              <span>STYLE</span>
-              <strong>${esc(prof.archetype || "Playmaker")}</strong>
-            </div>
-            <div class="pass-spec-cell">
-              <span>TIER</span>
-              <strong>${esc(stats.tierInfo.name)}</strong>
-            </div>
-            <div class="pass-spec-cell">
-              <span>STREAK</span>
-              <strong>${stats.streakWeeks > 0 ? `${stats.streakWeeks}W Active` : "Start W1"}</strong>
-            </div>
-            <div class="pass-spec-cell">
-              <span>AWARD</span>
-              <strong>${pinnedBadgeObj ? esc(pinnedBadgeObj.name) : "Trophy"}</strong>
-            </div>
-          </div>
-
-          <div class="athlete-tier-bar">
-            <div class="athlete-tier-head">
-              <span>${stats.xp} XP EARNED</span>
-              <span>${stats.tierInfo.next ? `${stats.tierInfo.xpToNext} XP TO ${String(stats.tierInfo.next).toUpperCase()}` : "MAX INDORE ELITE"}</span>
-            </div>
-            <div class="athlete-tier-track"><div class="athlete-tier-fill" style="width:${stats.tierInfo.tierPct}%"></div></div>
-          </div>
-
-          <div class="athlete-card-actions">
-            <button type="button" class="athlete-glass-btn is-solid" onclick="openShareProfileCard()">📤 Share Card</button>
-            <button type="button" class="athlete-glass-btn" onclick="toggleProfileEdit(true)">✎ Customize Pass</button>
-            <button type="button" class="athlete-glass-btn" onclick="switchView('passes')">QR Passes (${stats.totalBookings})</button>
-          </div>
-        </div>
-      </div>
+      ${buildAthletePassCardHtml(prof, stats)}
 
       <div class="play-goal-card">
         <div class="goal-header">
@@ -5199,8 +5187,6 @@ function renderProfileHub() {
       </div>
     </div>
 
-    ${editFormHtml ? `<div style="margin-bottom:18px">${editFormHtml}</div>` : ""}
-
     <div class="profile-compete-bento">
       <div class="profile-panel-card">
         <div class="profile-panel-head">
@@ -5214,7 +5200,7 @@ function renderProfileHub() {
           </div>
         </div>
         ${rivalryBannerHtml}
-        ${lbRowsHtml}
+        <div class="profile-card-body-grow">${lbRowsHtml}</div>
         ${closestGoalBadge ? `<div class="muted sm" style="margin-top:12px">🎯 Next unlock: <strong>${esc(closestGoalBadge.name)}</strong> (${esc(closestGoalBadge.hint)}) · +150 XP</div>` : ""}
       </div>
 
@@ -5229,7 +5215,7 @@ function renderProfileHub() {
             <button type="button" class="btn btn-outline btn-sm" onclick="openShareProfileCard()">📤 Share</button>
           </div>
         </div>
-        <div class="badges-grid awards-grid">
+        <div class="badges-grid awards-grid profile-card-body-grow">
           ${stats.badges
             .map(
               (b) => `
@@ -5259,13 +5245,13 @@ function renderProfileHub() {
           </div>
           <span class="muted sm">1-tap polls &amp; ₹ splits</span>
         </div>
-        <div class="fav-turfs-list" style="margin-bottom:12px">${waGroupsHtml}</div>
+        <div class="fav-turfs-list profile-card-body-grow" style="margin-bottom:12px">${waGroupsHtml}</div>
         <form class="stack-form" onsubmit="addWaGroup(event)" style="gap:8px;margin-top:0">
-          <div class="form-row">
-            <input type="text" id="prof-wag-name" placeholder="Group name (e.g. Sunday 8AM Turf)" maxlength="50" required />
-            <input type="url" id="prof-wag-link" placeholder="chat.whatsapp.com/... (optional)" maxlength="120" />
+          <div class="wag-form-row-top">
+            <input type="text" id="prof-wag-name" placeholder="Group name (e.g. Sunday Turf)" maxlength="50" required />
+            <input type="url" id="prof-wag-link" placeholder="chat.whatsapp.com/... link" maxlength="120" />
           </div>
-          <div class="form-row">
+          <div class="wag-form-row-bot">
             <select id="prof-wag-sport">
               ${["Football", "Cricket", "Pickleball", "Padel", "Running"].map((s) => `<option value="${s}" ${prof.primary_sport === s ? "selected" : ""}>${SPORT_ICONS[s] || ""} ${s}</option>`).join("")}
             </select>
@@ -5283,20 +5269,20 @@ function renderProfileHub() {
           </div>
           <button type="button" class="btn btn-outline btn-sm" onclick="switchView('discover')">+ Browse</button>
         </div>
-        <div class="fav-turfs-list">${favVenuesHtml}</div>
+        <div class="fav-turfs-list profile-card-body-grow">${favVenuesHtml}</div>
       </div>
     </div>
 
-    <div class="profile-action-bento">
+    <div class="profile-prefs-bento">
       <div>
-        <div class="section-label" style="margin-top:0">App Preferences &amp; Smart Autofill</div>
+        <div class="section-label">App Preferences &amp; Smart Autofill</div>
         <div class="apple-list-group" style="margin-bottom:0">
           <div class="apple-list-row" style="cursor:default">
             <span class="apple-row-lead">
               <span class="apple-row-ico ico-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2.5"/></svg></span>
               <span><span class="apple-row-title">Home Area · ${esc(homeAreaName)}</span><span class="apple-row-sub">Event Kit: Tee ${esc(prof.tshirt_size)} · Blood ${esc(prof.blood_group)}</span></span>
             </span>
-            <button type="button" class="btn btn-outline btn-sm" onclick="toggleProfileEdit(true)">Edit</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openEventKitModal()">Edit</button>
           </div>
 
           <button type="button" class="apple-list-row" onclick="openNotificationsModal()">
@@ -5344,45 +5330,198 @@ function renderProfileHub() {
   `;
 }
 
+let _studioDraft = null;
+
+function renderPassStudioModal() {
+  if (!_studioDraft) return;
+  const stats = computeAthleteStats();
+  const skins = getPassSkinCatalog(stats, getPlayerProfile());
+  const activeSkinObj = skins.find((s) => s.key === _studioDraft.card_skin) || skins[0];
+  const roles = SPORT_ROLES_MAP[_studioDraft.primary_sport] || SPORT_ROLES_MAP.Football;
+  const sides = _studioDraft.primary_sport === "Running" ? ["Road", "Trail"] : ["Right", "Left", "Both"];
+
+  const previewHtml = buildAthletePassCardHtml(_studioDraft, stats, { isStudio: true });
+  const skinLockedNote = activeSkinObj && !activeSkinObj.unlocked
+    ? `<div class="muted sm" style="margin-top:6px;color:var(--coral-text)">🔒 Previewing <strong>${esc(activeSkinObj.name)}</strong> (${esc(activeSkinObj.desc)} to equip permanently).</div>`
+    : "";
+
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">ATHLETE PASS STUDIO</div>
+      <h2 style="margin:0 0 12px">Build Your Player Card</h2>
+      <div class="studio-wrap">
+        <div class="studio-preview-box">${previewHtml}</div>
+        ${skinLockedNote}
+
+        <div class="form-row">
+          <label>Player Name <input type="text" value="${esc(_studioDraft.display_name || "")}" maxlength="80" oninput="updateStudioDraft({display_name:this.value}, false)" /></label>
+          <label>@Handle <input type="text" value="${esc(_studioDraft.handle || "")}" placeholder="aarav_10" maxlength="22" oninput="updateStudioDraft({handle:this.value.replace(/^@+/,'')}, false)" /></label>
+        </div>
+
+        <div class="form-row">
+          <label>Kit # (0–99) <input type="text" value="${esc(_studioDraft.jersey_number || "")}" placeholder="10" maxlength="2" oninput="updateStudioDraft({jersey_number:this.value.replace(/\\D/g,'').slice(0,2)}, false)" /></label>
+          <label>Crew / Club Name <input type="text" value="${esc(_studioDraft.club_tag || "")}" placeholder="Palasia United" maxlength="28" oninput="updateStudioDraft({club_tag:this.value}, false)" /></label>
+        </div>
+
+        <div>
+          <div class="studio-section-title">Primary Sport &amp; Signature Role</div>
+          <div class="studio-chip-row" style="margin-bottom:8px">
+            ${["Football", "Cricket", "Padel", "Pickleball", "Running"].map((sp) => `<button type="button" class="studio-chip ${_studioDraft.primary_sport === sp ? "active" : ""}" onclick="updateStudioDraft({primary_sport:'${sp}', position:'${(SPORT_ROLES_MAP[sp] || [])[0] || ""}', dominant_side:'${sp === "Running" ? "Road" : "Right"}'}, true)">${SPORT_ICONS[sp] || ""} ${sp}</button>`).join("")}
+          </div>
+          <div class="studio-chip-row">
+            ${roles.map((r) => `<button type="button" class="studio-chip ${_studioDraft.position === r ? "active" : ""}" onclick="updateStudioDraft({position:'${esc(r)}'}, true)">${esc(r)}</button>`).join("")}
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <div class="studio-section-title">${_studioDraft.primary_sport === "Running" ? "Preferred Terrain" : "Strong Foot / Hand"}</div>
+            <div class="studio-chip-row">
+              ${sides.map((sd) => `<button type="button" class="studio-chip ${(_studioDraft.dominant_side || "Right") === sd ? "active" : ""}" onclick="updateStudioDraft({dominant_side:'${sd}'}, true)">${sd}</button>`).join("")}
+            </div>
+          </div>
+          <div>
+            <div class="studio-section-title">Match Status</div>
+            <div class="studio-chip-row">
+              ${["Open to Play", "Looking for Squad", "Weekend Regular", "Matchday Ready"].map((st) => `<button type="button" class="studio-chip ${(_studioDraft.match_status || "Open to Play") === st ? "active" : ""}" onclick="updateStudioDraft({match_status:'${st}'}, true)">${st}</button>`).join("")}
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="studio-section-title">Playstyle Archetype</div>
+          <div class="studio-chip-row">
+            ${["Playmaker", "Clutch Striker", "Brick Wall", "All-Rounder", "Pace Setter", "Night Grinder", "Box Dominator", "Net Boss"].map((ar) => `<button type="button" class="studio-chip ${(_studioDraft.archetype || "Playmaker") === ar ? "active" : ""}" onclick="updateStudioDraft({archetype:'${ar}'}, true)">⚡ ${ar}</button>`).join("")}
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>Home Turf Ground
+            <select onchange="updateStudioDraft({home_venue_id:Number(this.value||0)}, true)">
+              <option value="0">None selected</option>
+              ${state.venues.map((v) => `<option value="${v.id}" ${Number(_studioDraft.home_venue_id || 0) === v.id ? "selected" : ""}>${esc(v.name)} (${esc(v.area)})</option>`).join("")}
+            </select>
+          </label>
+          <label>Pinned Showcase Trophy
+            <select onchange="updateStudioDraft({featured_badge:this.value}, true)">
+              <option value="">Auto Showcase</option>
+              ${stats.badges.map((bd) => `<option value="${bd.id}" ${_studioDraft.featured_badge === bd.id ? "selected" : ""}>${esc(bd.name)}${bd.earned ? " ✓" : " (Chasing)"}</option>`).join("")}
+            </select>
+          </label>
+        </div>
+
+        <div>
+          <div class="studio-section-title">Card Finish (Earn Prestige Kits As You Play)</div>
+          <div class="studio-skin-grid">
+            ${skins.map((sk) => `<button type="button" class="studio-skin-tile ${_studioDraft.card_skin === sk.key ? "active" : ""} ${sk.unlocked ? "" : "is-locked"}" onclick="updateStudioDraft({card_skin:'${sk.key}'}, true)"><strong>${sk.unlocked ? "" : "🔒 "}${esc(sk.name)}</strong><span>${esc(sk.desc)}</span></button>`).join("")}
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div>
+            <div class="studio-section-title">Spotlight Palette</div>
+            <div class="color-swatches-row">
+              ${[["emerald", "#047857"], ["blue", "#0369a1"], ["coral", "#b91c1c"], ["indigo", "#4338ca"], ["graphite", "#374151"]]
+                .map(([key, hex]) => `<button type="button" class="swatch-btn ${_studioDraft.avatar_color === key ? "active" : ""}" style="background:${hex}" aria-label="Accent ${key}" onclick="updateStudioDraft({avatar_color:'${key}'}, true)"></button>`)
+                .join("")}
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="saveStudioDraft()">Save Athlete Pass</button>
+        </div>
+      </div>
+    </div>
+  `);
+}
+
+window.openPassStudioModal = () => {
+  const cur = getPlayerProfile();
+  _studioDraft = {
+    ...cur,
+    display_name: state.user?.name || "PlayPass Athlete",
+  };
+  renderPassStudioModal();
+};
+
+window.updateStudioDraft = (patch, fullRerender = true) => {
+  if (!_studioDraft) return;
+  Object.assign(_studioDraft, patch);
+  if (fullRerender) {
+    renderPassStudioModal();
+  } else {
+    const stats = computeAthleteStats();
+    const box = document.querySelector(".studio-preview-box");
+    if (box) box.innerHTML = buildAthletePassCardHtml(_studioDraft, stats, { isStudio: true });
+  }
+};
+
+window.saveStudioDraft = async () => {
+  if (!_studioDraft) return;
+  const stats = computeAthleteStats();
+  const skins = getPassSkinCatalog(stats, getPlayerProfile());
+  const chosenSkin = skins.find((s) => s.key === _studioDraft.card_skin);
+  let skinNote = "";
+  if (chosenSkin && !chosenSkin.unlocked) {
+    _studioDraft.card_skin = getPlayerProfile().card_skin || "classic";
+    skinNote = ` (${chosenSkin.name} kept locked until ${chosenSkin.desc.replace("Unlock: ", "")})`;
+  }
+  const toSave = { ..._studioDraft };
+  closeModal();
+  await savePlayerProfile(toSave, { toastMsg: `Athlete Pass saved!${skinNote}` });
+  loadLeaderboardData(state.leaderboardSport || "All");
+};
+
+window.openEventKitModal = () => {
+  const prof = getPlayerProfile();
+  showModal(`
+    <div class="modal-content" style="padding-top:26px">
+      <div class="section-kicker">CHECKOUT &amp; RUNNER AUTOFILL</div>
+      <h2 style="margin:0 0 12px">Home Area &amp; Event Kit</h2>
+      <form class="stack-form" onsubmit="saveEventKitForm(event)">
+        <label>Home Indore Area
+          <select id="prof-kit-area">
+            ${Object.entries(AREA_COORDS_LABELS).map(([coord, lbl]) => `<option value="${coord}" ${prof.home_area === coord ? "selected" : ""}>${esc(lbl)}</option>`).join("")}
+          </select>
+        </label>
+        <div class="form-row">
+          <label>T-Shirt Size
+            <select id="prof-kit-tshirt">
+              ${["XS", "S", "M", "L", "XL", "XXL"].map((sz) => `<option value="${sz}" ${prof.tshirt_size === sz ? "selected" : ""}>${sz}</option>`).join("")}
+            </select>
+          </label>
+          <label>Blood Group
+            <select id="prof-kit-blood">
+              ${["O+", "A+", "B+", "AB+", "O-", "A-", "B-", "AB-"].map((bg) => `<option value="${bg}" ${prof.blood_group === bg ? "selected" : ""}>${bg}</option>`).join("")}
+            </select>
+          </label>
+        </div>
+        <label>Emergency Contact (Auto-filled in Marathon Waivers) <input type="tel" id="prof-kit-emerg" value="${esc(prof.emergency_contact || "")}" placeholder="10-digit family mobile" maxlength="10" /></label>
+        <button type="submit" class="btn btn-primary">Save Preferences</button>
+      </form>
+    </div>
+  `);
+};
+
+window.saveEventKitForm = async (e) => {
+  e.preventDefault();
+  const patch = {
+    home_area: document.getElementById("prof-kit-area")?.value || "22.7244,75.8839",
+    tshirt_size: document.getElementById("prof-kit-tshirt")?.value || "M",
+    blood_group: document.getElementById("prof-kit-blood")?.value || "O+",
+    emergency_contact: document.getElementById("prof-kit-emerg")?.value.trim() || "",
+  };
+  closeModal();
+  await savePlayerProfile(patch, { toastMsg: "Home area & Event Kit defaults saved!" });
+};
+
 window.toggleProfileEdit = (editing) => {
-  _profileEditing = Boolean(editing);
-  renderProfileHub();
-};
-
-window.selectProfileColor = (colorKey) => {
-  savePlayerProfile({ avatar_color: colorKey }, { toastMsg: "" });
-};
-
-window.selectProfileSkin = (skinKey) => {
-  savePlayerProfile({ card_skin: skinKey }, { toastMsg: "" });
+  if (editing) openPassStudioModal();
+  else closeModal();
 };
 
 window.stepMonthlyGoal = (delta) => {
   const cur = Number(getPlayerProfile().monthly_goal || 4);
   const next = Math.max(1, Math.min(30, cur + delta));
   savePlayerProfile({ monthly_goal: next }, { toastMsg: `Monthly target set to ${next} games.` });
-};
-
-window.submitProfileCustomization = async (e) => {
-  e.preventDefault();
-  const patch = {
-    display_name: document.getElementById("prof-edit-name")?.value.trim() || undefined,
-    handle: document.getElementById("prof-edit-handle")?.value.trim().replace(/^@+/, "") || "",
-    jersey_number: document.getElementById("prof-edit-jersey")?.value.trim() || "",
-    archetype: document.getElementById("prof-edit-archetype")?.value || "Playmaker",
-    primary_sport: document.getElementById("prof-edit-sport")?.value || "Football",
-    skill_level: document.getElementById("prof-edit-skill")?.value || "Intermediate",
-    position: document.getElementById("prof-edit-pos")?.value.trim() || "",
-    home_area: document.getElementById("prof-edit-area")?.value || "22.7244,75.8839",
-    bio: document.getElementById("prof-edit-bio")?.value.trim() || "",
-    featured_badge: document.getElementById("prof-edit-badge")?.value || "",
-    tshirt_size: document.getElementById("prof-edit-tshirt")?.value || "M",
-    blood_group: document.getElementById("prof-edit-blood")?.value || "O+",
-    emergency_contact: document.getElementById("prof-edit-emerg")?.value.trim() || "",
-  };
-  _profileEditing = false;
-  await savePlayerProfile(patch, { toastMsg: "Athlete Card & profile updated!" });
-  loadLeaderboardData(state.leaderboardSport || "All");
 };
 
 window.addWaGroup = async (e) => {
@@ -5534,6 +5673,7 @@ function drawAthleteShareCanvas() {
 
   // Header badge & PlayPass mark
   const skinColors = {
+    volt: "#a3e635",
     gold: "#eab308",
     holo: "#a855f7",
     carbon: "#64748b",
@@ -5544,14 +5684,14 @@ function drawAthleteShareCanvas() {
   ctx.fillStyle = badgeCol;
   drawRoundedRect(ctx, 88, 92, 260, 38, 19);
   ctx.fill();
-  ctx.fillStyle = (prof.card_skin === "gold" || (!prof.card_skin || prof.card_skin === "classic") && (prof.avatar_color || "emerald") === "emerald") ? "#04120a" : "#ffffff";
+  ctx.fillStyle = (prof.card_skin === "gold" || prof.card_skin === "volt" || (!prof.card_skin || prof.card_skin === "classic") && (prof.avatar_color || "emerald") === "emerald") ? "#04120a" : "#ffffff";
   ctx.font = "800 16px -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.fillText(`PLAYPASS · ${String(stats.tierInfo.name).toUpperCase()}`, 108, 117);
 
   ctx.fillStyle = "rgba(255,255,255,0.68)";
   ctx.font = "700 18px -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.textAlign = "right";
-  ctx.fillText(`${stats.xp} XP · ${areaLabel.toUpperCase()}`, W - 88, 117);
+  ctx.fillText(`${stats.xp} XP · ${(prof.club_tag || areaLabel).toUpperCase().slice(0, 22)}`, W - 88, 117);
   ctx.textAlign = "left";
 
   // Initials Avatar + Identity

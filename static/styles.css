@@ -3048,8 +3048,18 @@ label.portal-filter-select select {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
   margin-bottom: 18px;
+}
+.profile-prefs-bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+  margin-bottom: 8px;
+}
+.profile-prefs-bento .section-label {
+  margin-top: 0;
 }
 .profile-hub-col {
   display: flex;
@@ -3133,6 +3143,12 @@ label.portal-filter-select select {
 }
 .athlete-pass-card[data-skin="crimson"] {
   background: linear-gradient(140deg, #2b0707 0%, #881313 48%, #b4360c 100%);
+}
+.athlete-pass-card[data-skin="volt"] {
+  background:
+    linear-gradient(135deg, rgba(163, 230, 53, 0.14) 0%, transparent 45%),
+    linear-gradient(145deg, #090b0f 0%, #141921 55%, #07090d 100%);
+  border-color: rgba(163, 230, 53, 0.45);
 }
 .athlete-pass-card > *:not(.pass-jersey-watermark) {
   position: relative;
@@ -3863,11 +3879,113 @@ label.portal-filter-select select {
 .fav-turf-meta span { display: block; font-size: var(--text-caption-1); color: var(--label-2); }
 
 .profile-panel-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   background: var(--bg-cell);
   border: 0.5px solid var(--border);
   border-radius: 24px;
   padding: 20px;
   box-shadow: var(--card-shadow);
+}
+.profile-card-body-grow {
+  flex: 1;
+}
+.wag-form-row-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.wag-form-row-bot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px auto;
+  gap: 8px;
+}
+.quick-pin-subhead {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--label-2);
+  margin-bottom: 8px;
+}
+
+/* ---------- Live Athlete Pass Studio Modal ---------- */
+.studio-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.studio-preview-box .athlete-pass-card {
+  padding: 18px;
+  border-radius: 22px;
+}
+.studio-preview-box .pass-jersey-watermark {
+  font-size: 5.5rem;
+  top: 16px;
+  right: 16px;
+}
+.studio-section-title {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--label-2);
+  margin-bottom: 6px;
+}
+.studio-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.studio-chip {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 0.5px solid var(--border);
+  background: var(--fill-2);
+  color: var(--label);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.studio-chip.active {
+  background: var(--accent-fill);
+  color: var(--accent-on);
+  border-color: transparent;
+}
+.studio-skin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.studio-skin-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--fill-2);
+  color: var(--label);
+  text-align: left;
+  cursor: pointer;
+}
+.studio-skin-tile strong { font-size: 12px; font-weight: 700; }
+.studio-skin-tile span { font-size: 10px; color: var(--label-2); }
+.studio-skin-tile.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.studio-skin-tile.is-locked {
+  opacity: 0.72;
 }
 .profile-panel-head {
   display: flex;
@@ -3887,9 +4005,17 @@ label.portal-filter-select select {
 @media (max-width: 960px) {
   .profile-hero-bento,
   .profile-compete-bento,
-  .profile-action-bento {
+  .profile-action-bento,
+  .profile-prefs-bento {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
+  }
+}
+@media (max-width: 540px) {
+  .wag-form-row-top,
+  .wag-form-row-bot,
+  .studio-skin-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 640px) {

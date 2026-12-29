@@ -1,8 +1,8 @@
-const CACHE_NAME = "playpass-shell-v71";
+const CACHE_NAME = "playpass-shell-v72";
 const SHELL_ASSETS = [
   "/",
-  "/static/styles.css?v=71",
-  "/static/app.js?v=71",
+  "/static/styles.css?v=72",
+  "/static/app.js?v=72",
   "/static/manifest.json",
   "/static/icon.svg",
 ];

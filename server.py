@@ -449,6 +449,10 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             "favorite_sports": ["Football"],
             "skill_level": "Intermediate",
             "archetype": "Playmaker",
+            "dominant_side": "Right",
+            "club_tag": "",
+            "home_venue_id": 0,
+            "match_status": "Open to Play",
             "jersey_number": "",
             "position": "",
             "bio": "",
@@ -479,7 +483,9 @@ class PlayPassHandler(BaseHTTPRequestHandler):
         allowed_skills = ("Casual", "Intermediate", "Competitive")
         allowed_times = ("All", "morning", "evening", "tonight")
         allowed_colors = ("emerald", "blue", "coral", "indigo", "graphite")
-        allowed_skins = ("classic", "carbon", "holo", "gold", "turf", "crimson")
+        allowed_skins = ("classic", "volt", "carbon", "holo", "gold", "turf", "crimson")
+        allowed_sides = ("Right", "Left", "Both", "Road", "Trail")
+        allowed_statuses = ("", "Open to Play", "Looking for Squad", "Weekend Regular", "Matchday Ready")
         allowed_archetypes = (
             "Playmaker",
             "Clutch Striker",
@@ -506,6 +512,17 @@ class PlayPassHandler(BaseHTTPRequestHandler):
             base["skill_level"] = data["skill_level"]
         if "archetype" in data and data["archetype"] in allowed_archetypes:
             base["archetype"] = data["archetype"]
+        if "dominant_side" in data and str(data.get("dominant_side") or "") in allowed_sides:
+            base["dominant_side"] = str(data["dominant_side"])
+        if "club_tag" in data:
+            base["club_tag"] = sanitize_text(data.get("club_tag") or "", max_len=28)
+        if "home_venue_id" in data:
+            try:
+                base["home_venue_id"] = max(0, int(data.get("home_venue_id") or 0))
+            except (TypeError, ValueError):
+                pass
+        if "match_status" in data and str(data.get("match_status") or "") in allowed_statuses:
+            base["match_status"] = str(data.get("match_status") or "")
         if "jersey_number" in data:
             jn = re.sub(r"\D", "", str(data.get("jersey_number") or ""))[:2]
             base["jersey_number"] = jn
