@@ -4977,14 +4977,15 @@ function renderProfileHub() {
 
   const lbData = state.leaderboard || { leaders: [], you: null, total_players: 0 };
   const lbSport = state.leaderboardSport || "All";
-  const nextRival = lbData.you && lbData.leaders?.length
-    ? lbData.leaders.find((r) => r.rank === lbData.you.rank - 1)
+  const allLeaders = lbData.leaders || [];
+  const nextRival = lbData.you && allLeaders.length
+    ? allLeaders.find((r) => r.rank === lbData.you.rank - 1)
     : null;
   const rivalryBannerHtml = lbData.you
     ? `<div class="rivalry-callout">
          <div>
            <strong>Indore Rank #${lbData.you.rank} of ${lbData.total_players} · ${stats.tierInfo.name} (${stats.xp} XP)</strong>
-           <span>${nextRival ? `${Math.max(10, nextRival.xp - lbData.you.xp)} XP behind #${nextRival.rank} ${esc(nextRival.name)} — 1 match pushes you up!` : "You're holding Top Rank on this board! Share your card to defend the spot."}</span>
+           <span>${nextRival ? `${Math.max(10, nextRival.xp - lbData.you.xp)} XP behind #${nextRival.rank} ${esc(nextRival.name)} — 1 match pushes you up!` : "Holding Top Rank on this board! Share your card to defend it."}</span>
          </div>
          <button type="button" class="btn btn-primary btn-sm" onclick="challengeIndoreRivals()">⚡ Challenge Friends</button>
        </div>`
@@ -4996,34 +4997,76 @@ function renderProfileHub() {
          <button type="button" class="btn btn-primary btn-sm" onclick="applyProfileFiltersToExplore()">Book Match →</button>
        </div>`;
 
-  const lbRowsHtml = (lbData.leaders || []).length
-    ? (lbData.leaders || []).slice(0, 6)
-        .map(
-          (e) => `
-          <div class="lb-row ${e.is_me ? "is-me" : ""}">
-            <span class="lb-rank">${e.rank <= 3 ? ["🥇", "🥈", "🥉"][e.rank - 1] : `#${e.rank}`}</span>
-            <div class="lb-meta">
-              <strong>${esc(e.name)}${e.jersey_number ? ` <span class="mini-chip">#${esc(e.jersey_number)}</span>` : ""}${e.is_me ? ` <span class="mini-chip">You</span>` : ""}</strong>
-              <span>${SPORT_ICONS[e.primary_sport] || "⚡"} ${esc(e.primary_sport)} · ${esc(e.archetype)} · ${esc(e.tier)}</span>
-            </div>
-            <div class="lb-score-col">
-              <strong>${e.xp} XP</strong>
-              <span>${e.strain} Strain · ${e.matches}G</span>
-            </div>
-          </div>`
-        )
-        .join("")
+  const top3 = allLeaders.slice(0, 3);
+  const podiumOrder = top3.length === 3 ? [top3[1], top3[0], top3[2]] : top3;
+  const podiumHtml = podiumOrder.length
+    ? `<div class="lb-podium">
+        ${podiumOrder
+          .map((p) => {
+            const pInit = String(p.name || "A").trim().slice(0, 1).toUpperCase();
+            return `
+            <div class="podium-slot rank-${p.rank} ${p.is_me ? "is-me" : ""}">
+              <span class="podium-medal-num">#${p.rank}${p.rank === 1 ? " LEADER" : ""}</span>
+              <div class="podium-avatar" aria-hidden="true">${esc(pInit)}</div>
+              <div class="podium-name">${esc(p.name)}</div>
+              <div class="podium-sub">${esc(p.primary_sport)} · ${p.strain} Str</div>
+              <div class="podium-xp">${p.xp} XP</div>
+            </div>`;
+          })
+          .join("")}
+      </div>`
+    : "";
+
+  const restLeaders = allLeaders.slice(3, 7);
+  const lbRowsHtml = allLeaders.length
+    ? `${podiumHtml}${
+        restLeaders.length
+          ? `<div class="lb-list">${restLeaders
+              .map(
+                (e) => `
+              <div class="lb-row ${e.is_me ? "is-me" : ""}">
+                <span class="lb-rank">#${e.rank}</span>
+                <div class="lb-meta">
+                  <strong>${esc(e.name)}${e.jersey_number ? ` <span class="mini-chip">#${esc(e.jersey_number)}</span>` : ""}${e.is_me ? ` <span class="mini-chip">You</span>` : ""}</strong>
+                  <span>${SPORT_ICONS[e.primary_sport] || "⚡"} ${esc(e.primary_sport)} · ${esc(e.archetype)} · ${esc(e.tier)}</span>
+                </div>
+                <div class="lb-score-col">
+                  <strong>${e.xp} XP</strong>
+                  <span>${e.strain} Strain · ${e.matches}G</span>
+                </div>
+              </div>`
+              )
+              .join("")}</div>`
+          : ""
+      }`
     : `<div class="muted sm">Loading Indore athlete standings...</div>`;
 
-  const pinnedBadgeObj = stats.badges.find((b) => b.id === prof.featured_badge) || stats.badges.find((b) => b.earned) || null;
+  const pinnedBadgeObj = stats.badges.find((b) => b.id === prof.featured_badge) || stats.badges.find((b) => b.earned) || stats.badges[0];
   const closestGoalBadge = stats.badges.find((b) => !b.earned);
+  const watermarkNum = prof.jersey_number ? prof.jersey_number : String(stats.totalBookings || 0).padStart(2, "0");
+
+  const earnedCount = stats.badges.filter((b) => b.earned).length;
+  const hoursTarget = Math.max(4, Math.round(goalTarget * 1.5));
+  const ringGamesPct = Math.min(100, Math.round((stats.thisMonthCount / Math.max(1, goalTarget)) * 100));
+  const ringHoursPct = Math.min(100, Math.round((stats.totalHours / hoursTarget) * 100));
+  const ringBadgesPct = Math.min(100, Math.round((earnedCount / stats.badges.length) * 100));
+  const strainNum = Number(stats.strainScore || 0);
+  const readinessLabel = strainNum >= 14 ? "Peak Form" : strainNum >= 6 ? "Optimal Load" : "Fresh & Ready";
+
+  const progRatio = (b) => {
+    if (b.earned) return 100;
+    const parts = String(b.prog || "0/1").split("/");
+    const num = parseFloat(parts[0]) || 0;
+    const den = parseFloat(parts[1]) || 1;
+    return Math.max(4, Math.min(100, Math.round((num / den) * 100)));
+  };
 
   root.innerHTML = `
-    <div class="section-header">
+    <div class="profile-masthead">
       <div>
-        <div class="section-kicker">PLAYPASS ATHLETE HUB</div>
-        <h2>${state.user ? esc(displayName) : "Your Athlete Pass"}</h2>
-        <p class="muted">Custom card flair, Indore standings, streaks, trophy case &amp; WhatsApp game groups.</p>
+        <div class="profile-spec-kicker">PLAYPASS ATHLETE EDITION // INDORE · 22.7°N</div>
+        <h2>${state.user ? esc(displayName) : "ATHLETE LOCKER"}</h2>
+        <p>${esc(stats.tierInfo.name)} Tier · ${stats.xp} XP · ${prof.handle ? `@${esc(prof.handle.replace(/^@+/, ""))} · ` : ""}${esc(homeAreaName)}</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn btn-outline" onclick="applyProfileFiltersToExplore()">Explore For Me →</button>
@@ -5031,253 +5074,270 @@ function renderProfileHub() {
       </div>
     </div>
 
-    <div class="profile-hub-grid">
-      <div class="profile-hub-col">
-        <div class="athlete-pass-card" data-accent="${esc(prof.avatar_color || "emerald")}" data-skin="${esc(prof.card_skin || "classic")}">
+    <div class="profile-hero-bento">
+      <div class="athlete-pass-card" data-accent="${esc(prof.avatar_color || "emerald")}" data-skin="${esc(prof.card_skin || "classic")}">
+        <div class="pass-jersey-watermark" aria-hidden="true">${esc(watermarkNum)}</div>
+        <div>
           <div class="athlete-pass-top">
             <span class="athlete-jersey-chip">${sportEmoji} ${esc(prof.primary_sport)} · ${esc(prof.skill_level)}</span>
-            <span class="athlete-jersey-chip">${prof.jersey_number ? `#${esc(prof.jersey_number)}` : esc(roleLabel)}</span>
+            <span class="athlete-edition-code">${prof.jersey_number ? `KIT #${esc(prof.jersey_number)}` : esc(roleLabel)} · PP-IND</span>
           </div>
           <div class="athlete-main-row">
             <div class="athlete-avatar-lg" aria-hidden="true">${esc(initials)}</div>
             <div style="min-width:0;flex:1">
               <div class="athlete-name">${esc(displayName)}</div>
-              <div class="athlete-meta-line">${prof.handle ? `@${esc(prof.handle.replace(/^@+/, ""))} · ` : ""}${esc(prof.position || prof.primary_sport + " Player")} · ${esc(homeAreaName)}</div>
+              <div class="athlete-meta-line">${prof.handle ? `@${esc(prof.handle.replace(/^@+/, ""))} · ` : ""}${esc(prof.position || `${prof.primary_sport} Athlete`)} · ${esc(homeAreaName)}</div>
             </div>
           </div>
-          <div class="athlete-card-badges-row">
-            <span class="athlete-archetype-pill">⚡ ${esc(prof.archetype || "Playmaker")}</span>
-            <span class="athlete-streak-chip">🔥 ${stats.streakWeeks > 0 ? `${stats.streakWeeks}W Streak${stats.streakAliveThisWeek ? "" : " · Play Sun!"}` : "Start Week 1 Streak"}</span>
-            ${pinnedBadgeObj ? `<span class="athlete-archetype-pill">🏅 ${esc(pinnedBadgeObj.name)}</span>` : ""}
-          </div>
           ${prof.bio ? `<div class="athlete-bio-line">“${esc(prof.bio)}”</div>` : ""}
+        </div>
+
+        <div>
+          <div class="pass-spec-grid">
+            <div class="pass-spec-cell">
+              <span>STYLE</span>
+              <strong>${esc(prof.archetype || "Playmaker")}</strong>
+            </div>
+            <div class="pass-spec-cell">
+              <span>TIER</span>
+              <strong>${esc(stats.tierInfo.name)}</strong>
+            </div>
+            <div class="pass-spec-cell">
+              <span>STREAK</span>
+              <strong>${stats.streakWeeks > 0 ? `${stats.streakWeeks}W Active` : "Start W1"}</strong>
+            </div>
+            <div class="pass-spec-cell">
+              <span>AWARD</span>
+              <strong>${pinnedBadgeObj ? esc(pinnedBadgeObj.name) : "Trophy"}</strong>
+            </div>
+          </div>
+
           <div class="athlete-tier-bar">
             <div class="athlete-tier-head">
-              <span>${esc(stats.tierInfo.name)} Tier · ${stats.xp} XP</span>
-              <span>${stats.tierInfo.next ? `${stats.tierInfo.xpToNext} XP to ${stats.tierInfo.next}` : "Max Tier Reached"}</span>
+              <span>${stats.xp} XP EARNED</span>
+              <span>${stats.tierInfo.next ? `${stats.tierInfo.xpToNext} XP TO ${String(stats.tierInfo.next).toUpperCase()}` : "MAX INDORE ELITE"}</span>
             </div>
             <div class="athlete-tier-track"><div class="athlete-tier-fill" style="width:${stats.tierInfo.tierPct}%"></div></div>
           </div>
+
           <div class="athlete-card-actions">
             <button type="button" class="athlete-glass-btn is-solid" onclick="openShareProfileCard()">📤 Share Card</button>
-            <button type="button" class="athlete-glass-btn" onclick="toggleProfileEdit(true)">✎ Customize Skin</button>
-            <button type="button" class="athlete-glass-btn" onclick="switchView('passes')">QR (${stats.totalBookings})</button>
-          </div>
-        </div>
-
-        ${(() => {
-          const earnedCount = stats.badges.filter((b) => b.earned).length;
-          const hoursTarget = Math.max(4, Math.round(goalTarget * 1.5));
-          const ringGamesPct = Math.min(100, Math.round((stats.thisMonthCount / Math.max(1, goalTarget)) * 100));
-          const ringHoursPct = Math.min(100, Math.round((stats.totalHours / hoursTarget) * 100));
-          const ringBadgesPct = Math.min(100, Math.round((earnedCount / stats.badges.length) * 100));
-          const c1 = 2 * Math.PI * 52;
-          const c2 = 2 * Math.PI * 39;
-          const c3 = 2 * Math.PI * 26;
-          const o1 = c1 * (1 - ringGamesPct / 100);
-          const o2 = c2 * (1 - ringHoursPct / 100);
-          const o3 = c3 * (1 - ringBadgesPct / 100);
-          const strainNum = Number(stats.strainScore || 0);
-          const readinessLabel = strainNum >= 14 ? "Peak Form" : strainNum >= 6 ? "Optimal Load" : "Fresh & Ready";
-          return `
-        <div class="play-goal-card">
-          <div class="goal-header">
-            <div>
-              <div class="section-kicker" style="margin-bottom:2px">PERFORMANCE TELEMETRY</div>
-              <strong>${stats.thisMonthCount} / ${goalTarget} games this month</strong>
-            </div>
-            <div class="stepper-box">
-              <button type="button" class="stepper-btn" aria-label="Decrease monthly goal" onclick="stepMonthlyGoal(-1)">-</button>
-              <strong style="padding:0 6px">${goalTarget}</strong>
-              <button type="button" class="stepper-btn" aria-label="Increase monthly goal" onclick="stepMonthlyGoal(1)">+</button>
-            </div>
-          </div>
-          <div class="fitness-rings-row">
-            <div class="fitness-ring-svg-wrap" aria-label="Activity rings showing ${ringGamesPct}% games, ${ringHoursPct}% turf hours, ${ringBadgesPct}% medals">
-              <svg viewBox="0 0 132 132" width="132" height="132">
-                <circle cx="66" cy="66" r="56" fill="none" stroke="rgba(255,55,95,0.16)" stroke-width="10"/>
-                <circle cx="66" cy="66" r="43" fill="none" stroke="rgba(0,214,100,0.16)" stroke-width="10"/>
-                <circle cx="66" cy="66" r="30" fill="none" stroke="rgba(10,132,255,0.16)" stroke-width="10"/>
-                <g transform="rotate(-90 66 66)">
-                  <circle cx="66" cy="66" r="56" fill="none" stroke="#ff375f" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 56).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 56) * (1 - ringGamesPct / 100)).toFixed(1)}"/>
-                  <circle cx="66" cy="66" r="43" fill="none" stroke="#00d664" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 43).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 43) * (1 - ringHoursPct / 100)).toFixed(1)}"/>
-                  <circle cx="66" cy="66" r="30" fill="none" stroke="#0a84ff" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 30).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 30) * (1 - ringBadgesPct / 100)).toFixed(1)}"/>
-                </g>
-              </svg>
-              <div class="fitness-ring-center">
-                <strong>${stats.strainScore}</strong>
-                <span>STRAIN</span>
-              </div>
-            </div>
-            <div class="fitness-legend-col">
-              <div class="whoop-strain-pill" role="button" tabindex="0" onclick="openStrainInfoModal()" title="How Match Strain is calculated">
-                <span class="ring-dot" style="margin-right:0;background:var(--accent)"></span>
-                <span>Match Strain ${stats.strainScore} · ${readinessLabel}</span>
-                <span class="strain-info-q">ⓘ</span>
-              </div>
-              <div class="ring-metric-line">
-                <span><span class="ring-dot" style="background:#ff375f"></span>Monthly Games</span>
-                <strong>${stats.thisMonthCount}/${goalTarget} (${ringGamesPct}%)</strong>
-              </div>
-              <div class="ring-metric-line">
-                <span><span class="ring-dot" style="background:#00d664"></span>Turf Hours</span>
-                <strong>${stats.totalHours}/${hoursTarget}h (${ringHoursPct}%)</strong>
-              </div>
-              <div class="ring-metric-line">
-                <span><span class="ring-dot" style="background:#0a84ff"></span>Medals Earned</span>
-                <strong>${earnedCount}/${stats.badges.length} (${ringBadgesPct}%)</strong>
-              </div>
-            </div>
-          </div>
-          <div class="strain-formula-note">Monthly Strain (0–21): sport-weighted hours &times; intensity on an exponential Borg curve (${stats.monthlyHours}h this month · ${stats.monthlyLoad} load). <button type="button" class="link-inline-btn" onclick="openStrainInfoModal()">See math →</button></div>
-          <div class="profile-stats-strip" style="margin:12px 0 6px">
-            <button type="button" class="profile-stat-tile" onclick="switchView('passes')">
-              <span>Matches</span>
-              <strong>${stats.totalBookings}</strong>
-            </button>
-            <button type="button" class="profile-stat-tile" onclick="switchView('passes')">
-              <span>Turf Hours</span>
-              <strong style="color:var(--accent-text)">${stats.totalHours}h</strong>
-            </button>
-            <button type="button" class="profile-stat-tile" onclick="openNotificationsModal()">
-              <span>Alerts</span>
-              <strong style="color:var(--blue-text)">${unreadNotifs}</strong>
-            </button>
-          </div>
-          ${mixBarHtml}
-        </div>`;
-        })()}
-
-        <div class="profile-panel-card">
-          <div class="profile-panel-head">
-            <div>
-              <div class="section-kicker" style="margin-bottom:2px">TROPHY CASE</div>
-              <h3>Milestones &amp; Awards</h3>
-            </div>
-            <div style="display:flex;gap:8px;align-items:center">
-              <span class="mini-chip">${stats.badges.filter((b) => b.earned).length}/${stats.badges.length} Earned</span>
-              <button type="button" class="btn btn-outline btn-sm" onclick="openShareProfileCard()">📤 Share</button>
-            </div>
-          </div>
-          <div class="badges-grid awards-grid">
-            ${stats.badges
-              .map(
-                (b) => `
-              <div class="award-medal-card ${b.earned ? "is-earned" : "is-locked"}">
-                <div class="medal-svg-wrap">${renderMedalSvg(b)}</div>
-                <div>
-                  <strong>${esc(b.name)}</strong>
-                  <span>${esc(b.hint)}</span>
-                </div>
-                <span class="medal-prog-pill">${b.earned ? "✓ Unlocked" : esc(b.prog)}</span>
-              </div>`
-              )
-              .join("")}
+            <button type="button" class="athlete-glass-btn" onclick="toggleProfileEdit(true)">✎ Customize Pass</button>
+            <button type="button" class="athlete-glass-btn" onclick="switchView('passes')">QR Passes (${stats.totalBookings})</button>
           </div>
         </div>
       </div>
 
-      <div class="profile-hub-col">
-        ${editFormHtml}
-
-        <div class="profile-panel-card">
-          <div class="profile-panel-head">
-            <div>
-              <div class="section-kicker" style="margin-bottom:2px">COMPETE IN INDORE</div>
-              <h3>City Leaderboard</h3>
-            </div>
-            <div class="apple-seg-inline" role="group" aria-label="Leaderboard sport filter">
-              <button type="button" class="${lbSport === "All" ? "active" : ""}" onclick="setLeaderboardFilter('All')">All Indore</button>
-              <button type="button" class="${lbSport !== "All" ? "active" : ""}" onclick="setLeaderboardFilter('${esc(prof.primary_sport)}')">${esc(prof.primary_sport)}</button>
-            </div>
+      <div class="play-goal-card">
+        <div class="goal-header">
+          <div>
+            <div class="section-kicker" style="margin-bottom:2px">PERFORMANCE TELEMETRY</div>
+            <strong>${stats.thisMonthCount} / ${goalTarget} games this month</strong>
           </div>
-          ${rivalryBannerHtml}
-          <div class="lb-list">${lbRowsHtml}</div>
-          ${closestGoalBadge ? `<div class="muted sm" style="margin-top:10px">🎯 Next unlock: <strong>${esc(closestGoalBadge.name)}</strong> (${esc(closestGoalBadge.hint)}) · +150 XP bonus</div>` : ""}
+          <div class="stepper-box">
+            <button type="button" class="stepper-btn" aria-label="Decrease monthly goal" onclick="stepMonthlyGoal(-1)">-</button>
+            <strong style="padding:0 6px">${goalTarget}</strong>
+            <button type="button" class="stepper-btn" aria-label="Increase monthly goal" onclick="stepMonthlyGoal(1)">+</button>
+          </div>
         </div>
 
-        <div class="profile-panel-card">
-          <div class="profile-panel-head">
-            <div>
-              <div class="section-kicker" style="margin-bottom:2px">REAL GROUP CHATS</div>
-              <h3>Linked WhatsApp Groups (${prof.wa_groups.length}/8)</h3>
+        <div class="fitness-rings-row">
+          <div class="fitness-ring-svg-wrap" aria-label="Activity rings showing ${ringGamesPct}% games, ${ringHoursPct}% turf hours, ${ringBadgesPct}% medals">
+            <svg viewBox="0 0 144 144" width="144" height="144">
+              <circle cx="72" cy="72" r="61" fill="none" stroke="rgba(255,55,95,0.16)" stroke-width="11"/>
+              <circle cx="72" cy="72" r="47" fill="none" stroke="rgba(0,230,118,0.16)" stroke-width="11"/>
+              <circle cx="72" cy="72" r="33" fill="none" stroke="rgba(10,132,255,0.16)" stroke-width="11"/>
+              <g transform="rotate(-90 72 72)">
+                <circle cx="72" cy="72" r="61" fill="none" stroke="#ff375f" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 61).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 61) * (1 - ringGamesPct / 100)).toFixed(1)}"/>
+                <circle cx="72" cy="72" r="47" fill="none" stroke="#00e676" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 47).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 47) * (1 - ringHoursPct / 100)).toFixed(1)}"/>
+                <circle cx="72" cy="72" r="33" fill="none" stroke="#0a84ff" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 33).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 33) * (1 - ringBadgesPct / 100)).toFixed(1)}"/>
+              </g>
+            </svg>
+            <div class="fitness-ring-center">
+              <strong>${stats.strainScore}</strong>
+              <span>STRAIN</span>
             </div>
-            <span class="muted sm">1-tap game callouts &amp; cost splits</span>
           </div>
-          <div class="fav-turfs-list" style="margin-bottom:12px">${waGroupsHtml}</div>
-          <form class="stack-form" onsubmit="addWaGroup(event)" style="gap:8px;margin-top:0">
-            <div class="form-row">
-              <input type="text" id="prof-wag-name" placeholder="Group name (e.g. Sunday 8AM Turf)" maxlength="50" required />
-              <input type="url" id="prof-wag-link" placeholder="chat.whatsapp.com/... (optional)" maxlength="120" />
+          <div class="fitness-legend-col">
+            <div class="whoop-strain-pill" role="button" tabindex="0" onclick="openStrainInfoModal()" title="How Match Strain is calculated">
+              <span class="ring-dot" style="margin-right:0;background:#4ade80"></span>
+              <span>Strain ${stats.strainScore} · ${readinessLabel}</span>
+              <span class="strain-info-q">ⓘ</span>
             </div>
-            <div class="form-row">
-              <select id="prof-wag-sport">
-                ${["Football", "Cricket", "Pickleball", "Padel", "Running"].map((s) => `<option value="${s}" ${prof.primary_sport === s ? "selected" : ""}>${SPORT_ICONS[s] || ""} ${s}</option>`).join("")}
-              </select>
-              <input type="number" id="prof-wag-players" value="10" min="2" max="22" placeholder="Players" />
-              <button type="submit" class="btn btn-primary btn-sm">+ Link Group</button>
+            <div class="ring-metric-row">
+              <div class="ring-metric-line"><span><span class="ring-dot" style="background:#ff375f"></span>Games</span><strong>${stats.thisMonthCount}/${goalTarget}</strong></div>
+              <div class="ring-mini-bar"><span style="width:${ringGamesPct}%;background:#ff375f"></span></div>
             </div>
-          </form>
+            <div class="ring-metric-row">
+              <div class="ring-metric-line"><span><span class="ring-dot" style="background:#00e676"></span>Turf Hrs</span><strong>${stats.totalHours}/${hoursTarget}h</strong></div>
+              <div class="ring-mini-bar"><span style="width:${ringHoursPct}%;background:#00e676"></span></div>
+            </div>
+            <div class="ring-metric-row">
+              <div class="ring-metric-line"><span><span class="ring-dot" style="background:#0a84ff"></span>Awards</span><strong>${earnedCount}/${stats.badges.length}</strong></div>
+              <div class="ring-mini-bar"><span style="width:${ringBadgesPct}%;background:#0a84ff"></span></div>
+            </div>
+          </div>
         </div>
 
-        <div class="profile-panel-card">
-          <div class="profile-panel-head">
-            <h3>Saved Turfs &amp; Quick Rebook</h3>
-            <button type="button" class="btn btn-outline btn-sm" onclick="switchView('discover')">+ Browse Venues</button>
-          </div>
-          <div class="fav-turfs-list">${favVenuesHtml}</div>
+        <div class="strain-formula-note">Monthly Strain (0–21): sport-weighted hours on Borg curve (${stats.monthlyHours}h · ${stats.monthlyLoad} load). <button type="button" class="link-inline-btn" onclick="openStrainInfoModal()">How it's calculated →</button></div>
+
+        <div class="telemetry-kpi-grid">
+          <button type="button" class="telemetry-kpi-cell" onclick="switchView('passes')">
+            <span>Matches</span>
+            <strong>${stats.totalBookings}</strong>
+          </button>
+          <button type="button" class="telemetry-kpi-cell" onclick="switchView('passes')">
+            <span>Turf Hours</span>
+            <strong style="color:#4ade80">${stats.totalHours}h</strong>
+          </button>
+          <button type="button" class="telemetry-kpi-cell" onclick="openNotificationsModal()">
+            <span>Alerts</span>
+            <strong style="color:#60a5fa">${unreadNotifs}</strong>
+          </button>
         </div>
+        ${mixBarHtml}
+      </div>
+    </div>
 
-        <div>
-          <div class="section-label" style="margin-top:0">App Preferences &amp; Smart Autofill</div>
-          <div class="apple-list-group">
-            <div class="apple-list-row" style="cursor:default">
-              <span class="apple-row-lead">
-                <span class="apple-row-ico ico-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2.5"/></svg></span>
-                <span><span class="apple-row-title">Home Area · ${esc(homeAreaName)}</span><span class="apple-row-sub">Event Kit: Tee ${esc(prof.tshirt_size)} · Blood ${esc(prof.blood_group)}</span></span>
-              </span>
-              <button type="button" class="btn btn-outline btn-sm" onclick="toggleProfileEdit(true)">Edit</button>
-            </div>
+    ${editFormHtml ? `<div style="margin-bottom:18px">${editFormHtml}</div>` : ""}
 
-            <button type="button" class="apple-list-row" onclick="openNotificationsModal()">
-              <span class="apple-row-lead">
-                <span class="apple-row-ico ico-coral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
-                <span><span class="apple-row-title">Notifications &amp; Reminders</span><span class="apple-row-sub">Booking confirmations &amp; alerts</span></span>
-              </span>
-              <span class="row-val"><span class="apple-count-badge">${unreadNotifs}</span> ›</span>
-            </button>
+    <div class="profile-compete-bento">
+      <div class="profile-panel-card">
+        <div class="profile-panel-head">
+          <div>
+            <div class="section-kicker" style="margin-bottom:2px">COMPETE IN INDORE</div>
+            <h3>City Leaderboard</h3>
+          </div>
+          <div class="apple-seg-inline" role="group" aria-label="Leaderboard sport filter">
+            <button type="button" class="${lbSport === "All" ? "active" : ""}" onclick="setLeaderboardFilter('All')">All Indore</button>
+            <button type="button" class="${lbSport !== "All" ? "active" : ""}" onclick="setLeaderboardFilter('${esc(prof.primary_sport)}')">${esc(prof.primary_sport)}</button>
+          </div>
+        </div>
+        ${rivalryBannerHtml}
+        ${lbRowsHtml}
+        ${closestGoalBadge ? `<div class="muted sm" style="margin-top:12px">🎯 Next unlock: <strong>${esc(closestGoalBadge.name)}</strong> (${esc(closestGoalBadge.hint)}) · +150 XP</div>` : ""}
+      </div>
 
-            <div class="apple-list-row" style="cursor:default">
-              <span class="apple-row-lead">
-                <span class="apple-row-ico ico-indigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.5 13A8.5 8.5 0 1 1 11 3.5 6.8 6.8 0 0 0 20.5 13z"/></svg></span>
-                <span><span class="apple-row-title">${esc(t("theme_word"))}</span><span class="apple-row-sub">${isDark ? esc(t("theme_dark")) : esc(t("theme_light"))} appearance</span></span>
-              </span>
-              <button type="button" class="apple-switch" role="switch" aria-checked="${isDark ? "true" : "false"}" aria-label="Toggle Dark Appearance" onclick="document.getElementById('btn-theme').click(); renderProfileHub();"></button>
-            </div>
-
-            <div class="apple-list-row" style="cursor:default">
-              <span class="apple-row-lead">
-                <span class="apple-row-ico ico-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
-                <span><span class="apple-row-title">${esc(t("language_word"))}</span><span class="apple-row-sub">English / हिंदी</span></span>
-              </span>
-              <div class="apple-seg-inline" role="group" aria-label="Language toggle">
-                <button type="button" class="${state.lang !== "hi" ? "active" : ""}" onclick="if(state.lang!=='en'){applyLang('en');renderProfileHub();}">EN</button>
-                <button type="button" class="${state.lang === "hi" ? "active" : ""}" onclick="if(state.lang!=='hi'){applyLang('hi');renderProfileHub();}">हिंदी</button>
+      <div class="profile-panel-card">
+        <div class="profile-panel-head">
+          <div>
+            <div class="section-kicker" style="margin-bottom:2px">ATHLETE MEDALLIONS</div>
+            <h3>Trophy Case</h3>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span class="mini-chip">${earnedCount}/${stats.badges.length} Earned</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openShareProfileCard()">📤 Share</button>
+          </div>
+        </div>
+        <div class="badges-grid awards-grid">
+          ${stats.badges
+            .map(
+              (b) => `
+            <div class="award-medal-card ${b.earned ? "is-earned" : "is-locked"}">
+              <div class="medal-recess"><div class="medal-svg-wrap">${renderMedalSvg(b)}</div></div>
+              <div>
+                <strong>${esc(b.name)}</strong>
+                <span>${esc(b.hint)}</span>
               </div>
+              <div class="medal-prog-track">
+                <div class="medal-prog-bar"><span style="width:${progRatio(b)}%"></span></div>
+                <div class="medal-prog-label">${b.earned ? "✓ UNLOCKED" : esc(b.prog)}</div>
+              </div>
+            </div>`
+            )
+            .join("")}
+        </div>
+      </div>
+    </div>
+
+    <div class="profile-action-bento">
+      <div class="profile-panel-card">
+        <div class="profile-panel-head">
+          <div>
+            <div class="section-kicker" style="margin-bottom:2px">REAL GROUP CHATS</div>
+            <h3>Linked WhatsApp Groups (${prof.wa_groups.length}/8)</h3>
+          </div>
+          <span class="muted sm">1-tap polls &amp; ₹ splits</span>
+        </div>
+        <div class="fav-turfs-list" style="margin-bottom:12px">${waGroupsHtml}</div>
+        <form class="stack-form" onsubmit="addWaGroup(event)" style="gap:8px;margin-top:0">
+          <div class="form-row">
+            <input type="text" id="prof-wag-name" placeholder="Group name (e.g. Sunday 8AM Turf)" maxlength="50" required />
+            <input type="url" id="prof-wag-link" placeholder="chat.whatsapp.com/... (optional)" maxlength="120" />
+          </div>
+          <div class="form-row">
+            <select id="prof-wag-sport">
+              ${["Football", "Cricket", "Pickleball", "Padel", "Running"].map((s) => `<option value="${s}" ${prof.primary_sport === s ? "selected" : ""}>${SPORT_ICONS[s] || ""} ${s}</option>`).join("")}
+            </select>
+            <input type="number" id="prof-wag-players" value="10" min="2" max="22" placeholder="Players" />
+            <button type="submit" class="btn btn-primary btn-sm">+ Link Group</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="profile-panel-card">
+        <div class="profile-panel-head">
+          <div>
+            <div class="section-kicker" style="margin-bottom:2px">HOME COURTS</div>
+            <h3>Saved Turfs &amp; Quick Rebook</h3>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="switchView('discover')">+ Browse</button>
+        </div>
+        <div class="fav-turfs-list">${favVenuesHtml}</div>
+      </div>
+    </div>
+
+    <div class="profile-action-bento">
+      <div>
+        <div class="section-label" style="margin-top:0">App Preferences &amp; Smart Autofill</div>
+        <div class="apple-list-group" style="margin-bottom:0">
+          <div class="apple-list-row" style="cursor:default">
+            <span class="apple-row-lead">
+              <span class="apple-row-ico ico-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2.5"/></svg></span>
+              <span><span class="apple-row-title">Home Area · ${esc(homeAreaName)}</span><span class="apple-row-sub">Event Kit: Tee ${esc(prof.tshirt_size)} · Blood ${esc(prof.blood_group)}</span></span>
+            </span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="toggleProfileEdit(true)">Edit</button>
+          </div>
+
+          <button type="button" class="apple-list-row" onclick="openNotificationsModal()">
+            <span class="apple-row-lead">
+              <span class="apple-row-ico ico-coral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
+              <span><span class="apple-row-title">Notifications &amp; Reminders</span><span class="apple-row-sub">Booking confirmations &amp; alerts</span></span>
+            </span>
+            <span class="row-val"><span class="apple-count-badge">${unreadNotifs}</span> ›</span>
+          </button>
+
+          <div class="apple-list-row" style="cursor:default">
+            <span class="apple-row-lead">
+              <span class="apple-row-ico ico-indigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.5 13A8.5 8.5 0 1 1 11 3.5 6.8 6.8 0 0 0 20.5 13z"/></svg></span>
+              <span><span class="apple-row-title">${esc(t("theme_word"))}</span><span class="apple-row-sub">${isDark ? esc(t("theme_dark")) : esc(t("theme_light"))} appearance</span></span>
+            </span>
+            <button type="button" class="apple-switch" role="switch" aria-checked="${isDark ? "true" : "false"}" aria-label="Toggle Dark Appearance" onclick="document.getElementById('btn-theme').click(); renderProfileHub();"></button>
+          </div>
+
+          <div class="apple-list-row" style="cursor:default">
+            <span class="apple-row-lead">
+              <span class="apple-row-ico ico-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+              <span><span class="apple-row-title">${esc(t("language_word"))}</span><span class="apple-row-sub">English / हिंदी</span></span>
+            </span>
+            <div class="apple-seg-inline" role="group" aria-label="Language toggle">
+              <button type="button" class="${state.lang !== "hi" ? "active" : ""}" onclick="if(state.lang!=='en'){applyLang('en');renderProfileHub();}">EN</button>
+              <button type="button" class="${state.lang === "hi" ? "active" : ""}" onclick="if(state.lang!=='hi'){applyLang('hi');renderProfileHub();}">हिंदी</button>
             </div>
           </div>
+        </div>
+      </div>
 
-          ${partnerRows}
-
-          <div class="apple-list-group" style="margin-bottom:0">
-            <button type="button" class="apple-list-row" onclick="openPolicyModal('contact')">
-              <span class="apple-row-lead">
-                <span class="apple-row-ico ico-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
-                <span><span class="apple-row-title">Help, Refunds &amp; Support</span><span class="apple-row-sub">100% refund policy &amp; WhatsApp helpline</span></span>
-              </span>
-              <span class="row-val">›</span>
-            </button>
-          </div>
+      <div>
+        ${partnerRows}
+        <div class="apple-list-group" style="margin-bottom:0">
+          <button type="button" class="apple-list-row" onclick="openPolicyModal('contact')">
+            <span class="apple-row-lead">
+              <span class="apple-row-ico ico-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+              <span><span class="apple-row-title">Help, Refunds &amp; Support</span><span class="apple-row-sub">100% refund policy &amp; WhatsApp helpline</span></span>
+            </span>
+            <span class="row-val">›</span>
+          </button>
         </div>
       </div>
     </div>
@@ -5458,11 +5518,19 @@ function drawAthleteShareCanvas() {
 
   // Outer card frame
   drawRoundedRect(ctx, 44, 44, W - 88, H - 88, 44);
-  ctx.fillStyle = "rgba(20, 26, 32, 0.82)";
+  ctx.fillStyle = "rgba(16, 20, 26, 0.88)";
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
   ctx.stroke();
+
+  // Giant Nike-style jersey watermark
+  const cardWatermark = prof.jersey_number ? prof.jersey_number : String(stats.totalBookings || 0).padStart(2, "0");
+  ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
+  ctx.font = "900 220px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(cardWatermark, W - 72, 300);
+  ctx.textAlign = "left";
 
   // Header badge & PlayPass mark
   const skinColors = {
