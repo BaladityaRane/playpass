@@ -4811,71 +4811,66 @@ const SPORT_ROLES_MAP = {
   Running: ["5K Speedster", "10K Pacer", "Half Marathoner", "Track Intervals"],
 };
 
+let _profileShowcaseTab = "trophies";
+window.setProfileShowcaseTab = (tab) => {
+  _profileShowcaseTab = tab === "standings" ? "standings" : "trophies";
+  renderProfileHub();
+};
+
 function buildAthletePassCardHtml(prof, stats, { isStudio = false } = {}) {
   const displayName = isStudio ? (prof.display_name || state.user?.name || t("guest_player")) : (state.user ? state.user.name : t("guest_player"));
   const initials = String(displayName || "P").trim().slice(0, 1).toUpperCase();
-  const roleLabel = state.user ? (state.user.role || "player").toUpperCase() : "GUEST";
   const homeAreaName = AREA_COORDS_LABELS[prof.home_area] || "Indore";
   const sportEmoji = SPORT_ICONS[prof.primary_sport] || "⚡";
-  const homeVenueObj = prof.home_venue_id ? state.venues.find((v) => v.id === Number(prof.home_venue_id)) : null;
-  const pinnedBadgeObj = stats.badges.find((b) => b.id === prof.featured_badge) || stats.badges.find((b) => b.earned) || stats.badges[0];
+  const pinnedBadgeObj = stats.badges.find((b) => b.id === prof.featured_badge) || stats.badges.find((b) => b.earned) || null;
   const watermarkNum = prof.jersey_number ? prof.jersey_number : String(stats.totalBookings || 0).padStart(2, "0");
   const sideLabel = prof.primary_sport === "Running"
     ? (prof.dominant_side === "Trail" ? "Trail" : "Road")
     : `${prof.dominant_side || "Right"}`;
-  const clubLine = [
-    prof.club_tag ? prof.club_tag : "",
-    homeVenueObj ? `🏟️ ${homeVenueObj.name}` : homeAreaName,
-  ].filter(Boolean).join(" · ");
-  const roleMeta = [
-    prof.handle ? `@${prof.handle.replace(/^@+/, "")}` : "",
-    prof.position || `${prof.primary_sport} Athlete`,
-    sideLabel !== "Road" && sideLabel !== "Trail" ? `${sideLabel}-Sided` : `${sideLabel}`,
-  ].filter(Boolean).join(" · ");
+  const subParts = [
+    prof.club_tag || homeAreaName,
+    prof.position || `${prof.primary_sport} Player`,
+    sideLabel !== "Road" && sideLabel !== "Trail" ? `${sideLabel}-Sided` : sideLabel,
+  ].filter(Boolean);
 
   return `
     <div class="athlete-pass-card" data-accent="${esc(prof.avatar_color || "emerald")}" data-skin="${esc(prof.card_skin || "classic")}">
       <div class="pass-jersey-watermark" aria-hidden="true">${esc(watermarkNum)}</div>
       <div>
         <div class="athlete-pass-top">
-          <span class="athlete-jersey-chip">${sportEmoji} ${esc(prof.primary_sport)} · ${esc(prof.skill_level)}</span>
-          <span class="athlete-edition-code">${prof.jersey_number ? `KIT #${esc(prof.jersey_number)}` : esc(roleLabel)} · ${esc(prof.match_status || "PP-IND")}</span>
+          <span class="athlete-jersey-chip">${sportEmoji} ${esc(prof.primary_sport)}</span>
+          <span class="athlete-edition-code">${prof.jersey_number ? `#${esc(prof.jersey_number)}` : "MEMBER"} · ${esc(stats.tierInfo.name.toUpperCase())}</span>
         </div>
         <div class="athlete-main-row">
           <div class="athlete-avatar-lg" aria-hidden="true">${esc(initials)}</div>
           <div style="min-width:0;flex:1">
             <div class="athlete-name">${esc(displayName)}</div>
-            <div class="athlete-meta-line">${esc(roleMeta)}</div>
-            <div class="athlete-meta-line" style="opacity:0.78">${esc(clubLine)}</div>
+            <div class="athlete-meta-line">${esc(subParts.join(" · "))}</div>
           </div>
         </div>
         ${prof.bio ? `<div class="athlete-bio-line">“${esc(prof.bio)}”</div>` : ""}
       </div>
 
       <div>
-        <div class="pass-spec-grid">
-          <div class="pass-spec-cell">
-            <span>ARCHETYPE</span>
-            <strong>${esc(prof.archetype || "Playmaker")}</strong>
-          </div>
+        <div class="pass-spec-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
           <div class="pass-spec-cell">
             <span>TIER</span>
             <strong>${esc(stats.tierInfo.name)}</strong>
           </div>
           <div class="pass-spec-cell">
             <span>STREAK</span>
-            <strong>${stats.streakWeeks > 0 ? `${stats.streakWeeks}W Active` : "Start W1"}</strong>
+            <strong>${stats.streakWeeks > 0 ? `🔥 ${stats.streakWeeks}W` : "Ready"}</strong>
           </div>
           <div class="pass-spec-cell">
-            <span>SHOWCASE</span>
-            <strong>${pinnedBadgeObj ? esc(pinnedBadgeObj.name) : "Trophy"}</strong>
+            <span>${pinnedBadgeObj ? "AWARD" : "XP"}</span>
+            <strong>${pinnedBadgeObj ? esc(pinnedBadgeObj.name) : `${stats.xp} XP`}</strong>
           </div>
         </div>
 
         <div class="athlete-tier-bar">
           <div class="athlete-tier-head">
-            <span>${stats.xp} XP EARNED</span>
-            <span>${stats.tierInfo.next ? `${stats.tierInfo.xpToNext} XP TO ${String(stats.tierInfo.next).toUpperCase()}` : "MAX INDORE ELITE"}</span>
+            <span>${stats.xp} XP</span>
+            <span>${stats.tierInfo.next ? `${stats.tierInfo.xpToNext} XP to ${stats.tierInfo.next}` : "Max Tier"}</span>
           </div>
           <div class="athlete-tier-track"><div class="athlete-tier-fill" style="width:${stats.tierInfo.tierPct}%"></div></div>
         </div>
@@ -4883,8 +4878,8 @@ function buildAthletePassCardHtml(prof, stats, { isStudio = false } = {}) {
         ${isStudio ? "" : `
         <div class="athlete-card-actions">
           <button type="button" class="athlete-glass-btn is-solid" onclick="openShareProfileCard()">📤 Share Card</button>
-          <button type="button" class="athlete-glass-btn" onclick="openPassStudioModal()">✎ Customize Pass</button>
-          <button type="button" class="athlete-glass-btn" onclick="switchView('passes')">QR Passes (${stats.totalBookings})</button>
+          <button type="button" class="athlete-glass-btn" onclick="openPassStudioModal()">✎ Customize</button>
+          <button type="button" class="athlete-glass-btn" onclick="switchView('passes')">QR (${stats.totalBookings})</button>
         </div>`}
       </div>
     </div>
@@ -5103,13 +5098,13 @@ function renderProfileHub() {
   root.innerHTML = `
     <div class="profile-masthead">
       <div>
-        <div class="profile-spec-kicker">PLAYPASS ATHLETE EDITION // INDORE · 22.7°N</div>
-        <h2>${state.user ? esc(displayName) : "ATHLETE LOCKER"}</h2>
-        <p>${esc(stats.tierInfo.name)} Tier · ${stats.xp} XP · ${prof.handle ? `@${esc(prof.handle.replace(/^@+/, ""))} · ` : ""}${esc(homeAreaName)}</p>
+        <div class="profile-spec-kicker">YOUR PLAYPASS PROFILE</div>
+        <h2>${state.user ? `Welcome back, ${esc(displayName.split(" ")[0])}` : "Your Athlete Pass"}</h2>
+        <p>${esc(homeAreaName)} · ${esc(stats.tierInfo.name)} · Quick rebook, groups &amp; rewards</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="btn btn-outline" onclick="applyProfileFiltersToExplore()">Explore For Me →</button>
-        <button type="button" class="btn ${state.user ? "btn-outline" : "btn-primary"}" onclick="openAuthModal()">${esc(state.user ? t("sign_out_switch") : t("sign_in"))}</button>
+        <button type="button" class="btn btn-primary" onclick="applyProfileFiltersToExplore()">Book a Slot →</button>
+        <button type="button" class="btn btn-outline" onclick="openAuthModal()">${esc(state.user ? t("sign_out_switch") : t("sign_in"))}</button>
       </div>
     </div>
 
@@ -5119,8 +5114,8 @@ function renderProfileHub() {
       <div class="play-goal-card">
         <div class="goal-header">
           <div>
-            <div class="section-kicker" style="margin-bottom:2px">PERFORMANCE TELEMETRY</div>
-            <strong>${stats.thisMonthCount} / ${goalTarget} games this month</strong>
+            <div class="section-kicker" style="margin-bottom:2px">THIS MONTH'S PLAY</div>
+            <strong>${stats.thisMonthCount} / ${goalTarget} games</strong>
           </div>
           <div class="stepper-box">
             <button type="button" class="stepper-btn" aria-label="Decrease monthly goal" onclick="stepMonthlyGoal(-1)">-</button>
@@ -5131,14 +5126,14 @@ function renderProfileHub() {
 
         <div class="fitness-rings-row">
           <div class="fitness-ring-svg-wrap" aria-label="Activity rings showing ${ringGamesPct}% games, ${ringHoursPct}% turf hours, ${ringBadgesPct}% medals">
-            <svg viewBox="0 0 144 144" width="144" height="144">
-              <circle cx="72" cy="72" r="61" fill="none" stroke="rgba(255,55,95,0.16)" stroke-width="11"/>
-              <circle cx="72" cy="72" r="47" fill="none" stroke="rgba(0,230,118,0.16)" stroke-width="11"/>
-              <circle cx="72" cy="72" r="33" fill="none" stroke="rgba(10,132,255,0.16)" stroke-width="11"/>
-              <g transform="rotate(-90 72 72)">
-                <circle cx="72" cy="72" r="61" fill="none" stroke="#ff375f" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 61).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 61) * (1 - ringGamesPct / 100)).toFixed(1)}"/>
-                <circle cx="72" cy="72" r="47" fill="none" stroke="#00e676" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 47).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 47) * (1 - ringHoursPct / 100)).toFixed(1)}"/>
-                <circle cx="72" cy="72" r="33" fill="none" stroke="#0a84ff" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 33).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 33) * (1 - ringBadgesPct / 100)).toFixed(1)}"/>
+            <svg viewBox="0 0 136 136" width="136" height="136">
+              <circle cx="68" cy="68" r="57" fill="none" stroke="rgba(255,55,95,0.14)" stroke-width="10"/>
+              <circle cx="68" cy="68" r="44" fill="none" stroke="rgba(0,180,90,0.14)" stroke-width="10"/>
+              <circle cx="68" cy="68" r="31" fill="none" stroke="rgba(10,132,255,0.14)" stroke-width="10"/>
+              <g transform="rotate(-90 68 68)">
+                <circle cx="68" cy="68" r="57" fill="none" stroke="#ff375f" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 57).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 57) * (1 - ringGamesPct / 100)).toFixed(1)}"/>
+                <circle cx="68" cy="68" r="44" fill="none" stroke="#00c853" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 44).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 44) * (1 - ringHoursPct / 100)).toFixed(1)}"/>
+                <circle cx="68" cy="68" r="31" fill="none" stroke="#0a84ff" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 31).toFixed(1)}" stroke-dashoffset="${((2 * Math.PI * 31) * (1 - ringBadgesPct / 100)).toFixed(1)}"/>
               </g>
             </svg>
             <div class="fitness-ring-center">
@@ -5147,8 +5142,8 @@ function renderProfileHub() {
             </div>
           </div>
           <div class="fitness-legend-col">
-            <div class="whoop-strain-pill" role="button" tabindex="0" onclick="openStrainInfoModal()" title="How Match Strain is calculated">
-              <span class="ring-dot" style="margin-right:0;background:#4ade80"></span>
+            <div class="whoop-strain-pill" role="button" tabindex="0" onclick="openStrainInfoModal()" title="How Match Strain works">
+              <span class="ring-dot" style="margin-right:0;background:var(--accent)"></span>
               <span>Strain ${stats.strainScore} · ${readinessLabel}</span>
               <span class="strain-info-q">ⓘ</span>
             </div>
@@ -5157,8 +5152,8 @@ function renderProfileHub() {
               <div class="ring-mini-bar"><span style="width:${ringGamesPct}%;background:#ff375f"></span></div>
             </div>
             <div class="ring-metric-row">
-              <div class="ring-metric-line"><span><span class="ring-dot" style="background:#00e676"></span>Turf Hrs</span><strong>${stats.totalHours}/${hoursTarget}h</strong></div>
-              <div class="ring-mini-bar"><span style="width:${ringHoursPct}%;background:#00e676"></span></div>
+              <div class="ring-metric-line"><span><span class="ring-dot" style="background:#00c853"></span>Turf Hrs</span><strong>${stats.totalHours}/${hoursTarget}h</strong></div>
+              <div class="ring-mini-bar"><span style="width:${ringHoursPct}%;background:#00c853"></span></div>
             </div>
             <div class="ring-metric-row">
               <div class="ring-metric-line"><span><span class="ring-dot" style="background:#0a84ff"></span>Awards</span><strong>${earnedCount}/${stats.badges.length}</strong></div>
@@ -5167,8 +5162,6 @@ function renderProfileHub() {
           </div>
         </div>
 
-        <div class="strain-formula-note">Monthly Strain (0–21): sport-weighted hours on Borg curve (${stats.monthlyHours}h · ${stats.monthlyLoad} load). <button type="button" class="link-inline-btn" onclick="openStrainInfoModal()">How it's calculated →</button></div>
-
         <div class="telemetry-kpi-grid">
           <button type="button" class="telemetry-kpi-cell" onclick="switchView('passes')">
             <span>Matches</span>
@@ -5176,63 +5169,14 @@ function renderProfileHub() {
           </button>
           <button type="button" class="telemetry-kpi-cell" onclick="switchView('passes')">
             <span>Turf Hours</span>
-            <strong style="color:#4ade80">${stats.totalHours}h</strong>
+            <strong style="color:var(--accent-text)">${stats.totalHours}h</strong>
           </button>
           <button type="button" class="telemetry-kpi-cell" onclick="openNotificationsModal()">
             <span>Alerts</span>
-            <strong style="color:#60a5fa">${unreadNotifs}</strong>
+            <strong style="color:var(--blue-text)">${unreadNotifs}</strong>
           </button>
         </div>
         ${mixBarHtml}
-      </div>
-    </div>
-
-    <div class="profile-compete-bento">
-      <div class="profile-panel-card">
-        <div class="profile-panel-head">
-          <div>
-            <div class="section-kicker" style="margin-bottom:2px">COMPETE IN INDORE</div>
-            <h3>City Leaderboard</h3>
-          </div>
-          <div class="apple-seg-inline" role="group" aria-label="Leaderboard sport filter">
-            <button type="button" class="${lbSport === "All" ? "active" : ""}" onclick="setLeaderboardFilter('All')">All Indore</button>
-            <button type="button" class="${lbSport !== "All" ? "active" : ""}" onclick="setLeaderboardFilter('${esc(prof.primary_sport)}')">${esc(prof.primary_sport)}</button>
-          </div>
-        </div>
-        ${rivalryBannerHtml}
-        <div class="profile-card-body-grow">${lbRowsHtml}</div>
-        ${closestGoalBadge ? `<div class="muted sm" style="margin-top:12px">🎯 Next unlock: <strong>${esc(closestGoalBadge.name)}</strong> (${esc(closestGoalBadge.hint)}) · +150 XP</div>` : ""}
-      </div>
-
-      <div class="profile-panel-card">
-        <div class="profile-panel-head">
-          <div>
-            <div class="section-kicker" style="margin-bottom:2px">ATHLETE MEDALLIONS</div>
-            <h3>Trophy Case</h3>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center">
-            <span class="mini-chip">${earnedCount}/${stats.badges.length} Earned</span>
-            <button type="button" class="btn btn-outline btn-sm" onclick="openShareProfileCard()">📤 Share</button>
-          </div>
-        </div>
-        <div class="badges-grid awards-grid profile-card-body-grow">
-          ${stats.badges
-            .map(
-              (b) => `
-            <div class="award-medal-card ${b.earned ? "is-earned" : "is-locked"}">
-              <div class="medal-recess"><div class="medal-svg-wrap">${renderMedalSvg(b)}</div></div>
-              <div>
-                <strong>${esc(b.name)}</strong>
-                <span>${esc(b.hint)}</span>
-              </div>
-              <div class="medal-prog-track">
-                <div class="medal-prog-bar"><span style="width:${progRatio(b)}%"></span></div>
-                <div class="medal-prog-label">${b.earned ? "✓ UNLOCKED" : esc(b.prog)}</div>
-              </div>
-            </div>`
-            )
-            .join("")}
-        </div>
       </div>
     </div>
 
@@ -5240,7 +5184,18 @@ function renderProfileHub() {
       <div class="profile-panel-card">
         <div class="profile-panel-head">
           <div>
-            <div class="section-kicker" style="margin-bottom:2px">REAL GROUP CHATS</div>
+            <div class="section-kicker" style="margin-bottom:2px">1-TAP REBOOK</div>
+            <h3>Saved Turfs &amp; Courts</h3>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="switchView('discover')">+ Browse</button>
+        </div>
+        <div class="fav-turfs-list profile-card-body-grow">${favVenuesHtml}</div>
+      </div>
+
+      <div class="profile-panel-card">
+        <div class="profile-panel-head">
+          <div>
+            <div class="section-kicker" style="margin-bottom:2px">PLAN &amp; SPLIT</div>
             <h3>Linked WhatsApp Groups (${prof.wa_groups.length}/8)</h3>
           </div>
           <span class="muted sm">1-tap polls &amp; ₹ splits</span>
@@ -5260,17 +5215,49 @@ function renderProfileHub() {
           </div>
         </form>
       </div>
+    </div>
 
-      <div class="profile-panel-card">
-        <div class="profile-panel-head">
-          <div>
-            <div class="section-kicker" style="margin-bottom:2px">HOME COURTS</div>
-            <h3>Saved Turfs &amp; Quick Rebook</h3>
-          </div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="switchView('discover')">+ Browse</button>
+    <div class="profile-panel-card profile-showcase-card">
+      <div class="profile-panel-head">
+        <div>
+          <div class="section-kicker" style="margin-bottom:2px">${_profileShowcaseTab === "standings" ? "INDORE COMMUNITY" : "MILESTONES & REWARDS"}</div>
+          <h3>${_profileShowcaseTab === "standings" ? "City Standings" : `Trophy Case (${earnedCount}/${stats.badges.length})`}</h3>
         </div>
-        <div class="fav-turfs-list profile-card-body-grow">${favVenuesHtml}</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <div class="apple-seg-inline" role="group" aria-label="Showcase view switch">
+            <button type="button" class="${_profileShowcaseTab !== "standings" ? "active" : ""}" onclick="setProfileShowcaseTab('trophies')">🏆 Trophies</button>
+            <button type="button" class="${_profileShowcaseTab === "standings" ? "active" : ""}" onclick="setProfileShowcaseTab('standings')">📊 Standings</button>
+          </div>
+          ${_profileShowcaseTab === "standings" ? `
+            <div class="apple-seg-inline" role="group" aria-label="Leaderboard sport filter">
+              <button type="button" class="${lbSport === "All" ? "active" : ""}" onclick="setLeaderboardFilter('All')">All</button>
+              <button type="button" class="${lbSport !== "All" ? "active" : ""}" onclick="setLeaderboardFilter('${esc(prof.primary_sport)}')">${esc(prof.primary_sport)}</button>
+            </div>` : ""}
+        </div>
       </div>
+
+      ${_profileShowcaseTab === "standings"
+        ? `${rivalryBannerHtml}${lbRowsHtml}`
+        : `<div class="badges-grid awards-grid">
+            ${stats.badges
+              .map(
+                (b) => `
+              <div class="award-medal-card ${b.earned ? "is-earned" : "is-locked"}">
+                <div class="medal-recess"><div class="medal-svg-wrap">${renderMedalSvg(b)}</div></div>
+                <div>
+                  <strong>${esc(b.name)}</strong>
+                  <span>${esc(b.hint)}</span>
+                </div>
+                <div class="medal-prog-track">
+                  <div class="medal-prog-bar"><span style="width:${progRatio(b)}%"></span></div>
+                  <div class="medal-prog-label">${b.earned ? "✓ UNLOCKED" : esc(b.prog)}</div>
+                </div>
+              </div>`
+              )
+              .join("")}
+          </div>
+          ${closestGoalBadge ? `<div class="muted sm" style="margin-top:12px">Next unlock: <strong>${esc(closestGoalBadge.name)}</strong> — ${esc(closestGoalBadge.hint)}</div>` : ""}`
+      }
     </div>
 
     <div class="profile-prefs-bento">
@@ -5342,91 +5329,49 @@ function renderPassStudioModal() {
 
   const previewHtml = buildAthletePassCardHtml(_studioDraft, stats, { isStudio: true });
   const skinLockedNote = activeSkinObj && !activeSkinObj.unlocked
-    ? `<div class="muted sm" style="margin-top:6px;color:var(--coral-text)">🔒 Previewing <strong>${esc(activeSkinObj.name)}</strong> (${esc(activeSkinObj.desc)} to equip permanently).</div>`
+    ? `<div class="muted sm" style="margin-top:6px;color:var(--coral-text)">Previewing <strong>${esc(activeSkinObj.name)}</strong> (${esc(activeSkinObj.desc)} to equip).</div>`
     : "";
 
   showModal(`
     <div class="modal-content" style="padding-top:26px">
-      <div class="section-kicker">ATHLETE PASS STUDIO</div>
-      <h2 style="margin:0 0 12px">Build Your Player Card</h2>
+      <div class="section-kicker">CUSTOMIZE PASS</div>
+      <h2 style="margin:0 0 12px">Your Athlete Card</h2>
       <div class="studio-wrap">
         <div class="studio-preview-box">${previewHtml}</div>
         ${skinLockedNote}
 
         <div class="form-row">
-          <label>Player Name <input type="text" value="${esc(_studioDraft.display_name || "")}" maxlength="80" oninput="updateStudioDraft({display_name:this.value}, false)" /></label>
-          <label>@Handle <input type="text" value="${esc(_studioDraft.handle || "")}" placeholder="aarav_10" maxlength="22" oninput="updateStudioDraft({handle:this.value.replace(/^@+/,'')}, false)" /></label>
-        </div>
-
-        <div class="form-row">
-          <label>Kit # (0–99) <input type="text" value="${esc(_studioDraft.jersey_number || "")}" placeholder="10" maxlength="2" oninput="updateStudioDraft({jersey_number:this.value.replace(/\\D/g,'').slice(0,2)}, false)" /></label>
-          <label>Crew / Club Name <input type="text" value="${esc(_studioDraft.club_tag || "")}" placeholder="Palasia United" maxlength="28" oninput="updateStudioDraft({club_tag:this.value}, false)" /></label>
+          <label>Name <input type="text" value="${esc(_studioDraft.display_name || "")}" maxlength="80" oninput="updateStudioDraft({display_name:this.value}, false)" /></label>
+          <label>Kit # <input type="text" value="${esc(_studioDraft.jersey_number || "")}" placeholder="10" maxlength="2" oninput="updateStudioDraft({jersey_number:this.value.replace(/\\D/g,'').slice(0,2)}, false)" /></label>
+          <label>Club / Crew <input type="text" value="${esc(_studioDraft.club_tag || "")}" placeholder="Palasia United" maxlength="28" oninput="updateStudioDraft({club_tag:this.value}, false)" /></label>
         </div>
 
         <div>
-          <div class="studio-section-title">Primary Sport &amp; Signature Role</div>
+          <div class="studio-section-title">Primary Sport &amp; Role</div>
           <div class="studio-chip-row" style="margin-bottom:8px">
             ${["Football", "Cricket", "Padel", "Pickleball", "Running"].map((sp) => `<button type="button" class="studio-chip ${_studioDraft.primary_sport === sp ? "active" : ""}" onclick="updateStudioDraft({primary_sport:'${sp}', position:'${(SPORT_ROLES_MAP[sp] || [])[0] || ""}', dominant_side:'${sp === "Running" ? "Road" : "Right"}'}, true)">${SPORT_ICONS[sp] || ""} ${sp}</button>`).join("")}
           </div>
           <div class="studio-chip-row">
             ${roles.map((r) => `<button type="button" class="studio-chip ${_studioDraft.position === r ? "active" : ""}" onclick="updateStudioDraft({position:'${esc(r)}'}, true)">${esc(r)}</button>`).join("")}
-          </div>
-        </div>
-
-        <div class="form-row">
-          <div>
-            <div class="studio-section-title">${_studioDraft.primary_sport === "Running" ? "Preferred Terrain" : "Strong Foot / Hand"}</div>
-            <div class="studio-chip-row">
-              ${sides.map((sd) => `<button type="button" class="studio-chip ${(_studioDraft.dominant_side || "Right") === sd ? "active" : ""}" onclick="updateStudioDraft({dominant_side:'${sd}'}, true)">${sd}</button>`).join("")}
-            </div>
-          </div>
-          <div>
-            <div class="studio-section-title">Match Status</div>
-            <div class="studio-chip-row">
-              ${["Open to Play", "Looking for Squad", "Weekend Regular", "Matchday Ready"].map((st) => `<button type="button" class="studio-chip ${(_studioDraft.match_status || "Open to Play") === st ? "active" : ""}" onclick="updateStudioDraft({match_status:'${st}'}, true)">${st}</button>`).join("")}
-            </div>
+            ${sides.map((sd) => `<button type="button" class="studio-chip ${(_studioDraft.dominant_side || "Right") === sd ? "active" : ""}" onclick="updateStudioDraft({dominant_side:'${sd}'}, true)">${sd}</button>`).join("")}
           </div>
         </div>
 
         <div>
-          <div class="studio-section-title">Playstyle Archetype</div>
-          <div class="studio-chip-row">
-            ${["Playmaker", "Clutch Striker", "Brick Wall", "All-Rounder", "Pace Setter", "Night Grinder", "Box Dominator", "Net Boss"].map((ar) => `<button type="button" class="studio-chip ${(_studioDraft.archetype || "Playmaker") === ar ? "active" : ""}" onclick="updateStudioDraft({archetype:'${ar}'}, true)">⚡ ${ar}</button>`).join("")}
-          </div>
-        </div>
-
-        <div class="form-row">
-          <label>Home Turf Ground
-            <select onchange="updateStudioDraft({home_venue_id:Number(this.value||0)}, true)">
-              <option value="0">None selected</option>
-              ${state.venues.map((v) => `<option value="${v.id}" ${Number(_studioDraft.home_venue_id || 0) === v.id ? "selected" : ""}>${esc(v.name)} (${esc(v.area)})</option>`).join("")}
-            </select>
-          </label>
-          <label>Pinned Showcase Trophy
-            <select onchange="updateStudioDraft({featured_badge:this.value}, true)">
-              <option value="">Auto Showcase</option>
-              ${stats.badges.map((bd) => `<option value="${bd.id}" ${_studioDraft.featured_badge === bd.id ? "selected" : ""}>${esc(bd.name)}${bd.earned ? " ✓" : " (Chasing)"}</option>`).join("")}
-            </select>
-          </label>
-        </div>
-
-        <div>
-          <div class="studio-section-title">Card Finish (Earn Prestige Kits As You Play)</div>
+          <div class="studio-section-title">Card Finish</div>
           <div class="studio-skin-grid">
             ${skins.map((sk) => `<button type="button" class="studio-skin-tile ${_studioDraft.card_skin === sk.key ? "active" : ""} ${sk.unlocked ? "" : "is-locked"}" onclick="updateStudioDraft({card_skin:'${sk.key}'}, true)"><strong>${sk.unlocked ? "" : "🔒 "}${esc(sk.name)}</strong><span>${esc(sk.desc)}</span></button>`).join("")}
           </div>
         </div>
 
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-          <div>
-            <div class="studio-section-title">Spotlight Palette</div>
-            <div class="color-swatches-row">
-              ${[["emerald", "#047857"], ["blue", "#0369a1"], ["coral", "#b91c1c"], ["indigo", "#4338ca"], ["graphite", "#374151"]]
-                .map(([key, hex]) => `<button type="button" class="swatch-btn ${_studioDraft.avatar_color === key ? "active" : ""}" style="background:${hex}" aria-label="Accent ${key}" onclick="updateStudioDraft({avatar_color:'${key}'}, true)"></button>`)
-                .join("")}
-            </div>
-          </div>
-          <button type="button" class="btn btn-primary" onclick="saveStudioDraft()">Save Athlete Pass</button>
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <label style="flex:1;min-width:180px">Pinned Award (Optional)
+            <select onchange="updateStudioDraft({featured_badge:this.value}, true)">
+              <option value="">None</option>
+              ${stats.badges.map((bd) => `<option value="${bd.id}" ${_studioDraft.featured_badge === bd.id ? "selected" : ""}>${esc(bd.name)}${bd.earned ? " ✓" : ""}</option>`).join("")}
+            </select>
+          </label>
+          <button type="button" class="btn btn-primary" onclick="saveStudioDraft()">Save Pass</button>
         </div>
       </div>
     </div>
