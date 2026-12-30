@@ -4001,9 +4001,55 @@ label.portal-filter-select select {
 }
 @media (max-width: 540px) {
   .wag-form-row-top,
-  .wag-form-row-bot,
-  .studio-skin-grid {
+  .wag-form-row-bot {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-skin-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .studio-identity-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 76px;
+    gap: 8px;
+  }
+  .profile-masthead-actions {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .athlete-pass-card {
+    padding: 18px;
+  }
+  .athlete-card-actions {
+    display: grid;
+    grid-template-columns: 1.25fr 1.1fr auto;
+    gap: 6px;
+  }
+  .athlete-glass-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+    min-height: 36px;
+    white-space: nowrap;
+  }
+  .pass-spec-cell {
+    padding: 8px 8px;
+  }
+  .pass-spec-cell strong {
+    font-size: 11px;
+  }
+  .fav-turf-row {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+  }
+  .fav-turf-meta {
+    flex: 1 1 calc(100% - 68px);
+  }
+  .fav-turf-actions {
+    width: 100%;
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
   }
 }
 @media (max-width: 640px) {

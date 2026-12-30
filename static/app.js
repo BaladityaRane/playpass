@@ -4877,7 +4877,7 @@ function buildAthletePassCardHtml(prof, stats, { isStudio = false } = {}) {
 
         ${isStudio ? "" : `
         <div class="athlete-card-actions">
-          <button type="button" class="athlete-glass-btn is-solid" onclick="openShareProfileCard()">📤 Share Card</button>
+          <button type="button" class="athlete-glass-btn is-solid" onclick="openShareProfileCard()">📤 Share</button>
           <button type="button" class="athlete-glass-btn" onclick="openPassStudioModal()">✎ Customize</button>
           <button type="button" class="athlete-glass-btn" onclick="switchView('passes')">QR (${stats.totalBookings})</button>
         </div>`}
@@ -4934,8 +4934,10 @@ function renderProfileHub() {
                 <strong>${esc(v.name)}</strong>
                 <span>${esc(v.sport)} · ${esc(v.area)} · ★ ${esc(v.rating)} · ${Number(v.available_slots_count || 0)} open</span>
               </div>
-              <button type="button" class="btn btn-primary btn-sm" onclick="openVenueModal(${v.id})">Book</button>
-              <button type="button" class="btn btn-outline btn-sm" aria-label="Remove ${esc(v.name)} from favorites" onclick="toggleFavoriteVenue(${v.id})">✕</button>
+              <div class="fav-turf-actions" style="display:flex;gap:6px;flex-shrink:0">
+                <button type="button" class="btn btn-primary btn-sm" onclick="openVenueModal(${v.id})">Book</button>
+                <button type="button" class="btn btn-outline btn-sm" aria-label="Remove ${esc(v.name)} from favorites" onclick="toggleFavoriteVenue(${v.id})">✕</button>
+              </div>
             </div>`
           )
           .join("")
@@ -4952,8 +4954,10 @@ function renderProfileHub() {
                  <strong>${esc(v.name)}</strong>
                  <span>${esc(v.sport)} · ${esc(v.area)} · ★ ${esc(v.rating)}</span>
                </div>
-               <button type="button" class="btn btn-outline btn-sm" onclick="toggleFavoriteVenue(${v.id})">♡ Pin</button>
-               <button type="button" class="btn btn-primary btn-sm" onclick="openVenueModal(${v.id})">Book</button>
+               <div class="fav-turf-actions" style="display:flex;gap:6px;flex-shrink:0">
+                 <button type="button" class="btn btn-outline btn-sm" onclick="toggleFavoriteVenue(${v.id})">♡ Pin</button>
+                 <button type="button" class="btn btn-primary btn-sm" onclick="openVenueModal(${v.id})">Book</button>
+               </div>
              </div>`
            )
            .join("")}`
@@ -5043,7 +5047,7 @@ function renderProfileHub() {
               <span class="podium-medal-num">#${p.rank}${p.rank === 1 ? " LEADER" : ""}</span>
               <div class="podium-avatar" aria-hidden="true">${esc(pInit)}</div>
               <div class="podium-name">${esc(p.name)}</div>
-              <div class="podium-sub">${esc(p.primary_sport)} · ${p.strain} Str</div>
+              <div class="podium-sub">${esc(p.primary_sport)} · ${p.strain} ⚡</div>
               <div class="podium-xp">${p.xp} XP</div>
             </div>`;
           })
@@ -5102,9 +5106,9 @@ function renderProfileHub() {
         <h2>${state.user ? `Welcome back, ${esc(displayName.split(" ")[0])}` : "Your Athlete Pass"}</h2>
         <p>${esc(homeAreaName)} · ${esc(stats.tierInfo.name)} · Quick rebook, groups &amp; rewards</p>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <div class="profile-masthead-actions" style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn btn-primary" onclick="applyProfileFiltersToExplore()">Book a Slot →</button>
-        <button type="button" class="btn btn-outline" onclick="openAuthModal()">${esc(state.user ? t("sign_out_switch") : t("sign_in"))}</button>
+        <button type="button" class="btn btn-outline" onclick="openAuthModal()">${esc(state.user ? "Switch Account" : t("sign_in"))}</button>
       </div>
     </div>
 
@@ -5340,11 +5344,11 @@ function renderPassStudioModal() {
         <div class="studio-preview-box">${previewHtml}</div>
         ${skinLockedNote}
 
-        <div class="form-row">
+        <div class="studio-identity-row" style="display:grid;grid-template-columns:1fr 84px;gap:8px">
           <label>Name <input type="text" value="${esc(_studioDraft.display_name || "")}" maxlength="80" oninput="updateStudioDraft({display_name:this.value}, false)" /></label>
           <label>Kit # <input type="text" value="${esc(_studioDraft.jersey_number || "")}" placeholder="10" maxlength="2" oninput="updateStudioDraft({jersey_number:this.value.replace(/\\D/g,'').slice(0,2)}, false)" /></label>
-          <label>Club / Crew <input type="text" value="${esc(_studioDraft.club_tag || "")}" placeholder="Palasia United" maxlength="28" oninput="updateStudioDraft({club_tag:this.value}, false)" /></label>
         </div>
+        <label>Club / Crew (Optional) <input type="text" value="${esc(_studioDraft.club_tag || "")}" placeholder="Palasia United" maxlength="28" oninput="updateStudioDraft({club_tag:this.value}, false)" /></label>
 
         <div>
           <div class="studio-section-title">Primary Sport &amp; Role</div>
