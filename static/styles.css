@@ -1459,6 +1459,11 @@ label.portal-filter-select select {
   font-weight: 600;
   cursor: pointer;
 }
+.mobile-filters-trigger.is-open {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
 
 /* ==========================================================================
    Content Cards Grid (Opaque Apple Grouped Material — Zero Blur on Content)

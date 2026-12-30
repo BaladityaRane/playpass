@@ -93,6 +93,7 @@ const I18N = {
     verified_badge: "Verified Venue",
     verified_tooltip: "PlayPass Verified: On-site inspection for floodlights, surface quality, clean washrooms, QR check-in desk, and Razorpay refund protection.",
     filters_btn: "More filters",
+    filters_less_btn: "Hide filters",
     filter_sheet_title: "More filters",
     apply: "Apply",
     select_date: "PLAY DATE",
@@ -335,6 +336,7 @@ const I18N = {
     verified_badge: "सत्यापित वेन्यू",
     verified_tooltip: "PlayPass सत्यापित: फ्लडलाइट्स, पिच की गुणवत्ता, स्वच्छ वॉशरूम, QR चेक-इन डेस्क और Razorpay रिफंड सुरक्षा की ऑन-साइट जांच पूर्ण।",
     filters_btn: "अधिक फ़िल्टर",
+    filters_less_btn: "फ़िल्टर छुपाएं",
     filter_sheet_title: "अधिक फ़िल्टर",
     apply: "लागू करें",
     select_date: "तारीख चुनें",
@@ -7872,7 +7874,16 @@ function initEventListeners() {
     sb?.classList.toggle("mobile-more-open", open);
     adv?.classList.toggle("mobile-open", open);
     sp?.classList.toggle("mobile-open", open);
-    if (trigger) trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", open ? "true" : "false");
+      trigger.classList.toggle("is-open", open);
+      const lbl = trigger.querySelector("[data-i18n]");
+      if (lbl) {
+        const key = open ? "filters_less_btn" : "filters_btn";
+        lbl.setAttribute("data-i18n", key);
+        lbl.textContent = t(key);
+      }
+    }
   };
   document.getElementById("btn-mobile-filters")?.addEventListener("click", () => {
     const isOpen = document.getElementById("advanced-filters-sheet")?.classList.contains("mobile-open");
