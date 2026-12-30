@@ -990,33 +990,87 @@ button.auth-chip {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .subtabs {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: var(--radius-md);
-  background: var(--segment-track);
-  gap: 3px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 5px;
+  border-radius: 18px;
+  background: var(--bg-cell);
+  border: 1px solid var(--border);
+  box-shadow: var(--card-shadow);
+  gap: 6px;
 }
 .subtab {
-  min-height: 38px;
-  padding: 7px 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 16px;
   border: 0;
   border-radius: 13px;
-  background: transparent;
-  color: var(--label-2);
+  background: var(--fill-2);
+  color: var(--label);
+  font-family: var(--font);
   font-size: var(--text-subhead);
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
+  transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.subtab-ico {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.subtab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  color: var(--label);
+  font-size: 11px;
+  font-weight: 800;
 }
 .subtab.active {
-  background: var(--segment-selected);
-  color: var(--label);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  background: var(--accent-fill);
+  color: var(--accent-on);
+  box-shadow: 0 6px 16px rgba(0, 122, 61, 0.28);
 }
-.subtab-events.active { color: var(--coral-text); }
+.subtab.active .subtab-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: inherit;
+}
+:root[data-theme="dark"] .subtab.active .subtab-count {
+  background: rgba(0, 0, 0, 0.16);
+  color: inherit;
+}
+.subtab-events.active {
+  background: var(--coral-fill);
+  color: var(--coral-on);
+  box-shadow: 0 6px 16px rgba(200, 62, 43, 0.28);
+}
+@media (max-width: 768px) {
+  .toolbar-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .subtabs {
+    width: 100%;
+  }
+  .subtab {
+    padding: 8px 10px;
+    font-size: 13.5px;
+  }
+}
 
 .city-quick-pills {
   display: inline-flex;
@@ -4592,9 +4646,13 @@ button.code-chip {
     cursor: pointer;
   }
   .m-nav-btn.active {
-    background: var(--fill-2);
+    background: var(--accent-soft);
     color: var(--accent-text);
-    font-weight: 600;
+    font-weight: 700;
+  }
+  .m-nav-btn[data-mob-tab="events"].active {
+    background: var(--coral-soft);
+    color: var(--coral-text);
   }
   .m-nav-ico-wrap { position: relative; display: inline-flex; }
   .m-nav-ico { width: 20px; height: 20px; }

@@ -18,7 +18,7 @@
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="/static/styles.css?v=74" />
+  <link rel="stylesheet" href="/static/styles.css?v=75" />
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -153,10 +153,14 @@
         <div class="toolbar-top">
           <div class="subtabs" role="tablist" aria-label="Browse Mode">
             <button class="subtab active" data-tab="venues" role="tab" aria-selected="true">
+              <svg class="subtab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="12" y1="5" x2="12" y2="19"/><circle cx="12" cy="12" r="2.5"/></svg>
               <span data-i18n="tab_venues">Turfs &amp; Courts</span>
+              <span class="subtab-count" id="subtab-venues-count">0</span>
             </button>
             <button class="subtab subtab-events" data-tab="events" role="tab" aria-selected="false">
+              <svg class="subtab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/><path d="M12 15v5"/><path d="M8 20h8"/></svg>
               <span data-i18n="tab_events">Events &amp; Cups</span>
+              <span class="subtab-count" id="subtab-events-count">0</span>
             </button>
           </div>
 
@@ -1026,6 +1030,6 @@
   <div class="calendar-popover hidden" id="global-calendar-popover"></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="/static/app.js?v=74"></script>
+  <script src="/static/app.js?v=75"></script>
 </body>
 </html>
